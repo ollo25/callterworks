@@ -9,8 +9,9 @@ import {
   type PlacedPiece,
   type Rotation,
 } from './core/state.ts';
+import { buy } from './core/shop.ts';
 import { createSim, invalidateRoutes, tick, type SimState } from './core/tick.ts';
-import { bindMouseKeyboard } from './input/actions.ts';
+import { bindMouseKeyboard, type Action } from './input/actions.ts';
 import { LAYOUTS } from './sim/layouts.ts';
 import { BallsView } from './render/balls.ts';
 import { buildTowerPath } from './render/path.ts';
@@ -18,6 +19,7 @@ import { createScene, frameTower } from './render/scene.ts';
 import { FloorEditor } from './render/editor.ts';
 import { buildTower, disposeTower } from './render/tower.ts';
 import { EditPanel } from './ui/editPanel.ts';
+import { Hud, purchaseOf } from './ui/hud.ts';
 
 const DT = 1 / TICKS_PER_SECOND;
 /** Retard maximal rattrapé en une image (onglet revenu au premier plan…) ; le reste est abandonné. */
@@ -141,8 +143,28 @@ function rebuildTower(): void {
 }
 
 const editor = new FloorEditor(s, state, () => tower, rebuildTower);
-const onAction = editor.handle.bind(editor);
+
+/** Étage visé par « Agrandir la grille » : celui en édition, sinon le dernier. */
+function gridFloor(): number {
+  return editor.floor ?? state.floors.length - 1;
+}
+
+function onAction(action: Action): void {
+  if (action.type !== 'buy') {
+    editor.handle(action);
+    return;
+  }
+  if (buy(state, purchaseOf(action.item, gridFloor())) !== 'ok') return;
+  // Bille et ascenseur : lus par tick à chaque pas ; le reste change le trajet ou les capacités.
+  if (action.item === 'ball' || action.item === 'lift') return;
+  rebuildTower();
+  if (action.item === 'floor' && editor.floor === null) {
+    frameTower(s, path.dispenser.y, path.collector.y, tower.width);
+  }
+}
+
 const panel = new EditPanel(editor, onAction);
+const hud = new Hud(onAction, KINEMATICS, gridFloor, () => editor.floor !== null);
 bindMouseKeyboard(s.renderer.domElement, { onAction, onPointer: (p) => editor.setPointer(p) });
 
 let fpsEl: HTMLDivElement | null = null;
@@ -168,6 +190,7 @@ function frame(now: number): void {
   balls.update(sim, path, acc / DT, tower.liftBase, tower.liftHeight);
   editor.update();
   panel.update(state);
+  hud.update(state, now);
   s.render();
 
   if (fpsEl !== null) {

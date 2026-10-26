@@ -18,7 +18,7 @@
       }
       .debug-fps {
         position: fixed;
-        top: 8px;
+        bottom: 8px;
         left: 8px;
         padding: 4px 8px;
         font: 14px monospace;
@@ -26,12 +26,12 @@
         background: rgba(0, 0, 0, 0.6);
         pointer-events: none;
       }
+      /* Colonne de droite : 330 px + marges = PANEL_RESERVE_PX (render/editor.ts). */
+      .hud-top,
+      .hud-shop,
       .edit-panel {
         position: fixed;
-        right: 8px;
-        bottom: 8px;
-        max-width: 330px;
-        padding: 8px 10px;
+        box-sizing: border-box;
         font:
           14px system-ui,
           sans-serif;
@@ -39,7 +39,89 @@
         background: rgba(0, 0, 0, 0.65);
         border-radius: 6px;
       }
-      .edit-panel > div + div {
+      .hud-top {
+        top: 8px;
+        left: 8px;
+        padding: 8px 12px;
+      }
+      .hud-top span + span::before {
+        content: ' · ';
+        color: #8a8f98;
+      }
+      .hud-coins,
+      .hud-income {
+        font-size: 18px;
+        font-weight: 600;
+      }
+      .hud-limit {
+        color: #b8bcc4;
+      }
+      .hud-hint {
+        margin-top: 4px;
+        font-size: 13px;
+        color: #b8bcc4;
+      }
+      .hud-shop {
+        top: 8px;
+        right: 8px;
+        width: 330px;
+        padding: 6px;
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+      }
+      .hud-shop button {
+        font: inherit;
+        text-align: left;
+        padding: 6px 8px;
+        color: #e8e8e8;
+        background: #3a3f47;
+        border: 1px solid #565c66;
+        border-radius: 4px;
+        cursor: pointer;
+      }
+      .hud-shop button:hover:not(:disabled) {
+        background: #46505c;
+      }
+      .hud-shop button:disabled {
+        cursor: default;
+        color: #9aa0a8;
+        background: #2a2d33;
+        border-color: #3a3f47;
+      }
+      .hud-row-head {
+        display: flex;
+        justify-content: space-between;
+        gap: 8px;
+        font-weight: 600;
+      }
+      .hud-cost {
+        color: #f2c94c;
+        white-space: nowrap;
+      }
+      .hud-shop button:disabled .hud-cost {
+        color: #a08a4a;
+      }
+      .hud-effect {
+        color: #7fd18b;
+      }
+      .hud-effect.drop {
+        color: #f0a35e;
+      }
+      .hud-shop button:disabled .hud-effect {
+        opacity: 0.8;
+      }
+      .hud-detail {
+        font-size: 12px;
+        color: #b8bcc4;
+      }
+      .edit-panel {
+        right: 8px;
+        bottom: 8px;
+        width: 330px;
+        padding: 8px 10px;
+      }
+      .edit-panel > * + * {
         margin-top: 6px;
       }
       .edit-panel button {

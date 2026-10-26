@@ -21,7 +21,8 @@ import { floorOf, pieceObject, type TowerView } from './tower.ts';
 
 /** Marge autour de la grille dans le cadrage de dessus, en cases. */
 const FRAME_MARGIN = 0.6;
-/** Largeur réservée à droite pour le panneau d'édition (.edit-panel, index.html), en px. */
+/** Largeur réservée à droite pour la colonne du HUD et du panneau d'édition (.hud-shop, .edit-panel,
+ * index.html), en px. */
 const PANEL_RESERVE_PX = 350;
 /** Tout ce qui dépasse le sol de l'étage de plus de ceci (étages du dessus, billes) est coupé. */
 const CLIP_ABOVE = 1;
@@ -236,7 +237,7 @@ export class FloorEditor {
     const el = this.s.renderer.domElement;
     const w = Math.max(1, el.clientWidth);
     const h = Math.max(1, el.clientHeight);
-    // La grille tient dans la hauteur et dans la largeur laissée libre par le panneau d'édition.
+    // La grille tient dans la hauteur et dans la largeur laissée libre par la colonne de droite.
     const freeW = Math.max(w / 2, w - PANEL_RESERVE_PX);
     const d = Math.max(half / tan, (half * h) / (tan * freeW));
     // Décalage de la caméra vers la droite de l'écran : la grille se centre dans la zone libre.

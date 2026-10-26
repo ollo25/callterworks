@@ -37,6 +37,8 @@ Une information non vérifiée n'a rien à faire ici : elle va dans « À vérif
 - 2026-10-26, étape 9 : `npm run lint` et `npm run build` passent sous Windows (sortie collée par l'utilisateur ; build : avertissement 642 kB > 500 kB, sans gravité). `npm test` (90) passe sous Windows (sortie collée par l'utilisateur).
 - 2026-10-26, étape 9b : pré-vérification dans le conteneur cloud : test (94), lint, build, prettier, sim ; Playwright sur `vite preview` sans erreur console.
 - 2026-10-26, étape 9b : `npm test` (94), `npm run lint`, `npm run build`, `npm run sim` passent sous Windows ; résultats du simulateur identiques au conteneur cloud (sortie collée par l'utilisateur).
+- 2026-10-26, étape 10 : pré-vérification dans le conteneur cloud : test (121), lint, build, prettier, sim ; Playwright 1280×800 sur `vite preview` (police min 12 px, aucune erreur console hors messages « GPU stall » du pilote WebGL logiciel du conteneur). Validation sous Windows à faire par l'utilisateur.
+- 2026-10-26, étape 10 : sous Windows, test, lint, build, prettier, sim et `npm run dev` fonctionnent (confirmé par l'utilisateur).
 - 2026-10-26 : si un `npm run dev` tourne déjà, Vite prend le port suivant (5174, 5175…) et l'affiche (sortie collée par l'utilisateur).
 
 ## Réglages faits

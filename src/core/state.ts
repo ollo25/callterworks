@@ -23,6 +23,8 @@ export interface GameState {
   /** Nombre de billes possédées. */
   balls: number;
   liftLevel: number;
+  /** Niveaux d'amélioration de capacité de l'anneau (0 = aucun). */
+  ringLevel: number;
   /** floors[0] = étage du haut, sous le distributeur ; le dernier est au-dessus du collecteur. */
   floors: Floor[];
 }
@@ -32,6 +34,7 @@ export function createInitialState(): GameState {
     coins: num(START.coins),
     balls: START.balls,
     liftLevel: START.liftLevel,
-    floors: [{ size: GRID_START_SIZE, pieces: [] }],
+    ringLevel: START.ringLevel,
+    floors: Array.from({ length: START.floors }, () => ({ size: GRID_START_SIZE, pieces: [] })),
   };
 }

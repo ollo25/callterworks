@@ -35,6 +35,7 @@ src/
     offline.ts     gain hors ligne plafonné
     save.ts        sérialisation versionnée + migrations
     numbers.ts     enveloppe break_eternity + formatage
+    shop.ts        achats hors pièces (bille, ascenseur, étage, agrandissement, capacité de l'anneau) : canBuy (comparaison Decimal), buy, previewPurchase (revenu/s avant/après via economy.ts, sur une copie) ; l'appelant appelle invalidateRoutes après étage, grille, anneau
     edit.ts        poser / tourner / supprimer une pièce (EditResult) ; coût = pieceCost, remboursement = pieceCost après suppression ; l'appelant appelle invalidateRoutes
   data/        tout le contenu et l'équilibrage, aucune logique
     pieces.ts  materials.ts  upgrades.ts  eras.ts  orders.ts  balance.ts  graphics.ts  geometry.ts (hauteurs, gravité ; lu par core/ et render/)
@@ -51,9 +52,10 @@ src/
     balls.ts       BallsView : InstancedMesh plafonné par RENDER_BALL_BUDGET (data/graphics.ts), interpolation via snapshot() avant chaque tick
   audio/       banque de sons, mixage dynamique (limite de voix simultanées)
   ui/          HUD, menus, infobulles, options (DOM)
-    editPanel.ts   panneau provisoire d'édition (pièces, coûts, aide), boutons → actions
+    hud.ts         barre du haut (pièces, revenu/s, limite active) et colonne d'achats à droite (coût formatCost, effet avant achat, grisé selon core/shop.ts) ; DOM réécrit HUD_REFRESH_PER_SECOND fois/s (data/graphics.ts)
+    editPanel.ts   panneau d'édition (pièces, coûts, aide), visible seulement en vue d'édition, sous la colonne d'achats ; boutons → actions
   input/       actions unifiées souris / clavier / manette
-    actions.ts     Action (select, rotate, remove, exitEdit, selectPiece) ; souris : clic = select, Maj + clic = remove, clic droit = rotate ; clavier : R, Suppr, Échap, 1–4
+    actions.ts     Action (select, rotate, remove, exitEdit, selectPiece, buy) ; souris : clic = select, Maj + clic = remove, clic droit = rotate ; clavier : R, Suppr, Échap, 1–4
   platform/    Electron (main), Steam, modes de fenêtre, gestion de l'énergie, sauvegarde fichier
 tests/         tests Vitest de core/
 docs/          plan.md, progress.md, decisions

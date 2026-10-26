@@ -98,3 +98,21 @@ export function formatNum(v: DecimalSource, opts: FormatOptions = {}): string {
   const text = significant(mantissa, (exponent % 3) + 1, sep);
   return `${sign}${text}${NBSP}${SUFFIXES[group - 1]}`;
 }
+
+/**
+ * Coût affiché : arrondi au supérieur au dernier chiffre affiché (formatNum tronque).
+ * Ainsi, un coût affiché égal à l'argent affiché (formatNum) est toujours achetable.
+ * Valeur négative ou non finie : formatNum.
+ */
+export function formatCost(v: DecimalSource, opts: FormatOptions = {}): string {
+  const d = Decimal.fromValue(v);
+  if (d.isNan() || !d.isFinite() || d.sign <= 0) return formatNum(d, opts);
+  // Pas du dernier chiffre affiché : 10^−SMALL_DECIMALS sous 1000, sinon 3 chiffres significatifs.
+  const stepExponent = d.lt(SUFFIX_THRESHOLD)
+    ? -SMALL_DECIMALS
+    : split(d).exponent - (SIGNIFICANT_DIGITS - 1);
+  const step = Decimal.pow(10, stepExponent);
+  // Quotient < 1e5 ici : un number suffit ; clean() évite 123,0000001 → 124.
+  const units = Math.ceil(clean(d.div(step).toNumber()));
+  return formatNum(step.mul(units), opts);
+}

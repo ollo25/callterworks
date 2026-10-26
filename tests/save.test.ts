@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { num } from '../src/core/numbers.ts';
-import { deserialize, SAVE_VERSION, serialize, type Migrations } from '../src/core/save.ts';
+import {
+  deserialize,
+  MIGRATIONS,
+  SAVE_VERSION,
+  serialize,
+  type Migrations,
+} from '../src/core/save.ts';
 import { createInitialState, type GameState } from '../src/core/state.ts';
 
 function sample(): GameState {
@@ -8,6 +14,7 @@ function sample(): GameState {
   s.coins = num('1e50');
   s.balls = 7;
   s.liftLevel = 3;
+  s.ringLevel = 2;
   s.floors[0]?.pieces.push(
     { pieceId: 'rail', x: 0, y: 1, rotation: 1 },
     { pieceId: 'virage', x: 2, y: 2, rotation: 3 },
@@ -27,13 +34,22 @@ describe('save', () => {
 
   it('migration factice v1 → v2 appliquée', () => {
     const migrations: Migrations = {
-      1: (raw) => ({ ...(raw as Record<string, unknown>), balls: 42 }),
+      ...MIGRATIONS,
+      [SAVE_VERSION]: (raw) => ({ ...(raw as Record<string, unknown>), balls: 42 }),
     };
     const back = deserialize(serialize(sample()), migrations, SAVE_VERSION + 1);
     expect(back?.balls).toBe(42);
     // La version finale est la cible : une sauvegarde v2 est refusée par un jeu v1.
     const v2 = JSON.stringify({ version: SAVE_VERSION + 1, state: {} });
     expect(deserialize(v2)).toBeNull();
+  });
+
+  it('sauvegarde v1 (avant l’étape 10) : ringLevel = 0', () => {
+    const v1 = JSON.parse(serialize(sample())).state as Record<string, unknown>;
+    delete v1.ringLevel;
+    const back = deserialize(JSON.stringify({ version: 1, state: v1 }));
+    expect(back?.ringLevel).toBe(0);
+    expect(back?.balls).toBe(7);
   });
 
   it('JSON invalide ou version inconnue → null', () => {

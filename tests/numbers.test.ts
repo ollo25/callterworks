@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatNum, num } from '../src/core/numbers.ts';
+import { formatCost, formatNum, num } from '../src/core/numbers.ts';
 
 // U+00A0 (espace insécable)
 const S = ' ';
@@ -53,5 +53,43 @@ describe('formatNum', () => {
           : `1,00e${k}`;
       expect(formatNum(v), `10^${k}`).toBe(expected);
     }
+  });
+});
+
+describe('formatCost (arrondi au supérieur)', () => {
+  it.each<[number, string]>([
+    [0, '0'],
+    [10, '10'],
+    [12.1, '12,1'],
+    [0.001, '0,01'],
+    [2.301, '2,31'],
+    [999.999, `1,00${S}K`],
+    [1230, `1,23${S}K`],
+    [1231, `1,24${S}K`],
+    [12345, `12,4${S}K`],
+    [999999, `1,00${S}M`],
+    [156.25, '156,25'],
+    [1.0001e40, '1,01e40'],
+  ])('%s → %s', (v, expected) => {
+    expect(formatCost(v)).toBe(expected);
+  });
+
+  it('coût affiché = argent affiché ⇒ argent ≥ coût (valeurs aléatoires, graine fixe)', () => {
+    let seed = 12345;
+    const rand = (): number => {
+      seed = (seed * 1103515245 + 12345) % 2147483648;
+      return seed / 2147483648;
+    };
+    let equalShown = 0;
+    for (let i = 0; i < 20000; i++) {
+      const e = Math.floor(rand() * 40) - 2;
+      const coins = num(10 ** e * (1 + rand() * 9));
+      const cost = coins.mul(1 + (rand() - 0.5) * 0.004);
+      if (formatCost(cost) === formatNum(coins)) {
+        equalShown++;
+        expect(coins.gte(cost), `${coins.toString()} / ${cost.toString()}`).toBe(true);
+      }
+    }
+    expect(equalShown).toBeGreaterThan(100);
   });
 });

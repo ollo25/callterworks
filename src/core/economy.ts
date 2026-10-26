@@ -2,17 +2,20 @@
 // Débits en number (billes/s) ; valeurs et coûts en Decimal.
 import {
   COSTS,
+  GRID_START_SIZE,
   LIFT,
   PIECE_BASE_COST,
   PIECE_COST_GROWTH,
+  RING_CAPACITY_PER_LEVEL,
   START,
   type CostCurve,
 } from '../data/balance.ts';
 import { MATERIALS } from '../data/materials.ts';
+import type { PieceId } from '../data/pieces.ts';
 import { DEFAULT_KINEMATICS, tripDuration, type Kinematics } from './motion.ts';
 import { num, type Num } from './numbers.ts';
 import { compileFloor } from './route.ts';
-import type { Floor, GameState } from './state.ts';
+import type { GameState } from './state.ts';
 
 export type ThroughputLimit = 'balls' | 'lift' | 'capacity';
 
@@ -34,10 +37,15 @@ interface Trip {
   capacityLimit: number;
 }
 
+/** Capacité réelle d'une pièce (effet 'capacity') : l'anneau gagne RING_CAPACITY_PER_LEVEL par niveau. */
+export function pieceCapacity(state: GameState, pieceId: PieceId, base: number): number {
+  return pieceId === 'anneau' ? base + RING_CAPACITY_PER_LEVEL * state.ringLevel : base;
+}
+
 /** Suit une bille lâchée du haut (floors[0]) vers le bas. Étage incomplet : effets ignorés. */
-function traceTrip(floors: readonly Floor[]): Trip {
+function traceTrip(state: GameState): Trip {
   const trip: Trip = { balls: 1, valueFactor: 1, liftLoad: 1, capacityLimit: Infinity };
-  for (const floor of floors) {
+  for (const floor of state.floors) {
     const route = compileFloor(floor);
     if (!route.complete) continue;
     for (const step of route.steps) {
@@ -53,7 +61,10 @@ function traceTrip(floors: readonly Floor[]): Trip {
             trip.liftLoad *= effect.factor;
             break;
           case 'capacity':
-            trip.capacityLimit = Math.min(trip.capacityLimit, effect.ballsPerSecond / trip.balls);
+            trip.capacityLimit = Math.min(
+              trip.capacityLimit,
+              pieceCapacity(state, step.pieceId, effect.ballsPerSecond) / trip.balls,
+            );
             break;
           case 'collect':
             break;
@@ -76,13 +87,13 @@ export function liftCapacity(liftLevel: number): number {
 
 /** Valeur encaissée pour une bille lâchée. */
 export function valuePerTrip(state: GameState): Num {
-  const trip = traceTrip(state.floors);
+  const trip = traceTrip(state);
   return num(MATERIALS.bronze.value).mul(trip.balls).mul(trip.valueFactor);
 }
 
 /** Le distributeur ne limite pas le débit. */
 export function throughput(state: GameState, k: Kinematics = DEFAULT_KINEMATICS): Throughput {
-  const trip = traceTrip(state.floors);
+  const trip = traceTrip(state);
   let best: Throughput = {
     ballsPerSecond: state.balls / cycleTime(state, k),
     limit: 'balls',
@@ -110,6 +121,21 @@ export function ballCost(state: GameState): Num {
 
 export function liftCost(state: GameState): Num {
   return costAt(COSTS.liftLevel, state.liftLevel - START.liftLevel);
+}
+
+export function floorCost(state: GameState): Num {
+  return costAt(COSTS.newFloor, state.floors.length - START.floors);
+}
+
+/** Un seul compteur pour toute la tour : chaque +1 de côté, sur n'importe quel étage, compte. */
+export function gridExpandCost(state: GameState): Num {
+  let n = 0;
+  for (const floor of state.floors) n += floor.size - GRID_START_SIZE;
+  return costAt(COSTS.gridExpand, n);
+}
+
+export function ringCapacityCost(state: GameState): Num {
+  return costAt(COSTS.ringCapacity, state.ringLevel - START.ringLevel);
 }
 
 export type BuyablePieceId = keyof typeof PIECE_BASE_COST;

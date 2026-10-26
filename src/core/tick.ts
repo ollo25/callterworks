@@ -2,7 +2,7 @@
 // SimState n'est pas sauvegardé : au chargement, toutes les billes repartent du distributeur.
 import { TICKS_PER_SECOND } from '../data/balance.ts';
 import { MATERIALS } from '../data/materials.ts';
-import { liftCapacity } from './economy.ts';
+import { liftCapacity, pieceCapacity } from './economy.ts';
 import { DEFAULT_KINEMATICS, segmentDuration, tripSegments, type Kinematics } from './motion.ts';
 import { num, type Num } from './numbers.ts';
 import { compileFloor, type Route } from './route.ts';
@@ -57,7 +57,7 @@ export interface SimState {
 
 const EMPTY_CELL: Cell = { valueFactor: 1, ballFactor: 1, capacity: null };
 
-function stepCell(route: Route, index: number): Cell {
+function stepCell(state: GameState, route: Route, index: number): Cell {
   const step = route.complete ? route.steps[index] : undefined;
   if (step === undefined) return EMPTY_CELL;
   const cell: Cell = { valueFactor: 1, ballFactor: 1, capacity: null };
@@ -77,7 +77,10 @@ function stepCell(route: Route, index: number): Cell {
       case 'multiplyLiftLoad':
         break;
       case 'capacity':
-        cell.capacity = Math.min(cell.capacity ?? Infinity, effect.ballsPerSecond);
+        cell.capacity = Math.min(
+          cell.capacity ?? Infinity,
+          pieceCapacity(state, step.pieceId, effect.ballsPerSecond),
+        );
         break;
       case 'collect':
         break;
@@ -93,7 +96,9 @@ function compileTrip(state: GameState, k: Kinematics): Trip {
   for (const segment of tripSegments(state.floors)) {
     const route = segment.kind === 'roll' ? routes[segment.floor] : undefined;
     const cell =
-      segment.kind === 'roll' && route !== undefined ? stepCell(route, segment.index) : EMPTY_CELL;
+      segment.kind === 'roll' && route !== undefined
+        ? stepCell(state, route, segment.index)
+        : EMPTY_CELL;
     cells.push(cell);
     durations.push(segmentDuration(segment, k));
   }

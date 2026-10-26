@@ -1,8 +1,8 @@
-// Panneau provisoire de l'édition d'étage (le vrai HUD arrive à l'étape 10).
+// Panneau de l'édition d'étage (visible seulement en vue d'édition ; pièces et revenu : ui/hud.ts).
 // Chaque bouton envoie une action, comme le clavier et la souris.
 import type { EditResult } from '../core/edit.ts';
 import { pieceCost, type BuyablePieceId } from '../core/economy.ts';
-import { formatNum } from '../core/numbers.ts';
+import { formatCost } from '../core/numbers.ts';
 import type { GameState } from '../core/state.ts';
 import type { Action } from '../input/actions.ts';
 import type { FloorEditor } from '../render/editor.ts';
@@ -29,8 +29,6 @@ const HELP =
 
 export class EditPanel {
   private readonly root = document.createElement('div');
-  private readonly coins = document.createElement('div');
-  private readonly edit = document.createElement('div');
   private readonly title = document.createElement('div');
   private readonly buttons: HTMLButtonElement[] = [];
   private readonly info = document.createElement('div');
@@ -57,17 +55,16 @@ export class EditPanel {
     help.className = 'edit-help';
     help.textContent = HELP;
     this.message.className = 'edit-message';
-    this.edit.append(this.title, pieces, this.info, this.message, help, back);
-    this.root.append(this.coins, this.edit);
+    this.root.append(this.title, pieces, this.info, this.message, help, back);
+    this.root.hidden = true;
     document.body.appendChild(this.root);
   }
 
   /** À chaque image ; ne touche au DOM que si le contenu change. */
   update(state: GameState): void {
     const e = this.editor;
-    const costs = e.palette.map((id) => formatNum(pieceCost(state, id)));
+    const costs = e.palette.map((id) => formatCost(pieceCost(state, id)));
     const key = [
-      formatNum(state.coins),
       e.floor,
       e.slot,
       e.rotation,
@@ -79,13 +76,8 @@ export class EditPanel {
     if (key === this.last) return;
     this.last = key;
 
-    this.coins.textContent = `Pièces : ${formatNum(state.coins)}`;
-    if (e.floor === null) {
-      this.coins.textContent += ' · Cliquez sur un étage pour le modifier';
-      this.edit.hidden = true;
-      return;
-    }
-    this.edit.hidden = false;
+    this.root.hidden = e.floor === null;
+    if (e.floor === null) return;
     this.title.textContent = `Étage ${e.floor + 1}`;
     e.palette.forEach((id, slot) => {
       const b = this.buttons[slot];

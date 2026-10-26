@@ -14,6 +14,8 @@ export const COSTS = {
   liftLevel: { base: 100, growth: 1.25 },
   gridExpand: { base: 2000, growth: 4 },
   newFloor: { base: 500, growth: 6 },
+  // PROVISOIRE – réglé à l'étape 13b
+  ringCapacity: { base: 300, growth: 3 },
 } as const satisfies Record<string, CostCurve>;
 
 /** Croissance du coût de chaque exemplaire d'une même pièce (base : PIECE_BASE_COST). */
@@ -38,6 +40,10 @@ export const BALL_SPEED_CELLS_PER_SECOND = 0.6;
 // Réglé à l'étape 7 (simulateur)
 export const RING_CAPACITY_BALLS_PER_SECOND = 30;
 
+// PROVISOIRE – réglé à l'étape 13b
+/** Billes/s ajoutées à la capacité de chaque anneau par niveau d'amélioration. */
+export const RING_CAPACITY_PER_LEVEL = 10;
+
 // Réglé à l'étape 7 (simulateur)
 /** Débit de l'ascenseur = level1BallsPerSecond + perLevelBallsPerSecond × (niveau − 1). */
 export const LIFT = {
@@ -54,4 +60,8 @@ export const START = {
   coins: 4,
   balls: 1,
   liftLevel: 1,
+  /** Niveaux d'amélioration de capacité de l'anneau. */
+  ringLevel: 0,
+  /** Étages vides de taille GRID_START_SIZE. */
+  floors: 1,
 } as const;

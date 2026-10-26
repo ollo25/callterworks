@@ -8,7 +8,12 @@ export type Action =
   | { type: 'remove' }
   | { type: 'exitEdit' }
   /** Choix de la pièce à poser (0 = première de la palette). */
-  | { type: 'selectPiece'; slot: number };
+  | { type: 'selectPiece'; slot: number }
+  /** Achat du HUD (boutons seulement dans le prototype ; manette plus tard). Agrandissement : étage
+   * en cours d'édition, sinon le dernier. */
+  | { type: 'buy'; item: ShopItem };
+
+export type ShopItem = 'ball' | 'lift' | 'floor' | 'grid' | 'ring';
 
 export interface InputHandlers {
   onAction(action: Action): void;

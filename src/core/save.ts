@@ -2,7 +2,7 @@ import { PIECES, type PieceId } from '../data/pieces.ts';
 import { numFromString, numToString } from './numbers.ts';
 import type { Floor, GameState, PlacedPiece, Rotation } from './state.ts';
 
-export const SAVE_VERSION = 1;
+export const SAVE_VERSION = 2;
 const STORAGE_KEY = 'clatterworks-save';
 
 /** Transforme l'état brut de la version `from` en état brut de la version `from + 1`. */
@@ -10,12 +10,16 @@ export type Migration = (state: unknown) => unknown;
 export type Migrations = Readonly<Record<number, Migration>>;
 
 /** fromVersion → migration vers fromVersion + 1. */
-export const MIGRATIONS: Migrations = {};
+export const MIGRATIONS: Migrations = {
+  // v2 (étape 10) : capacité de l'anneau améliorable.
+  1: (raw) => ({ ...(raw as Record<string, unknown>), ringLevel: 0 }),
+};
 
 interface SavedState {
   coins: string;
   balls: number;
   liftLevel: number;
+  ringLevel: number;
   floors: Floor[];
 }
 
@@ -51,7 +55,7 @@ export function deserialize(
 function toGameState(raw: unknown): GameState | null {
   if (!isRecord(raw) || typeof raw.coins !== 'string') return null;
   const coins = numFromString(raw.coins);
-  if (!coins || !isInt(raw.balls) || !isInt(raw.liftLevel)) return null;
+  if (!coins || !isInt(raw.balls) || !isInt(raw.liftLevel) || !isInt(raw.ringLevel)) return null;
   if (!Array.isArray(raw.floors)) return null;
   const floors: Floor[] = [];
   for (const f of raw.floors as unknown[]) {
@@ -59,7 +63,7 @@ function toGameState(raw: unknown): GameState | null {
     if (!floor) return null;
     floors.push(floor);
   }
-  return { coins, balls: raw.balls, liftLevel: raw.liftLevel, floors };
+  return { coins, balls: raw.balls, liftLevel: raw.liftLevel, ringLevel: raw.ringLevel, floors };
 }
 
 function toFloor(raw: unknown): Floor | null {
