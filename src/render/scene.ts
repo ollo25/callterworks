@@ -46,7 +46,8 @@ export function createScene(container: HTMLElement): Scene3D {
     camera,
     controls,
     render: () => {
-      controls.update();
+      // update() ne teste pas `enabled` : en vue d'édition, la caméra est placée à la main.
+      if (controls.enabled) controls.update();
       renderer.render(scene, camera);
     },
   };

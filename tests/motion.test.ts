@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { BALL_SPEED_CELLS_PER_SECOND } from '../src/data/balance.ts';
 import {
+  CHUTE_DEPTH,
   DROP_HEIGHT,
   FLOOR_HEIGHT,
   GRAVITY_CELLS_PER_SECOND_SQUARED,
@@ -37,9 +38,9 @@ describe('motion', () => {
     });
   });
 
-  it('segments : chute, cases, chute entre étages, cases, chute vers le collecteur', () => {
+  it('segments : chute, cases, chute entre étages, étage cassé (cassure, goulotte), chute réduite', () => {
     const kinds = tripSegments([railColumn, empty4]).map((s) =>
-      s.kind === 'drop' ? `drop${s.height}` : `roll${s.floor}`,
+      s.kind === 'drop' || s.kind === 'fall' ? `${s.kind}${s.height}` : `${s.kind}${s.floor}`,
     );
     expect(kinds).toEqual([
       `drop${DROP_HEIGHT}`,
@@ -47,11 +48,12 @@ describe('motion', () => {
       'roll0',
       'roll0',
       `drop${FLOOR_HEIGHT}`,
-      'roll1',
-      'roll1',
-      'roll1',
-      'roll1',
-      `drop${DROP_HEIGHT}`,
+      `fall${CHUTE_DEPTH}`,
+      'chute1',
+      'chute1',
+      'chute1',
+      'chute1',
+      `drop${DROP_HEIGHT - CHUTE_DEPTH}`,
     ]);
   });
 

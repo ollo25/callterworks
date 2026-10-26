@@ -17,6 +17,8 @@ Phase 1 – Prototype (voir `docs/plan.md`).
 - economy.test : entrées et valeurs attendues recalculées ; test (67), lint, build, prettier, sim (16 ms) passent sous Windows (2026-10-26).
 - Étape 8 (2026-10-26) : `render/` (path, scene, tower, balls), `data/graphics.ts`, `tests/path.test.ts` ; boucle 20 ticks/s + interpolation dans `main.ts` ; debug `?debug`, `?balls=N`, `?layout=N`. Vérifié : test (72), lint, build sous Windows ; 1 000 billes à 60 i/s dans Chrome.
 - Étape 8b, partie 1 (2026-10-26) : `data/geometry.ts`, `core/motion.ts` (+ `tests/motion.test.ts`) ; economy, tick et `render/path.ts` utilisent les mêmes segments ; chute en t² ; debug `?speed=X`, `?g=X`. Vérifié dans le conteneur cloud puis sous Windows : test (80), lint, build, prettier, sim. Choix de la vitesse et rééquilibrage reportés à l'étape 13b.
+- Étape 9 (2026-10-26) : `core/edit.ts` (poser, tourner, supprimer ; remboursement = prix de rachat) + `tests/edit.test.ts` ; `worldToCell` dans `render/path.ts` (testé, étages impairs compris) ; `render/editor.ts` (vue de dessus, caméra tournée de 180° sur les étages impairs), `input/actions.ts`, `ui/editPanel.ts` (panneau provisoire). Vérifié dans le conteneur cloud : test (90), lint, build, prettier, sim ; parcours Playwright en 1280×800 (étage pair 3×3, étage impair 6×6 avec `?balls=20`) sans erreur console. Validation sous Windows et à la souris : à faire.
+- Étape 9b (2026-10-26) : étage cassé = cases jusqu'à la cassure (`Route.fall`), chute de `CHUTE_DEPTH` (`data/geometry.ts`), goulotte ≥ `size` − cases parcourues (`chuteCells` dans `core/motion.ts`) ; goulotte dessinée (`render/tower.ts`) ; `tests/broken.test.ts` (anti-exploit, durées) ; robot du simulateur : toutes les dispositions suivantes candidates. Vérifié dans le conteneur cloud : test (94), lint, build, prettier, sim (anneau +15 %, diviseur −8 %) ; Playwright sans erreur console. Sous Windows : test, lint, build, sim passent ; vérification à l'œil : à faire.
 - Sur 1 étage 3×3, le revenu plafonne à ~35/s à 30 min : 100/s et 1 K/s attendent la grille et les étages.
 
 ## En cours
@@ -28,6 +30,10 @@ Phase 1 – Prototype (voir `docs/plan.md`).
 - Depuis 8b, les chutes allongent le cycle et `npm run sim` s'écarte des cibles (anneau +14 %, « ascenseur saturé » non atteint) : corrigé à l'étape 13b.
 - Grille de taille paire : l'entrée de l'étage suivant est décalée d'une case par rapport à la sortie du dessus (calcul de `cellPoint` avec mid = size/2 ; existait avant 8b). La chute est alors légèrement oblique. Non vérifié à l'écran.
 
+- Anneau saturé : il bloque les billes en trop, donc poser un anneau peut faire baisser le revenu (piège pour le joueur). À trancher à l'étape 13b : débordement (les billes en trop passent sans bonus, recommandé) ou amélioration de capacité.
+- Goulotte en grande partie cachée par la dalle avec la caméra de départ (visible en tournant la caméra vers le bas).
+- Bille qui traverse la dalle pleine à une cassure : à corriger avant le test joueurs (trou visible ou case vide ouverte).
+
 ## Notes pour la prochaine session
 
 - 2026-10-26, fin d'étape 0 : projet initialisé et vérifié (test, lint, build, sim, dev) ; versions dans docs/architecture.md.
@@ -38,4 +44,5 @@ Phase 1 – Prototype (voir `docs/plan.md`).
 - Étape 11 : animer la montée de l'ascenseur côté rendu si possible sans changer core/ (aujourd'hui `tick` la rend instantanée, les billes attendent empilées en bas de la colonne).
 - Vitesse de roulement : réglage de sensation, choisi à l'œil à l'étape 13b (0,6 case/s d'ici là) ; le rythme se règle avec les coûts, l'ascenseur et START.
 - Rendu : les étages impairs sont affichés tournés de 180° (sortie au-dessus de l'entrée suivante) ; l'éditeur (étape 9) devra en tenir compte. `main.ts` abandonne le retard au-delà de 0,25 s par image (onglet caché) : à traiter à l'étape 12.
+- Étape 9 : distributeur et collecteur fixes, hors grille. Le panneau d'édition réserve 350 px à droite (`PANEL_RESERVE_PX` dans `render/editor.ts`, lié au CSS de `index.html`) : à revoir avec le HUD de l'étape 10. La colonne d'ascenseur reste visible en vue de dessus.
 - (à remplir par l'agent à la fin de chaque étape, en 3 lignes maximum)

@@ -1,14 +1,14 @@
 // Géométrie du trajet affiché : SimBall.distance (indice de segment + fraction) → point 3D.
 // Pur, sans Three.js. Même découpage que core/tick.ts : segments de core/motion.ts (chutes et cases ;
-// un étage incomplet compte `size` cases, la bille le traverse sans gain).
+// un étage cassé : cases jusqu'à la cassure, chute sur la goulotte de secours, goulotte jusque sous la sortie).
 // Chute : x, z linéaires, y ∝ fraction² (la fraction avance linéairement avec le temps → y ∝ t²).
 // Repère monde : x vers l'est, y vers le haut, z vers le sud ; 1 case = 1 unité.
 // Étages empilés vers le bas (floors[0] en haut). Les étages d'indice impair sont tournés de 180°
 // pour que la sortie N d'un étage soit au-dessus de l'entrée S du suivant.
-import { DROP_HEIGHT, FLOOR_HEIGHT } from '../data/geometry.ts';
+import { CHUTE_DEPTH, DROP_HEIGHT, FLOOR_HEIGHT } from '../data/geometry.ts';
 import type { Dir } from '../data/pieces.ts';
-import { tripSegments } from '../core/motion.ts';
-import { compileFloor } from '../core/route.ts';
+import { chuteCells, fallPoint, tripSegments } from '../core/motion.ts';
+import { compileFloor, type Route } from '../core/route.ts';
 import type { Floor } from '../core/state.ts';
 
 export interface Vec3 {
@@ -36,6 +36,14 @@ export interface TowerPath {
   dispenser: Vec3;
   /** Point d'arrivée en bas (collecteur), sous la sortie du dernier étage. */
   collector: Vec3;
+  /** Goulottes de secours des étages cassés (à dessiner). */
+  chutes: Chute[];
+}
+
+/** Goulotte de secours : de sous la cassure à sous la sortie de l'étage. */
+export interface Chute {
+  from: Vec3;
+  to: Vec3;
 }
 
 const DELTA: Record<Dir, { dx: number; dz: number }> = {
@@ -69,6 +77,22 @@ export function cellPoint(
   return { x: s * lx, y: floorLevel(floorIndex), z: s * lz };
 }
 
+/** Inverse de cellPoint : case (x, y) de la grille sous le point monde (wx, wz) ; null hors grille. */
+export function worldToCell(
+  floorIndex: number,
+  size: number,
+  wx: number,
+  wz: number,
+): { x: number; y: number } | null {
+  const half = (size - 1) / 2;
+  const s = floorFlipped(floorIndex) ? -1 : 1;
+  // + 0 : Math.round(-0,4) donne -0.
+  const x = Math.round(s * wx + half) + 0;
+  const y = Math.round(s * wz + half) + 0;
+  if (x < 0 || y < 0 || x >= size || y >= size) return null;
+  return { x, y };
+}
+
 function edgePoint(floorIndex: number, size: number, x: number, y: number, side: Dir): Vec3 {
   const d = DELTA[side];
   return cellPoint(floorIndex, size, x, y, { dx: d.dx / 2, dz: d.dz / 2 });
@@ -79,6 +103,12 @@ function sideToward(a: { x: number; y: number }, b: { x: number; y: number }): D
   if (b.x > a.x) return 'E';
   if (b.x < a.x) return 'W';
   return b.y > a.y ? 'S' : 'N';
+}
+
+/** Point monde de la cassure d'un étage cassé. */
+function breakPoint(floorIndex: number, size: number, route: Route): Vec3 {
+  const p = fallPoint(route, size);
+  return cellPoint(floorIndex, size, p.x, p.y);
 }
 
 function raised(p: Vec3, h: number): Vec3 {
@@ -101,6 +131,7 @@ export function buildTowerPath(floors: readonly Floor[]): TowerPath {
   let collector: Vec3 = { x: 0, y: -DROP_HEIGHT, z: 0 };
   /** Point d'où part la prochaine chute (distributeur, puis sortie du dernier étage parcouru). */
   let anchor: Vec3 = dispenser;
+  const chutes: Chute[] = [];
 
   for (const seg of tripSegments(floors)) {
     if (seg.kind === 'drop') {
@@ -117,40 +148,54 @@ export function buildTowerPath(floors: readonly Floor[]): TowerPath {
         }
       }
       segments.push({ kind: 'drop', start, length: 1, p0: anchor, c: anchor, p2 });
-    } else {
+    } else if (seg.kind === 'roll') {
       const f = seg.floor;
       const floor = floors[f];
       const route = routes[f];
       if (floor === undefined || route === undefined) throw new Error(`étage ${f} absent`);
       const { size } = floor;
-      anchor = exit(f, size);
-      if (!seg.complete) {
-        // Un seul arc pour tout l'étage incomplet (size segments).
-        if (seg.index === 0) {
-          const mid = Math.floor(size / 2);
-          const c = cellPoint(f, size, mid, mid);
-          segments.push({ kind: 'curve', start, length: size, p0: entry(f, size), c, p2: anchor });
-        }
-      } else {
-        const { steps } = route;
-        const i = seg.index;
-        const step = steps[i];
-        if (step === undefined) throw new Error(`case ${i} absente (étage ${f})`);
-        const prev = steps[i - 1];
-        const next = steps[i + 1];
-        const p0 =
-          prev === undefined
-            ? entry(f, size)
-            : edgePoint(f, size, step.x, step.y, sideToward(step, prev));
-        const p2 =
-          next === undefined ? anchor : edgePoint(f, size, step.x, step.y, sideToward(step, next));
-        const c = cellPoint(f, size, step.x, step.y);
-        segments.push({ kind: 'curve', start, length: 1, p0, c, p2 });
+      const { steps } = route;
+      const i = seg.index;
+      const step = steps[i];
+      if (step === undefined) throw new Error(`case ${i} absente (étage ${f})`);
+      const prev = steps[i - 1];
+      const next = steps[i + 1];
+      const end = route.complete ? exit(f, size) : breakPoint(f, size, route);
+      const p0 =
+        prev === undefined
+          ? entry(f, size)
+          : edgePoint(f, size, step.x, step.y, sideToward(step, prev));
+      const p2 =
+        next === undefined ? end : edgePoint(f, size, step.x, step.y, sideToward(step, next));
+      const c = cellPoint(f, size, step.x, step.y);
+      segments.push({ kind: 'curve', start, length: 1, p0, c, p2 });
+      anchor = end;
+    } else if (seg.kind === 'fall') {
+      // Cassure : chute verticale sur la goulotte de secours.
+      const floor = floors[seg.floor];
+      const route = routes[seg.floor];
+      if (floor === undefined || route === undefined) throw new Error(`étage ${seg.floor} absent`);
+      const p0 = breakPoint(seg.floor, floor.size, route);
+      const p2 = raised(p0, -seg.height);
+      segments.push({ kind: 'drop', start, length: 1, p0, c: p0, p2 });
+      anchor = p2;
+    } else {
+      // Goulotte : un seul segment droit pour toutes ses cases, jusque sous la sortie de l'étage.
+      const floor = floors[seg.floor];
+      if (floor === undefined) throw new Error(`étage ${seg.floor} absent`);
+      if (seg.index === 0) {
+        const p0 = anchor;
+        const p2 = raised(exit(seg.floor, floor.size), -CHUTE_DEPTH);
+        const c = { x: (p0.x + p2.x) / 2, y: (p0.y + p2.y) / 2, z: (p0.z + p2.z) / 2 };
+        const length = chuteCells(routes[seg.floor] ?? compileFloor(floor), floor.size);
+        segments.push({ kind: 'curve', start, length, p0, c, p2 });
+        chutes.push({ from: p0, to: p2 });
+        anchor = p2;
       }
     }
     start += 1;
   }
-  return { length: start, segments, dispenser, collector };
+  return { length: start, segments, dispenser, collector, chutes };
 }
 
 /** Écrit dans `out` le point du trajet à la distance d (bornée à [0, length]). */

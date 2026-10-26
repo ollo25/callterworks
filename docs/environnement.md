@@ -33,6 +33,12 @@ Une information non vérifiée n'a rien à faire ici : elle va dans « À vérif
 - 2026-10-26, étape 8b : dans le conteneur cloud de Claude, Node v22.23.4 exécute `npm run sim` (TypeScript natif) ; test (80), lint, build, prettier passent sur une copie du projet (`npm ci`). `vite preview` + Playwright : page chargée sans erreur avec `/?speed=3&g=50&layout=3` ; `?speed=abc` est ignoré avec un avertissement. Validation sous Windows à faire par l'utilisateur.
 - 2026-10-26, étape 8b : `npm test` (80), `npm run lint`, `npm run build`, `npx prettier --check .`, `npm run sim` passent sous Windows (sortie collée par l'utilisateur) ; résultats du simulateur identiques au conteneur cloud.
 
+- 2026-10-26, étape 9 : dans la VM Linux de l'app desktop, `npx vitest run` échoue dans le dossier du jeu (`Cannot find module '@rolldown/binding-wasm32-wasi'` : `node_modules` installé sous Windows). Vérifié en le lançant. Pré-vérification faite dans le conteneur cloud (`npm ci` puis test (90), lint, build, prettier, sim ; Playwright 1280×800 sur `vite preview`).
+- 2026-10-26, étape 9 : `npm run lint` et `npm run build` passent sous Windows (sortie collée par l'utilisateur ; build : avertissement 642 kB > 500 kB, sans gravité). `npm test` (90) passe sous Windows (sortie collée par l'utilisateur).
+- 2026-10-26, étape 9b : pré-vérification dans le conteneur cloud : test (94), lint, build, prettier, sim ; Playwright sur `vite preview` sans erreur console.
+- 2026-10-26, étape 9b : `npm test` (94), `npm run lint`, `npm run build`, `npm run sim` passent sous Windows ; résultats du simulateur identiques au conteneur cloud (sortie collée par l'utilisateur).
+- 2026-10-26 : si un `npm run dev` tourne déjà, Vite prend le port suivant (5174, 5175…) et l'affiche (sortie collée par l'utilisateur).
+
 ## Réglages faits
 
 - 2026-10-26 : `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` exécuté dans PowerShell. Avant, `npm` échouait (« l'exécution de scripts est désactivée »). Après, `npm -v` fonctionne.

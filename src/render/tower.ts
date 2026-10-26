@@ -2,10 +2,19 @@
 // À reconstruire (buildTower) après toute modification d'étage.
 import * as THREE from 'three';
 import type { PieceId } from '../data/pieces.ts';
-import type { Floor } from '../core/state.ts';
-import { cellPoint, floorFlipped, floorLevel, type TowerPath, type Vec3 } from './path.ts';
+import type { Floor, Rotation } from '../core/state.ts';
+import {
+  cellPoint,
+  floorFlipped,
+  floorLevel,
+  type Chute,
+  type TowerPath,
+  type Vec3,
+} from './path.ts';
 
 const SLAB_THICKNESS = 0.1;
+/** userData des dalles et pièces : indice de l'étage (pour le clic). */
+const FLOOR_KEY = 'floor';
 const TRACK_WIDTH = 0.3;
 /** Décalage pour que les pistes ne scintillent pas sur la dalle. */
 const LIFT_EPS = 0.003;
@@ -16,6 +25,7 @@ const mat = {
   gold: new THREE.MeshStandardMaterial({ color: 0xd4a537, roughness: 0.3, metalness: 0.8 }),
   splitter: new THREE.MeshStandardMaterial({ color: 0x4a7fc1, roughness: 0.4, metalness: 0.4 }),
   brass: new THREE.MeshStandardMaterial({ color: 0xa8843a, roughness: 0.4, metalness: 0.7 }),
+  chute: new THREE.MeshStandardMaterial({ color: 0x8a4b2a, roughness: 0.7, metalness: 0.2 }),
   lift: new THREE.MeshStandardMaterial({
     color: 0x7a8494,
     transparent: true,
@@ -64,6 +74,55 @@ function pieceMeshes(id: PieceId): THREE.Mesh[] {
   }
 }
 
+/** Pièce prête à poser (rotation comprise) ; `material` remplace ses matériaux (aperçu fantôme). */
+export function pieceObject(
+  id: PieceId,
+  rotation: Rotation,
+  floorIndex: number,
+  material?: THREE.Material,
+): THREE.Group {
+  const piece = new THREE.Group();
+  for (const m of pieceMeshes(id)) {
+    if (material !== undefined) m.material = material;
+    piece.add(m);
+  }
+  // Quart de tour horaire vu de dessus = rotation de −π/2 autour de y.
+  piece.rotation.y = (-rotation * Math.PI) / 2 + (floorFlipped(floorIndex) ? Math.PI : 0);
+  return piece;
+}
+
+const CHUTE_WIDTH = 0.36;
+const CHUTE_WALL = 0.1;
+const CHUTE_THICKNESS = 0.03;
+/** La goulotte dépasse de chaque côté de son trajet, en cases. */
+const CHUTE_OVERHANG = 0.2;
+
+/** Goulotte de secours en U, de `from` à `to` (le fond est à la hauteur du trajet). */
+function chuteMesh(ch: Chute): THREE.Group {
+  const dx = ch.to.x - ch.from.x;
+  const dz = ch.to.z - ch.from.z;
+  const length = Math.hypot(dx, dz) + 2 * CHUTE_OVERHANG;
+  const group = new THREE.Group();
+  const base = new THREE.Mesh(
+    new THREE.BoxGeometry(length, CHUTE_THICKNESS, CHUTE_WIDTH),
+    mat.chute,
+  );
+  base.position.y = -CHUTE_THICKNESS / 2;
+  group.add(base);
+  for (const side of [-1, 1]) {
+    const wall = new THREE.Mesh(
+      new THREE.BoxGeometry(length, CHUTE_WALL, CHUTE_THICKNESS),
+      mat.chute,
+    );
+    wall.position.set(0, CHUTE_WALL / 2, (side * CHUTE_WIDTH) / 2);
+    group.add(wall);
+  }
+  group.position.set((ch.from.x + ch.to.x) / 2, ch.from.y, (ch.from.z + ch.to.z) / 2);
+  // Axe x de la boîte aligné sur (dx, dz).
+  group.rotation.y = Math.atan2(-dz, dx);
+  return group;
+}
+
 function at(obj: THREE.Object3D, p: Vec3): THREE.Object3D {
   obj.position.set(p.x, p.y, p.z);
   return obj;
@@ -90,20 +149,21 @@ export function buildTower(floors: readonly Floor[], path: TowerPath): TowerView
 
     const slab = new THREE.Mesh(new THREE.BoxGeometry(size, SLAB_THICKNESS, size), mat.slab);
     slab.position.set(0, level - SLAB_THICKNESS / 2, 0);
+    slab.userData[FLOOR_KEY] = f;
     group.add(slab);
     const grid = new THREE.GridHelper(size, size, 0x565c66, 0x565c66);
     grid.position.set(0, level + LIFT_EPS / 2, 0);
     group.add(grid);
 
     for (const placed of floor.pieces) {
-      const piece = new THREE.Group();
-      for (const m of pieceMeshes(placed.pieceId)) piece.add(m);
+      const piece = pieceObject(placed.pieceId, placed.rotation, f);
       at(piece, cellPoint(f, size, placed.x, placed.y));
-      // Quart de tour horaire vu de dessus = rotation de −π/2 autour de y.
-      piece.rotation.y = (-placed.rotation * Math.PI) / 2 + (floorFlipped(f) ? Math.PI : 0);
+      piece.userData[FLOOR_KEY] = f;
       group.add(piece);
     }
   });
+
+  for (const ch of path.chutes) group.add(chuteMesh(ch));
 
   group.add(
     at(new THREE.Mesh(geo.dispenser, mat.brass), { ...path.dispenser, y: path.dispenser.y + 0.2 }),
@@ -122,6 +182,15 @@ export function buildTower(floors: readonly Floor[], path: TowerPath): TowerView
   group.add(shaft);
 
   return { group, liftBase: { x: liftX, y: bottom, z: 0 }, liftHeight, width };
+}
+
+/** Étage de l'objet touché (ou d'un de ses parents) ; null pour l'ascenseur, le distributeur… */
+export function floorOf(obj: THREE.Object3D | null): number | null {
+  for (let o = obj; o !== null; o = o.parent) {
+    const f: unknown = o.userData[FLOOR_KEY];
+    if (typeof f === 'number') return f;
+  }
+  return null;
 }
 
 /** Libère les géométries propres à cette tour (les géométries de pièces sont partagées). */

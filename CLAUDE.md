@@ -65,6 +65,7 @@ TypeScript strict, Vite, Three.js (InstancedMesh), Rapier (seulement entonnoir �
 - Si `docs/architecture.md` n'est plus exact, le mettre à jour.
 - Ne pas réécrire un fichier entier pour un petit changement. Ne pas ajouter de dépendance sans le dire.
 - En cas de doute sur le design : demander plutôt que deviner.
+- Commandes à lancer par l'utilisateur dans PowerShell : toujours dans un seul bloc de code ```powershell, prêtes à copier-coller telles quelles (une commande par ligne, aucun texte ni commentaire mélangé, pas de commande dans une phrase).
 
 ## Compactage
 

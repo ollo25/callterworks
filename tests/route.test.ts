@@ -93,6 +93,6 @@ describe('compileFloor', () => {
 
   it('pièce non posable : la bille tombe', () => {
     const route = compileFloor(floor(3, [['collecteur', 1, 2, 0]]));
-    expect(route).toEqual({ complete: false, steps: [] });
+    expect(route).toEqual({ complete: false, steps: [], fall: { x: 1, y: 2, side: 'S' } });
   });
 });

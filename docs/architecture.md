@@ -27,14 +27,15 @@ La **logique du jeu ne dépend jamais du rendu**. Le rendu lit l'état et l'affi
 src/
   core/        logique pure, testable sans écran
     state.ts       état complet du jeu (sérialisable)
-    motion.ts      trajet en segments (chute du distributeur, cases, chutes entre étages, chute au collecteur) ; durée d'un segment (case = 1 / vitesse, chute = √(2h/g)) ; Kinematics { rollSpeed, gravity } ; seule source des durées
+    motion.ts      trajet en segments (chute du distributeur, cases, chutes entre étages, chute au collecteur ; étage cassé : cases jusqu'à la cassure, chute 'fall' sur la goulotte, cases 'chute' (chuteCells ≥ size − cases parcourues), chute suivante raccourcie de CHUTE_DEPTH) ; durée d'un segment (case = 1 / vitesse, chute = √(2h/g)) ; Kinematics { rollSpeed, gravity } ; seule source des durées
     tick.ts        tick(state, sim) : avance d'un pas fixe (1/20 s), au temps, segment par segment ; createSim(state, kinematics?), invalidateRoutes(sim) ; SimState (billes, file d'ascenseur, crédits, trajet compilé) non sauvegardé
-    route.ts       compile un étage (grille + pièces) en trajet : segments, longueur, effets
+    route.ts       compile un étage (grille + pièces) en trajet : segments, longueur, effets ; `fall` = bord de cassure si incomplet
     economy.ts     débit, valeur par trajet, revenu/s, coûts (formules du concept)
     prestige.ts    Effondrement, plans, commandes
     offline.ts     gain hors ligne plafonné
     save.ts        sérialisation versionnée + migrations
     numbers.ts     enveloppe break_eternity + formatage
+    edit.ts        poser / tourner / supprimer une pièce (EditResult) ; coût = pieceCost, remboursement = pieceCost après suppression ; l'appelant appelle invalidateRoutes
   data/        tout le contenu et l'équilibrage, aucune logique
     pieces.ts  materials.ts  upgrades.ts  eras.ts  orders.ts  balance.ts  graphics.ts  geometry.ts (hauteurs, gravité ; lu par core/ et render/)
   sim/
@@ -43,13 +44,16 @@ src/
     simulate.ts    npm run sim : tableau des paliers, puis cible / obtenu / écart
   physics/     Rapier : entonnoir à clous, Effondrement
   render/      Three.js : scène, tour, billes instanciées, vue édition d'étage, caméra, effets
-    path.ts        SimBall.distance (segment + fraction, segments de core/motion.ts) → point 3D (Bézier par case, chute verticale en fraction², étages impairs tournés de 180°), testé
+    path.ts        SimBall.distance (segment + fraction, segments de core/motion.ts) → point 3D (Bézier par case, chute verticale en fraction², étages impairs tournés de 180°) ; worldToCell (inverse de cellPoint), goulottes (`chutes`), testé
     scene.ts       renderer, caméra orbitale (OrbitControls), lumières, redimensionnement
     tower.ts       buildTower(floors, path) : dalles, pièces en formes simples, distributeur, collecteur, ascenseur
+    editor.ts      FloorEditor : clic sur un étage → vue de dessus (caméra non pilotée par OrbitControls, plans near/far qui coupent les autres étages), case survolée via worldToCell, aperçu fantôme ; étage impair : caméra tournée de 180° (nord de la grille toujours en haut)
     balls.ts       BallsView : InstancedMesh plafonné par RENDER_BALL_BUDGET (data/graphics.ts), interpolation via snapshot() avant chaque tick
   audio/       banque de sons, mixage dynamique (limite de voix simultanées)
   ui/          HUD, menus, infobulles, options (DOM)
+    editPanel.ts   panneau provisoire d'édition (pièces, coûts, aide), boutons → actions
   input/       actions unifiées souris / clavier / manette
+    actions.ts     Action (select, rotate, remove, exitEdit, selectPiece) ; souris : clic = select, Maj + clic = remove, clic droit = rotate ; clavier : R, Suppr, Échap, 1–4
   platform/    Electron (main), Steam, modes de fenêtre, gestion de l'énergie, sauvegarde fichier
 tests/         tests Vitest de core/
 docs/          plan.md, progress.md, decisions

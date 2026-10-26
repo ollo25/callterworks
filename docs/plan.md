@@ -60,6 +60,11 @@ Vite + TypeScript strict + Vitest + ESLint + Prettier. Scripts `dev`, `test`, `s
 Clic sur l'étage → vue de dessus ; poser, tourner, supprimer une pièce ; coût déduit ; retour en vue 3D.
 **Vérifier** : construire un circuit complet à la souris sans bug.
 
+### 9b. Étage cassé : chute et goulotte de secours
+
+Circuit incomplet (concept : « les billes tombent à l'étage suivant sans gain ») : la bille roule sur la piste jusqu'à la cassure, tombe sur une goulotte de secours visible sous l'étage, qui la ramène à l'entrée de l'étage suivant à vitesse de roulement. Effets des pièces de l'étage cassé ignorés. Durée d'un étage cassé (début du trajet + chute + goulotte) ≥ `size` cases de roulement (anti-exploit). Segments dans `core/motion.ts` (seule source pour economy, tick et rendu) ; profondeur de la goulotte dans `data/geometry.ts`.
+**Vérifier** : test obligatoire « un étage vide ne rapporte jamais plus qu'un circuit complet en rails seuls, ni qu'un circuit avec anneau » ; tick à ± 5 % de la formule ; test, lint, build, prettier, sim ; chute et goulotte jugées à l'œil.
+
 ### 10. Interface
 
 HUD DOM : pièces, revenu/s, acheter une bille, améliorer l'ascenseur, 3 améliorations avec effet affiché avant achat.

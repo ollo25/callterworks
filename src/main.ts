@@ -9,12 +9,15 @@ import {
   type PlacedPiece,
   type Rotation,
 } from './core/state.ts';
-import { createSim, tick, type SimState } from './core/tick.ts';
+import { createSim, invalidateRoutes, tick, type SimState } from './core/tick.ts';
+import { bindMouseKeyboard } from './input/actions.ts';
 import { LAYOUTS } from './sim/layouts.ts';
 import { BallsView } from './render/balls.ts';
 import { buildTowerPath } from './render/path.ts';
 import { createScene, frameTower } from './render/scene.ts';
-import { buildTower } from './render/tower.ts';
+import { FloorEditor } from './render/editor.ts';
+import { buildTower, disposeTower } from './render/tower.ts';
+import { EditPanel } from './ui/editPanel.ts';
 
 const DT = 1 / TICKS_PER_SECOND;
 /** Retard maximal rattrapé en une image (onglet revenu au premier plan…) ; le reste est abandonné. */
@@ -117,15 +120,30 @@ if (DEBUG_LAYOUT !== undefined && state.floors[0] !== undefined) {
 }
 if (DEBUG_BALLS > 0) setupDebugTower(state, DEBUG_BALLS);
 const sim = createSim(state, KINEMATICS);
-const path = buildTowerPath(state.floors);
+let path = buildTowerPath(state.floors);
 if (DEBUG_BALLS > 0) spreadBalls(sim, path.length);
 
 const s = createScene(app);
-const tower = buildTower(state.floors, path);
+let tower = buildTower(state.floors, path);
 s.scene.add(tower.group);
 const balls = new BallsView();
 s.scene.add(balls.mesh);
 frameTower(s, path.dispenser.y, path.collector.y, tower.width);
+
+/** Après une modification d'étage : trajet recompilé (les billes gardent leur position), tour redessinée. */
+function rebuildTower(): void {
+  invalidateRoutes(sim);
+  s.scene.remove(tower.group);
+  disposeTower(tower);
+  path = buildTowerPath(state.floors);
+  tower = buildTower(state.floors, path);
+  s.scene.add(tower.group);
+}
+
+const editor = new FloorEditor(s, state, () => tower, rebuildTower);
+const onAction = editor.handle.bind(editor);
+const panel = new EditPanel(editor, onAction);
+bindMouseKeyboard(s.renderer.domElement, { onAction, onPointer: (p) => editor.setPointer(p) });
 
 let fpsEl: HTMLDivElement | null = null;
 if (DEBUG) {
@@ -148,6 +166,8 @@ function frame(now: number): void {
     acc -= DT;
   }
   balls.update(sim, path, acc / DT, tower.liftBase, tower.liftHeight);
+  editor.update();
+  panel.update(state);
   s.render();
 
   if (fpsEl !== null) {

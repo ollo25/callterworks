@@ -26,6 +26,44 @@
         background: rgba(0, 0, 0, 0.6);
         pointer-events: none;
       }
+      .edit-panel {
+        position: fixed;
+        right: 8px;
+        bottom: 8px;
+        max-width: 330px;
+        padding: 8px 10px;
+        font:
+          14px system-ui,
+          sans-serif;
+        color: #e8e8e8;
+        background: rgba(0, 0, 0, 0.65);
+        border-radius: 6px;
+      }
+      .edit-panel > div + div {
+        margin-top: 6px;
+      }
+      .edit-panel button {
+        font: inherit;
+        margin: 2px 4px 2px 0;
+        padding: 4px 8px;
+        color: #e8e8e8;
+        background: #3a3f47;
+        border: 1px solid #565c66;
+        border-radius: 4px;
+        cursor: pointer;
+      }
+      .edit-panel button.active {
+        background: #4a7fc1;
+        border-color: #8fb6e8;
+      }
+      .edit-message {
+        min-height: 1.2em;
+        color: #f0a35e;
+      }
+      .edit-help {
+        font-size: 12px;
+        color: #b8bcc4;
+      }
     </style>
   </head>
   <body>

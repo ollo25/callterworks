@@ -1,7 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import type { Floor } from '../src/core/state.ts';
 import { tripSegments } from '../src/core/motion.ts';
-import { buildTowerPath, samplePath, type Vec3 } from '../src/render/path.ts';
+import {
+  buildTowerPath,
+  cellPoint,
+  samplePath,
+  worldToCell,
+  type Vec3,
+} from '../src/render/path.ts';
 
 const railColumn: Floor = {
   size: 3,
@@ -35,12 +41,13 @@ function expectNear(p: Vec3, q: Vec3): void {
 }
 
 describe('buildTowerPath', () => {
-  it('longueur = segments de motion.ts (une chute par étage + collecteur ; cases)', () => {
+  it('longueur = segments de motion.ts (chutes, cases, cassure et goulotte)', () => {
     expect(buildTowerPath([railColumn]).length).toBe(5);
     expect(buildTowerPath([detour]).length).toBe(7);
-    expect(buildTowerPath([{ size: 3, pieces: [] }]).length).toBe(5);
+    // Étage vide : chute, cassure, 3 cases de goulotte, chute.
+    expect(buildTowerPath([{ size: 3, pieces: [] }]).length).toBe(6);
     const floors = [railColumn, detour, { size: 4, pieces: [] }];
-    expect(buildTowerPath(floors).length).toBe(16);
+    expect(buildTowerPath(floors).length).toBe(17);
     expect(buildTowerPath(floors).length).toBe(tripSegments(floors).length);
   });
 
@@ -84,5 +91,31 @@ describe('buildTowerPath', () => {
       const b = at(floors, d + 1e-9);
       expect(Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z)).toBeLessThan(1e-6);
     }
+  });
+});
+
+describe('worldToCell', () => {
+  it('inverse de cellPoint, étage pair et impair (tourné de 180°), grilles 3 et 4', () => {
+    for (const f of [0, 1, 2, 3]) {
+      for (const size of [3, 4]) {
+        for (let x = 0; x < size; x++) {
+          for (let y = 0; y < size; y++) {
+            const p = cellPoint(f, size, x, y, { dx: 0.3, dz: -0.4 });
+            expect(worldToCell(f, size, p.x, p.z)).toEqual({ x, y });
+          }
+        }
+      }
+    }
+  });
+
+  it('étage impair : la case (0, 0) est du côté opposé', () => {
+    expect(cellPoint(1, 3, 0, 0).x).toBeGreaterThan(0);
+    expect(worldToCell(1, 3, 1, 1)).toEqual({ x: 0, y: 0 });
+    expect(worldToCell(0, 3, 1, 1)).toEqual({ x: 2, y: 2 });
+  });
+
+  it('hors grille : null', () => {
+    expect(worldToCell(0, 3, 1.6, 0)).toBeNull();
+    expect(worldToCell(1, 3, 0, -1.6)).toBeNull();
   });
 });

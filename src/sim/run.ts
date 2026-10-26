@@ -170,7 +170,9 @@ export function runSimulation(options: SimOptions = {}): SimResult {
         next: { ...state, balls: state.balls + 1, liftLevel: state.liftLevel + 1 },
       },
     ];
-    // Prochaine disposition qui rapporte plus. Celles qui ne gagnent rien sont traversées : leurs pièces sont payées aussi.
+    // Dispositions suivantes qui rapportent plus, toutes candidates (le score choisit) : depuis 9b, la
+    // colonne de rails rapporte à peine plus qu'un étage cassé et ne doit pas masquer l'anneau.
+    // Les dispositions traversées sont payées aussi.
     let walk = state;
     let total = num(0);
     for (let i = layoutIndex + 1; i < layouts.length; i++) {
@@ -179,7 +181,6 @@ export function runSimulation(options: SimOptions = {}): SimResult {
       walk = step.next;
       if (incomePerSecond(walk).gt(income)) {
         candidates.push({ kind: 'layout', cost: total, next: walk, layoutIndex: i });
-        break;
       }
     }
 

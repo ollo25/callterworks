@@ -35,6 +35,10 @@ const splitterRing = (): Floor =>
   ]);
 
 const cases: [string, () => GameState][] = [
+  [
+    'étage cassé (anneau seul), 10 billes, ascenseur 1',
+    () => state([floor([['anneau', 1, 2]])], 10, 1),
+  ],
   ['3 rails, 1 bille, ascenseur 1', () => state([threeRails()], 1, 1)],
   ['rail, anneau, rail ; 10 billes ; ascenseur 1', () => state([railRingRail()], 10, 1)],
   ['rail, anneau, rail ; 10 billes ; ascenseur 5', () => state([railRingRail()], 10, 5)],

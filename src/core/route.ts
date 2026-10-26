@@ -16,6 +16,16 @@ export interface Route {
   complete: boolean;
   /** Cases traversées, dans l'ordre. Longueur du trajet = steps.length. */
   steps: RouteStep[];
+  /** Circuit cassé : où la bille quitte la piste. null si complete. */
+  fall: RouteFall | null;
+}
+
+/** Bord de cassure : la bille n'a pas pu entrer dans la case (x, y) (parfois hors grille) par le côté
+ * `side`. Sans aucune case parcourue : case d'entrée, côté S. */
+export interface RouteFall {
+  x: number;
+  y: number;
+  side: Dir;
 }
 
 /** Quart de tour horaire : N → E → S → W → N. */
@@ -62,22 +72,24 @@ export function compileFloor(floor: Floor): Route {
   for (;;) {
     const key = `${x},${y}`;
     const placed = byCell.get(key);
-    if (placed === undefined || visited.has(key)) return { complete: false, steps };
+    const broken = (): Route => ({ complete: false, steps, fall: { x, y, side: arrival } });
+    if (placed === undefined || visited.has(key)) return broken();
     const piece = PIECES[placed.pieceId];
-    if (!piece.placeable) return { complete: false, steps };
+    if (!piece.placeable) return broken();
     const out = exitSide(placed, arrival);
-    if (out === null) return { complete: false, steps };
+    if (out === null) return broken();
 
     visited.add(key);
     steps.push({ x, y, pieceId: placed.pieceId, effects: piece.effects });
 
-    if (x === mid && y === 0 && out === 'N') return { complete: true, steps };
+    if (x === mid && y === 0 && out === 'N') return { complete: true, steps, fall: null };
     const nx = x + DELTA[out].dx;
     const ny = y + DELTA[out].dy;
-    // Sortie de la grille ailleurs qu'à la sortie de l'étage : la case est comptée, puis la bille tombe.
-    if (nx < 0 || nx >= size || ny < 0 || ny >= size) return { complete: false, steps };
     x = nx;
     y = ny;
     arrival = OPPOSITE[out];
+    // Sortie de la grille ailleurs qu'à la sortie de l'étage : la case est comptée, puis la bille tombe
+    // au bord de la grille (case hors grille dans `fall`).
+    if (nx < 0 || nx >= size || ny < 0 || ny >= size) return broken();
   }
 }
