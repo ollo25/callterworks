@@ -21,6 +21,9 @@ Phase 1 – Prototype (voir `docs/plan.md`).
 - Étape 4 (2026-10-26) : `core/route.ts` (`compileFloor` → `{ complete, steps }`, entrée (mid, size−1) côté S, sortie (mid, 0) côté N, rotation horaire), `reversible` ajouté aux pièces (rail, virage).
 - `tests/route.test.ts` : ligne droite, circuit anneau + virages à l'envers, trou, anneau inversé, boucle, sortie latérale, pièce non posable.
 - test (41), lint, build, prettier --check passent sous Windows (2026-10-26).
+- Étape 5 (2026-10-26) : `core/economy.ts` (cycleTime, liftCapacity, valuePerTrip, throughput + limite active, incomePerSecond, costAt, ballCost, liftCost, pieceCost), ordre des étages commenté dans state.ts.
+- `tests/economy.test.ts` : 8 cas calculés à la main ; test (49), lint, build, prettier --check passent sous Windows.
+- Bonus de chaîne (+5 %) et fusion : non implémentés, à prévoir dans la tranche verticale.
 
 ## En cours
 
@@ -33,7 +36,7 @@ Phase 1 – Prototype (voir `docs/plan.md`).
 ## Notes pour la prochaine session
 
 - 2026-10-26, fin d'étape 0 : projet initialisé et vérifié (test, lint, build, sim, dev) ; versions dans docs/architecture.md.
-- Prochaine étape : 5 (voir docs/plan.md).
+- Prochaine étape : 6 (voir docs/plan.md). tick doit appliquer exactement les mêmes règles que economy.ts, sinon le test ±5 % échoue.
 - Coûts : la troncature peut afficher un prix égal à l'argent sans pouvoir acheter → arrondi supérieur ou indicateur achetable à décider à l'étape 10
 - Étape 7 : vérifier dans la doc Node les limites du TypeScript natif (enum, etc.) avant d'écrire simulate.ts.
 - Étape 7 : régler `START` (coins 20, balls 1, liftLevel 1, PROVISOIRE).

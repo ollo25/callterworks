@@ -23,6 +23,7 @@ export interface GameState {
   /** Nombre de billes possédées. */
   balls: number;
   liftLevel: number;
+  /** floors[0] = étage du haut, sous le distributeur ; le dernier est au-dessus du collecteur. */
   floors: Floor[];
 }
 

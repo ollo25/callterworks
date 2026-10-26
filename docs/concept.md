@@ -19,7 +19,7 @@ Une tour-machine à billes qui grandit vers le ciel. Chaque étage est un petit 
 
 - Pile d'étages. Billes : distributeur (haut) → étages → collecteur (bas, encaisse) → ascenseur (remonte).
 - Étage = grille vue de dessus, 3×3 au départ, jusqu'à 6×6. Entrée et sortie à positions fixes.
-- Les pièces ont une entrée et une sortie, se tournent d'un clic, s'aimantent.
+- Rails et virages sont réversibles (traversables dans les deux sens) ; les pièces à effet (anneau, diviseur…) ont une entrée et une sortie. Toutes se tournent d'un clic et s'aimantent.
 - Circuit incomplet : les billes tombent à l'étage suivant sans gain (jamais bloquant).
 - Copier-coller d'étage disponible dès le début.
 - Clic sur un étage = mode édition (vue de dessus) ; dézoom = vue 3D.
