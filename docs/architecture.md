@@ -1,0 +1,82 @@
+# Architecture technique
+
+## Stack
+- TypeScript (strict) + Vite
+- Three.js (rendu 3D, InstancedMesh pour les billes)
+- Rapier (physique WebAssembly) : uniquement pour l'entonnoir à clous et l'Effondrement
+- break_eternity.js (grands nombres)
+- Interface en HTML/CSS par-dessus le canvas (texte net, mise à l'échelle simple)
+- Vitest (tests de la logique)
+- Electron pour l'exécutable Steam + steamworks.js (succès, Steam Cloud, overlay) — vérifier l'état de la bibliothèque au moment de l'intégration
+- Git dès le premier jour
+
+### Versions installées (étape 0, 2026-10-26, `npm ls --depth=0`)
+- Dépendances : three 0.186.1, @dimforge/rapier3d-compat 0.21.0, break_eternity.js 2.1.3
+- Développement : typescript 6.0.3, vite 8.3.5, vitest 5.0.5, eslint 10.13.0, typescript-eslint 8.72.0, prettier 3.9.10, eslint-config-prettier 10.1.8, @types/three 0.186.0
+- `npm run sim` : `node src/sim/simulate.ts` (TypeScript natif de Node 24, pas de tsx)
+
+## Principe central
+La **logique du jeu ne dépend jamais du rendu**. Le rendu lit l'état et l'affiche. L'économie se calcule exactement à partir de la tour ; l'animation des billes l'illustre.
+
+## Arborescence
+```
+src/
+  core/        logique pure, testable sans écran
+    state.ts       état complet du jeu (sérialisable)
+    tick.ts        tick(state, dt) : avance la simulation
+    route.ts       compile un étage (grille + pièces) en trajet : segments, longueur, effets
+    economy.ts     débit, valeur par trajet, revenu/s, coûts (formules du concept)
+    prestige.ts    Effondrement, plans, commandes
+    offline.ts     gain hors ligne plafonné
+    save.ts        sérialisation versionnée + migrations
+    numbers.ts     enveloppe break_eternity + formatage
+  data/        tout le contenu et l'équilibrage, aucune logique
+    pieces.ts  materials.ts  upgrades.ts  eras.ts  orders.ts  balance.ts
+  sim/
+    simulate.ts    joue une partie sans affichage, affiche la minute de chaque palier
+  physics/     Rapier : entonnoir à clous, Effondrement
+  render/      Three.js : scène, tour, billes instanciées, vue édition d'étage, caméra, effets
+  audio/       banque de sons, mixage dynamique (limite de voix simultanées)
+  ui/          HUD, menus, infobulles, options (DOM)
+  input/       actions unifiées souris / clavier / manette
+  platform/    Electron (main), Steam, modes de fenêtre, gestion de l'énergie, sauvegarde fichier
+tests/         tests Vitest de core/
+docs/          plan.md, progress.md, decisions
+```
+
+## Simulation des billes
+- Chaque étage est compilé en **trajet** (route) : une suite de segments avec leur longueur et l'effet de chaque pièce.
+- Une bille = position le long du trajet + matériau + valeur. Elle avance à vitesse donnée ; en franchissant une pièce, l'effet s'applique. Pas de physique.
+- Logique à pas fixe (20 ticks/s) ; le rendu interpole entre deux ticks pour la fluidité.
+- Le rendu affiche au plus un **budget de billes** (ex. 5 000 selon le préréglage) ; au-delà, le revenu est calculé par la formule de débit, sans entités supplémentaires.
+- Petits détails visuels (tangage, rebonds aux virages) ajoutés au rendu seulement, jamais dans la logique.
+
+## Économie (formules, dans core/economy.ts)
+- revenu/s = débit × valeur moyenne par trajet
+- débit = min(billes / temps de cycle, capacité ascenseur, capacité de la pièce la plus lente)
+- coût_n = base × r^n
+Les mêmes fonctions servent au jeu, au simulateur et au calcul hors ligne.
+
+## Énergie et performances
+- Limite d'images réglable (30/60/illimité).
+- Fenêtre inactive : rendu à 10 images/s. Fenêtre réduite ou cachée : aucun rendu, logique à 1 tick/s avec grand dt (ou calcul analytique).
+- Préréglages graphiques (bas/moyen/haut) choisis automatiquement au premier lancement par un mini test, modifiables.
+- Résolution de rendu réglable ; ombres et particules désactivables.
+- WebGL créé avec powerPreference: 'high-performance'.
+
+## Sauvegarde
+- JSON versionné (`version`), fonction de migration par version.
+- Électron : fichier dans le dossier utilisateur, écriture dans un fichier temporaire puis remplacement (jamais de sauvegarde corrompue), 3 copies de secours tournantes.
+- Sauvegarde auto toutes les 30 s, à la fermeture et à la perte de focus.
+- Steam Cloud sur le dossier de sauvegarde.
+- Heure de dernière sauvegarde stockée pour le hors ligne ; écart négatif ou absurde = ignoré.
+
+## Entrées
+- Toutes les commandes passent par des actions (`select`, `rotate`, `place`, `zoomFloor`…) liées à la souris, au clavier et à la manette.
+- En manette : curseur sur la grille de l'étage, boutons affichés selon l'appareil.
+
+## Règles pour l'agent
+- Ne jamais importer `render/`, `ui/` ou `audio/` depuis `core/`.
+- Aucune valeur d'équilibrage en dur dans la logique : tout vient de `data/`.
+- Toute somme d'argent ou valeur de bille est un Decimal (break_eternity), jamais un `number`.
+- Toute nouvelle règle de `core/` a un test.
