@@ -15,5 +15,6 @@ Phase 1 – Prototype (voir `docs/plan.md`).
 - (aucun)
 
 ## Notes pour la prochaine session
-- 2026-10-26 : environnement prêt (Node, npm, Git vérifiés, voir docs/environnement.md). Avant l'étape 0 : installer Claude Code sur Windows et vérifier le dépôt Git du dossier personnel.
-- (à remplir par l'agent à la fin de chaque étape, en 3 lignes maximum)
+- 2026-10-26, fin d'étape 0 : projet initialisé et vérifié (test, lint, build, sim, dev) ; versions dans docs/architecture.md.
+- Prochaine étape : 1 (nombres, `core/numbers.ts`).
+- Étape 7 : vérifier dans la doc Node les limites du TypeScript natif (enum, etc.) avant d'écrire simulate.ts.

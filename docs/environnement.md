@@ -17,7 +17,7 @@ Une information non vérifiée n'a rien à faire ici : elle va dans « À vérif
 | Node.js | v24.22.1 | 2026-10-26 | `node -v` dans PowerShell |
 | npm | 11.19.1 | 2026-10-26 | `npm -v` dans PowerShell |
 | Git | 2.47.1.windows.1 | 2026-10-26 | `git --version` dans PowerShell |
-| Claude Code | 2.1.296 | 2026-10-26 | `claude --version` lancé par l'utilisateur dans PowerShell |
+| Claude Code | 2.1.310 | 2026-10-26 | affiché dans l'en-tête de la session Claude Code (relevé par l'utilisateur) |
 | TypeScript exécuté par Node | natif (pas de tsx) | 2026-10-26 | `node src/sim/simulate.ts` affiche sa sortie avec Node v24.22.1 |
 
 ## Réglages faits
