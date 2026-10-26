@@ -1,0 +1,36 @@
+import { GRID_START_SIZE, START } from '../data/balance';
+import type { PieceId } from '../data/pieces';
+import { num, type Num } from './numbers';
+
+/** Quarts de tour horaires depuis l'orientation de base. */
+export type Rotation = 0 | 1 | 2 | 3;
+
+export interface PlacedPiece {
+  pieceId: PieceId;
+  x: number;
+  y: number;
+  rotation: Rotation;
+}
+
+export interface Floor {
+  /** Côté de la grille, en cases. */
+  size: number;
+  pieces: PlacedPiece[];
+}
+
+export interface GameState {
+  coins: Num;
+  /** Nombre de billes possédées. */
+  balls: number;
+  liftLevel: number;
+  floors: Floor[];
+}
+
+export function createInitialState(): GameState {
+  return {
+    coins: num(START.coins),
+    balls: START.balls,
+    liftLevel: START.liftLevel,
+    floors: [{ size: GRID_START_SIZE, pieces: [] }],
+  };
+}

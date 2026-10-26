@@ -46,3 +46,11 @@ export const LIFT = {
 
 // PROVISOIRE – réglé à l'étape 7
 export const DISPENSER_BALLS_PER_SECOND = 1;
+
+// PROVISOIRE – réglé à l'étape 7
+/** État d'une nouvelle partie (pièces de monnaie en number, converties dans core/). */
+export const START = {
+  coins: 20,
+  balls: 1,
+  liftLevel: 1,
+} as const;

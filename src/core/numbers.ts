@@ -24,6 +24,17 @@ export function num(v: DecimalSource): Num {
   return Decimal.fromValue(v);
 }
 
+/** Chaîne de sauvegarde (relue par numFromString). */
+export function numToString(n: Num): string {
+  return n.toString();
+}
+
+/** null si la chaîne ne donne pas un nombre (NaN). */
+export function numFromString(s: string): Num | null {
+  const d = Decimal.fromString(s);
+  return d.isNan() ? null : d;
+}
+
 export interface FormatOptions {
   decimalSeparator?: string;
   notation?: 'suffixes' | 'scientific';

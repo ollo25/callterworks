@@ -22,7 +22,7 @@ Vite + TypeScript strict + Vitest + ESLint + Prettier. Scripts `dev`, `test`, `s
 
 ### 3. État et sauvegarde
 
-`core/state.ts` (étage 4×4, pièces posées, billes, pièces de monnaie, niveaux) et `core/save.ts` (JSON versionné, localStorage pour l'instant).
+`core/state.ts` (grille de départ GRID_START_SIZE (3×3, data/balance.ts), pièces posées, billes, pièces de monnaie, niveaux) et `core/save.ts` (JSON versionné, localStorage pour l'instant).
 **Vérifier** : test aller-retour sauvegarde → chargement identique ; test de migration factice v1 → v2.
 
 ### 4. Compilation d'un étage
