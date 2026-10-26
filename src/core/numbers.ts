@@ -1,0 +1,89 @@
+// Seul point d'import de break_eternity.js pour tout le projet.
+import Decimal, { type DecimalSource } from 'break_eternity.js';
+
+/** Suffixes par puissance de 1000 : K = 1e3, M = 1e6, … */
+const SUFFIXES = ['K', 'M', 'B', 'T', 'Qa', 'Qi', 'Sx', 'Sp', 'Oc', 'No'];
+/** En dessous : affichage décimal simple. */
+const SUFFIX_THRESHOLD = 1000;
+/** À partir de cet exposant : notation scientifique. */
+const SCIENTIFIC_MIN_EXPONENT = 33;
+const SMALL_DECIMALS = 2;
+const SIGNIFICANT_DIGITS = 3;
+/** Précision utilisée pour absorber les erreurs flottantes (ex. 2.3 * 100 = 229.999…). */
+const FLOAT_PRECISION = 12;
+const DEFAULT_DECIMAL_SEPARATOR = ',';
+// U+00A0 (espace insécable)
+const NBSP = ' ';
+const INFINITY_TEXT = '∞';
+const NAN_TEXT = '?';
+
+export type Num = Decimal;
+export type { DecimalSource };
+
+export function num(v: DecimalSource): Num {
+  return Decimal.fromValue(v);
+}
+
+export interface FormatOptions {
+  decimalSeparator?: string;
+  notation?: 'suffixes' | 'scientific';
+}
+
+function clean(x: number): number {
+  return Number(x.toPrecision(FLOAT_PRECISION));
+}
+
+/** Tronque x (≥ 0) à `decimals` décimales, sans zéros finaux. */
+function truncDecimals(x: number, decimals: number, sep: string): string {
+  const scale = 10 ** decimals;
+  const scaled = Math.floor(clean(x * scale));
+  const int = Math.floor(scaled / scale);
+  const frac = String(scaled % scale)
+    .padStart(decimals, '0')
+    .replace(/0+$/, '');
+  return frac ? `${int}${sep}${frac}` : String(int);
+}
+
+/** Exposant base 10 et mantisse dans [1, 10), corrigés si log10 tombe juste sous l'entier. */
+function split(d: Decimal): { mantissa: number; exponent: number } {
+  let exponent = d.log10().floor().toNumber();
+  let mantissa = clean(d.div(Decimal.pow(10, exponent)).toNumber());
+  if (mantissa >= 10) {
+    mantissa = clean(mantissa / 10);
+    exponent += 1;
+  } else if (mantissa < 1) {
+    mantissa = clean(mantissa * 10);
+    exponent -= 1;
+  }
+  return { mantissa, exponent };
+}
+
+/** `SIGNIFICANT_DIGITS` chiffres tronqués de m (dans [1, 10)), avec `intDigits` chiffres avant la virgule. */
+function significant(mantissa: number, intDigits: number, sep: string): string {
+  const digits = String(Math.floor(clean(mantissa * 10 ** (SIGNIFICANT_DIGITS - 1))));
+  return intDigits < SIGNIFICANT_DIGITS
+    ? `${digits.slice(0, intDigits)}${sep}${digits.slice(intDigits)}`
+    : digits;
+}
+
+export function formatNum(v: DecimalSource, opts: FormatOptions = {}): string {
+  const sep = opts.decimalSeparator ?? DEFAULT_DECIMAL_SEPARATOR;
+  const d = Decimal.fromValue(v);
+  if (d.isNan()) return NAN_TEXT;
+  const sign = d.sign < 0 ? '-' : '';
+  if (!d.isFinite()) return sign + INFINITY_TEXT;
+  const a = d.abs();
+
+  if (a.lt(SUFFIX_THRESHOLD)) {
+    const text = truncDecimals(a.toNumber(), SMALL_DECIMALS, sep);
+    return text === '0' ? text : sign + text;
+  }
+
+  const { mantissa, exponent } = split(a);
+  if (opts.notation === 'scientific' || exponent >= SCIENTIFIC_MIN_EXPONENT) {
+    return `${sign}${significant(mantissa, 1, sep)}e${exponent}`;
+  }
+  const group = Math.floor(exponent / 3);
+  const text = significant(mantissa, (exponent % 3) + 1, sep);
+  return `${sign}${text}${NBSP}${SUFFIXES[group - 1]}`;
+}

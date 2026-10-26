@@ -9,10 +9,13 @@ Phase 1 – Prototype (voir `docs/plan.md`).
 - Étape 0 (2026-10-26) : Vite + TS strict + Vitest + ESLint/Prettier, scripts dev/build/test/lint/sim, arborescence vide avec .gitkeep.
 - `npm test`, `npm run lint`, `npm run build`, `npm run sim` passent ; `npm run dev` sert la page « Clatterworks » sur http://localhost:5173/.
 - `sim` lancé par Node natif (pas de tsx) ; dépôt Git propre au jeu, premier commit.
+- Étape 1 (2026-10-26) : `src/core/numbers.ts` (seul import de break_eternity), `num()` et `formatNum()` (troncature, suffixes K→No, scientifique ≥ 1e33, option `notation`).
+- Correction log10 (mantisse ramenée dans [1, 10)) ; `tests/numbers.test.ts` couvre 10^k pour k = 3 à 300.
+- test, lint, build passent.
 
 ## En cours
 
-- Étape 1 : nombres
+- (rien)
 
 ## Problèmes connus
 
@@ -21,6 +24,7 @@ Phase 1 – Prototype (voir `docs/plan.md`).
 ## Notes pour la prochaine session
 
 - 2026-10-26, fin d'étape 0 : projet initialisé et vérifié (test, lint, build, sim, dev) ; versions dans docs/architecture.md.
-- Prochaine étape : 1 (nombres, `core/numbers.ts`).
+- Prochaine étape : 2 (voir docs/plan.md).
+- Coûts : la troncature peut afficher un prix égal à l'argent sans pouvoir acheter → arrondi supérieur ou indicateur achetable à décider à l'étape 10
 - Étape 7 : vérifier dans la doc Node les limites du TypeScript natif (enum, etc.) avant d'écrire simulate.ts.
 - (à remplir par l'agent à la fin de chaque étape, en 3 lignes maximum)
