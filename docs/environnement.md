@@ -26,6 +26,11 @@ Une information non vérifiée n'a rien à faire ici : elle va dans « À vérif
 
 - 2026-10-26 : avec tous les imports relatifs en `.ts`, `npm run sim` (Node v24.22.1) exécute `core/` ; `npm test` (63), `npm run lint`, `npm run build`, `npx prettier --check .` passent sous Windows (sortie collée par l'utilisateur).
 
+- 2026-10-26, étape 8 : `npm test` (72), `npm run lint`, `npm run build` passent sous Windows (sortie collée par l'utilisateur). Le build avertit d'un fichier JS de 630 kB (> 500 kB) : avertissement seulement.
+- 2026-10-26 : `npm run dev` sert le jeu sur `http://localhost:5173/` (Vite 8.3.5, sortie collée par l'utilisateur).
+
+- 2026-10-26, étape 8 : `/?balls=1000` tourne à 60 i/s stables (6 relevés sur 6 s) dans Chrome, page 1920×937, devicePixelRatio 1, affichage à 60 Hz (mesuré avec requestAnimationFrame) ; aucune erreur console sur `/?layout=3`. Mesuré par Claude via l'extension Claude in Chrome. Le compteur est plafonné par la fréquence de l'écran : la marge au-delà de 60 i/s n'est pas mesurée.
+
 ## Réglages faits
 
 - 2026-10-26 : `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` exécuté dans PowerShell. Avant, `npm` échouait (« l'exécution de scripts est désactivée »). Après, `npm -v` fonctionne.

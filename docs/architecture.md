@@ -35,13 +35,17 @@ src/
     save.ts        sérialisation versionnée + migrations
     numbers.ts     enveloppe break_eternity + formatage
   data/        tout le contenu et l'équilibrage, aucune logique
-    pieces.ts  materials.ts  upgrades.ts  eras.ts  orders.ts  balance.ts
+    pieces.ts  materials.ts  upgrades.ts  eras.ts  orders.ts  balance.ts  graphics.ts
   sim/
     run.ts         runSimulation(options) : robot idle analytique (formules d'economy.ts), pur et déterministe
     layouts.ts     dispositions d'étage essayées dans l'ordre par le robot (données de simulation)
     simulate.ts    npm run sim : tableau des paliers, puis cible / obtenu / écart
   physics/     Rapier : entonnoir à clous, Effondrement
   render/      Three.js : scène, tour, billes instanciées, vue édition d'étage, caméra, effets
+    path.ts        distance le long du trajet → point 3D (Bézier par case, étages impairs tournés de 180°), testé
+    scene.ts       renderer, caméra orbitale (OrbitControls), lumières, redimensionnement
+    tower.ts       buildTower(floors, path) : dalles, pièces en formes simples, distributeur, collecteur, ascenseur
+    balls.ts       BallsView : InstancedMesh plafonné par RENDER_BALL_BUDGET (data/graphics.ts), interpolation via snapshot() avant chaque tick
   audio/       banque de sons, mixage dynamique (limite de voix simultanées)
   ui/          HUD, menus, infobulles, options (DOM)
   input/       actions unifiées souris / clavier / manette

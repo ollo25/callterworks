@@ -4,6 +4,29 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Clatterworks</title>
+    <style>
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        overflow: hidden;
+        background: #1d1f24;
+      }
+      #app {
+        width: 100vw;
+        height: 100vh;
+      }
+      .debug-fps {
+        position: fixed;
+        top: 8px;
+        left: 8px;
+        padding: 4px 8px;
+        font: 14px monospace;
+        color: #e8e8e8;
+        background: rgba(0, 0, 0, 0.6);
+        pointer-events: none;
+      }
+    </style>
   </head>
   <body>
     <div id="app"></div>

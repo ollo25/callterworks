@@ -1,0 +1,74 @@
+import { describe, expect, it } from 'vitest';
+import type { Floor } from '../src/core/state.ts';
+import { buildTowerPath, samplePath, type Vec3 } from '../src/render/path.ts';
+
+const railColumn: Floor = {
+  size: 3,
+  pieces: [
+    { pieceId: 'rail', x: 1, y: 2, rotation: 0 },
+    { pieceId: 'rail', x: 1, y: 1, rotation: 0 },
+    { pieceId: 'rail', x: 1, y: 0, rotation: 0 },
+  ],
+};
+
+// (1,2) S→E, (2,2) W→N, (2,1) S→N, (2,0) S→W, (1,0) E→N : 5 cases.
+const detour: Floor = {
+  size: 3,
+  pieces: [
+    { pieceId: 'virage', x: 1, y: 2, rotation: 0 },
+    { pieceId: 'virage', x: 2, y: 2, rotation: 2 },
+    { pieceId: 'rail', x: 2, y: 1, rotation: 0 },
+    { pieceId: 'virage', x: 2, y: 0, rotation: 1 },
+    { pieceId: 'virage', x: 1, y: 0, rotation: 3 },
+  ],
+};
+
+function at(floors: Floor[], d: number): Vec3 {
+  return samplePath(buildTowerPath(floors), d, { x: 0, y: 0, z: 0 });
+}
+
+function expectNear(p: Vec3, q: Vec3): void {
+  expect(p.x).toBeCloseTo(q.x, 6);
+  expect(p.y).toBeCloseTo(q.y, 6);
+  expect(p.z).toBeCloseTo(q.z, 6);
+}
+
+describe('buildTowerPath', () => {
+  it('longueur = cases du trajet (complet : étapes ; incomplet : size)', () => {
+    expect(buildTowerPath([railColumn]).length).toBe(3);
+    expect(buildTowerPath([detour]).length).toBe(5);
+    expect(buildTowerPath([{ size: 3, pieces: [] }]).length).toBe(3);
+    expect(buildTowerPath([railColumn, detour, { size: 4, pieces: [] }]).length).toBe(12);
+  });
+
+  it('colonne de rails : distributeur, centre, sortie, collecteur', () => {
+    const path = buildTowerPath([railColumn]);
+    expectNear(path.dispenser, { x: 0, y: 1, z: 1.5 });
+    expectNear(at([railColumn], 0), path.dispenser);
+    expectNear(at([railColumn], 1.5), { x: 0, y: 0, z: 0 });
+    expectNear(at([railColumn], 3), { x: 0, y: 0, z: -1.5 });
+    expectNear(path.collector, { x: 0, y: -1, z: -1.5 });
+  });
+
+  it('suit les virages : passe par les bords communs des cases', () => {
+    expectNear(at([detour], 1), { x: 0.5, y: 0, z: 1 }); // (1,2) | (2,2)
+    expectNear(at([detour], 2), { x: 1, y: 0, z: 0.5 }); // (2,2) | (2,1)
+    expectNear(at([detour], 4), { x: 0.5, y: 0, z: -1 }); // (2,0) | (1,0)
+  });
+
+  it("étage impair tourné de 180° : son entrée est sous la sortie de l'étage du dessus", () => {
+    const floors = [railColumn, railColumn];
+    expectNear(at(floors, 4.5), { x: 0, y: -2, z: 0 });
+    expectNear(buildTowerPath(floors).collector, { x: 0, y: -3, z: 1.5 });
+  });
+
+  it('continu aux changements de case et d’étage', () => {
+    const floors = [detour, railColumn, { size: 3, pieces: [] }, detour];
+    const { length } = buildTowerPath(floors);
+    for (let d = 1; d < length; d++) {
+      const a = at(floors, d - 1e-9);
+      const b = at(floors, d + 1e-9);
+      expect(Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z)).toBeLessThan(1e-6);
+    }
+  });
+});
