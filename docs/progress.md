@@ -12,6 +12,9 @@ Phase 1 – Prototype (voir `docs/plan.md`).
 - Étape 1 (2026-10-26) : `src/core/numbers.ts` (seul import de break_eternity), `num()` et `formatNum()` (troncature, suffixes K→No, scientifique ≥ 1e33, option `notation`).
 - Correction log10 (mantisse ramenée dans [1, 10)) ; `tests/numbers.test.ts` couvre 10^k pour k = 3 à 300.
 - test, lint, build passent.
+- Étape 2 (2026-10-26) : `src/data/` materials (bronze/argent/or, FUSION_BONUS), pieces (rail, virage, anneau, diviseur, collecteur ; effets en union discriminée), balance (coûts, grille 3→6, 20 ticks/s, valeurs PROVISOIRES).
+- `tests/data.test.ts` : entrée ≠ sortie pour chaque pièce, valeur fusion = 10 × source × 1,2.
+- test (31), lint, build, prettier --check passent (sous Windows).
 
 ## En cours
 

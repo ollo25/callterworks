@@ -36,6 +36,7 @@ Une information non vérifiée n'a rien à faire ici : elle va dans « À vérif
 - **Dépôt Git dans C:\Users\User** (vérifié le 2026-10-26 avec `git -C $env:USERPROFILE status`) : branche `main`, relié à un dépôt distant `origin`, aucun fichier du dossier personnel suivi en dehors de ce qui est déjà commité ; `Documents/`, `.ssh/` et le reste apparaissent comme non suivis. Conséquences :
   - Dans un dossier sans son propre dépôt, git remonte jusqu'à ce dépôt. Le **premier** git du jeu doit donc être `git init` dans `clatterworks`, avant toute autre commande git.
   - Ne **jamais** lancer `git add .` depuis C:\Users\User : cela ajouterait tout le dossier personnel, y compris `.ssh/`, à un dépôt qui a un distant.
+- 2026-10-26 : `npm ci` dans une copie du projet dans la VM Linux (hors du dossier) n'a pas fini en 180 s, limite d'une commande (vérifié en le lançant). Vérifications npm : sous Windows.
 - Syntaxe PowerShell : variables d'environnement en `$env:NOM` (par exemple `$env:USERPROFILE`), pas `%NOM%`.
 
 ## À vérifier
