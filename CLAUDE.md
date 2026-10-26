@@ -5,6 +5,7 @@ Jeu incrémental 3D pour Steam : une tour-machine à billes. Chaque étage est u
 Dev solo en vibe coding sur abonnement Pro : sois économe en tokens (lis seulement les fichiers utiles, réponses courtes).
 
 ## Documents de référence (à lire seulement si la tâche le demande)
+
 - `docs/concept.md` : design complet (pièces, économie, ères)
 - `docs/architecture.md` : découpage du code et règles techniques
 - `docs/plan.md` : étapes en cours, chacune avec son critère de vérification
@@ -13,9 +14,11 @@ Dev solo en vibe coding sur abonnement Pro : sois économe en tokens (lis seulem
 - `docs/environnement.md` : faits **vérifiés** sur le PC (outils, versions, réglages, pièges). À lire avant toute commande ou vérification d'environnement.
 
 ## Stack
+
 TypeScript strict, Vite, Three.js (InstancedMesh), Rapier (seulement entonnoir à clous et Effondrement), break_eternity.js, UI en HTML/CSS par-dessus le canvas, Vitest. Plus tard : Electron + steamworks.js.
 
 ## Commandes
+
 - `npm run dev` : lancer le jeu dans le navigateur
 - `npm test` : tests Vitest
 - `npm run sim` : simulateur sans affichage (minute de chaque palier)
@@ -23,6 +26,7 @@ TypeScript strict, Vite, Three.js (InstancedMesh), Rapier (seulement entonnoir �
 - `npm run lint` : vérification du code
 
 ## Arborescence
+
 - `src/core/` logique pure (state, tick, route, economy, prestige, offline, save, numbers)
 - `src/data/` contenu et équilibrage, aucune logique
 - `src/sim/` simulateur
@@ -30,6 +34,7 @@ TypeScript strict, Vite, Three.js (InstancedMesh), Rapier (seulement entonnoir �
 - `tests/` tests de `core/`
 
 ## Règles d'or
+
 1. `core/` n'importe JAMAIS `render/`, `ui/`, `audio/`, `physics/`. La logique tourne sans écran.
 2. Aucune valeur d'équilibrage en dur dans la logique : tout vient de `src/data/`.
 3. Argent et valeur des billes = Decimal (break_eternity), jamais `number`.
@@ -42,6 +47,7 @@ TypeScript strict, Vite, Three.js (InstancedMesh), Rapier (seulement entonnoir �
 10. Aucun asset (image, son, texte de jeu) généré par IA.
 
 ## Règle absolue : aucune supposition technique
+
 - Ne jamais présenter une supposition comme un fait sur le code, une bibliothèque, une API, un outil, une version, une commande ou le comportement du jeu.
 - Avant d'affirmer : vérifier (lire le fichier, lancer la commande ou le test, consulter la documentation officielle).
 - Si la vérification est impossible : écrire explicitement « Je ne sais pas » ou « Non vérifié : … », puis dire comment vérifier.
@@ -50,6 +56,7 @@ TypeScript strict, Vite, Three.js (InstancedMesh), Rapier (seulement entonnoir �
 - Ce qui a déjà été vérifié est dans `docs/environnement.md` : ne pas redemander ni revérifier sans raison. Tout nouveau fait vérifié (version, installation, réglage, erreur résolue) y est ajouté immédiatement, avec la date et la façon dont il a été vérifié.
 
 ## Façon de travailler
+
 - Une seule étape de `docs/plan.md` à la fois. Ne pas anticiper les étapes suivantes.
 - Pour une tâche de plus de quelques fichiers : proposer d'abord un plan court, attendre validation.
 - Après une étape : lancer `npm test` et `npm run lint`, résumer en 3 lignes ce qui a changé, mettre à jour `docs/progress.md`.
@@ -58,4 +65,5 @@ TypeScript strict, Vite, Three.js (InstancedMesh), Rapier (seulement entonnoir �
 - En cas de doute sur le design : demander plutôt que deviner.
 
 ## Compactage
+
 Lors d'un /compact, garder : l'étape en cours, les fichiers modifiés, les tests qui échouent, les décisions prises. Oublier l'exploration.

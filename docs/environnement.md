@@ -5,25 +5,29 @@ Toute session qui vérifie ou change quelque chose sur l'environnement met ce fi
 Une information non vérifiée n'a rien à faire ici : elle va dans « À vérifier ».
 
 ## Machine
-| Élément | Valeur | Vérifié le | Comment |
-|---|---|---|---|
-| Système | Windows, x64 | 2026-10-26 | infos de l'appareil (app Claude desktop) |
+
+| Élément        | Valeur                               | Vérifié le | Comment                                                |
+| -------------- | ------------------------------------ | ---------- | ------------------------------------------------------ |
+| Système        | Windows, x64                         | 2026-10-26 | infos de l'appareil (app Claude desktop)               |
 | Dossier du jeu | C:\Users\User\Documents\clatterworks | 2026-10-26 | sélecteur de dossiers de l'app desktop + accès accordé |
-| Terminal | Windows PowerShell | 2026-10-26 | sortie collée par l'utilisateur |
+| Terminal       | Windows PowerShell                   | 2026-10-26 | sortie collée par l'utilisateur                        |
 
 ## Outils installés
-| Outil | Version | Vérifié le | Comment |
-|---|---|---|---|
-| Node.js | v24.22.1 | 2026-10-26 | `node -v` dans PowerShell |
-| npm | 11.19.1 | 2026-10-26 | `npm -v` dans PowerShell |
-| Git | 2.47.1.windows.1 | 2026-10-26 | `git --version` dans PowerShell |
-| Claude Code | 2.1.310 | 2026-10-26 | affiché dans l'en-tête de la session Claude Code (relevé par l'utilisateur) |
-| TypeScript exécuté par Node | natif (pas de tsx) | 2026-10-26 | `node src/sim/simulate.ts` affiche sa sortie avec Node v24.22.1 |
+
+| Outil                       | Version            | Vérifié le | Comment                                                                     |
+| --------------------------- | ------------------ | ---------- | --------------------------------------------------------------------------- |
+| Node.js                     | v24.22.1           | 2026-10-26 | `node -v` dans PowerShell                                                   |
+| npm                         | 11.19.1            | 2026-10-26 | `npm -v` dans PowerShell                                                    |
+| Git                         | 2.47.1.windows.1   | 2026-10-26 | `git --version` dans PowerShell                                             |
+| Claude Code                 | 2.1.310            | 2026-10-26 | affiché dans l'en-tête de la session Claude Code (relevé par l'utilisateur) |
+| TypeScript exécuté par Node | natif (pas de tsx) | 2026-10-26 | `node src/sim/simulate.ts` affiche sa sortie avec Node v24.22.1             |
 
 ## Réglages faits
+
 - 2026-10-26 : `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` exécuté dans PowerShell. Avant, `npm` échouait (« l'exécution de scripts est désactivée »). Après, `npm -v` fonctionne.
 
 ## Règles de travail établies
+
 - Le code et les fichiers du jeu se travaillent depuis l'**application Claude desktop** (dossier connecté), jamais depuis claude.ai dans le navigateur, qui n'a pas accès aux fichiers du PC.
 - Les commandes npm et git s'exécutent **sous Windows** (Claude Code dans PowerShell), pas dans la VM Linux de l'app desktop : `node_modules` contient des paquets propres au système, et la VM ne peut pas supprimer de fichiers dans le dossier (git y laisse des fichiers .lock).
 - Git : identité (`user.name`, `user.email`) définie (vérifié le 2026-10-26 par l'utilisateur avec `git config` dans PowerShell).
@@ -35,4 +39,5 @@ Une information non vérifiée n'a rien à faire ici : elle va dans « À vérif
 - Syntaxe PowerShell : variables d'environnement en `$env:NOM` (par exemple `$env:USERPROFILE`), pas `%NOM%`.
 
 ## À vérifier
+
 - Origine et utilité du dépôt Git de C:\Users\User (`git -C $env:USERPROFILE remote -v` et `git -C $env:USERPROFILE log --oneline -5`). Décision de le garder ou non : à l'utilisateur.
