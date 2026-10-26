@@ -18,6 +18,9 @@ Phase 1 – Prototype (voir `docs/plan.md`).
 - Étape 3 (2026-10-26) : `core/state.ts` (GameState, Floor, PlacedPiece, createInitialState depuis `START` et `GRID_START_SIZE`), `core/save.ts` (JSON `{ version, state }`, coins en chaîne, migrations en table, localStorage isolé), `numToString`/`numFromString` dans numbers.ts.
 - `tests/save.test.ts` : aller-retour (1e50, 2 pièces tournées), migration factice v1 → v2, JSON invalide / version inconnue → null.
 - test (34), lint, build, prettier --check passent sous Windows.
+- Étape 4 (2026-10-26) : `core/route.ts` (`compileFloor` → `{ complete, steps }`, entrée (mid, size−1) côté S, sortie (mid, 0) côté N, rotation horaire), `reversible` ajouté aux pièces (rail, virage).
+- `tests/route.test.ts` : ligne droite, circuit anneau + virages à l'envers, trou, anneau inversé, boucle, sortie latérale, pièce non posable.
+- test (41), lint, build, prettier --check passent sous Windows (2026-10-26).
 
 ## En cours
 
@@ -30,7 +33,7 @@ Phase 1 – Prototype (voir `docs/plan.md`).
 ## Notes pour la prochaine session
 
 - 2026-10-26, fin d'étape 0 : projet initialisé et vérifié (test, lint, build, sim, dev) ; versions dans docs/architecture.md.
-- Prochaine étape : 4 (voir docs/plan.md).
+- Prochaine étape : 5 (voir docs/plan.md).
 - Coûts : la troncature peut afficher un prix égal à l'argent sans pouvoir acheter → arrondi supérieur ou indicateur achetable à décider à l'étape 10
 - Étape 7 : vérifier dans la doc Node les limites du TypeScript natif (enum, etc.) avant d'écrire simulate.ts.
 - Étape 7 : régler `START` (coins 20, balls 1, liftLevel 1, PROVISOIRE).

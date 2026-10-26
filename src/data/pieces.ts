@@ -24,6 +24,8 @@ export interface Piece {
   readonly baseCost: number | null;
   /** false = ne peut pas être posée par le joueur sur la grille. */
   readonly placeable: boolean;
+  /** true = traversable dans les deux sens (sortie → entrée aussi). */
+  readonly reversible: boolean;
   /** Liste vide = transporte seulement. */
   readonly effects: readonly PieceEffect[];
 }
@@ -35,6 +37,7 @@ export const PIECES = {
     exit: 'N',
     baseCost: PIECE_BASE_COST.rail,
     placeable: true,
+    reversible: true,
     effects: [],
   },
   virage: {
@@ -43,6 +46,7 @@ export const PIECES = {
     exit: 'E',
     baseCost: PIECE_BASE_COST.virage,
     placeable: true,
+    reversible: true,
     effects: [],
   },
   anneau: {
@@ -51,6 +55,7 @@ export const PIECES = {
     exit: 'N',
     baseCost: PIECE_BASE_COST.anneau,
     placeable: true,
+    reversible: false,
     effects: [
       { kind: 'multiplyValue', factor: 1.5 },
       { kind: 'capacity', ballsPerSecond: RING_CAPACITY_BALLS_PER_SECOND },
@@ -63,6 +68,7 @@ export const PIECES = {
     exit: 'N',
     baseCost: PIECE_BASE_COST.diviseur,
     placeable: true,
+    reversible: false,
     effects: [
       { kind: 'multiplyBalls', factor: 2 },
       { kind: 'multiplyValue', factor: 0.6 },
@@ -75,6 +81,7 @@ export const PIECES = {
     exit: null,
     baseCost: null,
     placeable: false,
+    reversible: false,
     effects: [{ kind: 'collect' }],
   },
 } as const satisfies Record<PieceId, Piece>;

@@ -37,6 +37,7 @@ Une information non vérifiée n'a rien à faire ici : elle va dans « À vérif
   - Dans un dossier sans son propre dépôt, git remonte jusqu'à ce dépôt. Le **premier** git du jeu doit donc être `git init` dans `clatterworks`, avant toute autre commande git.
   - Ne **jamais** lancer `git add .` depuis C:\Users\User : cela ajouterait tout le dossier personnel, y compris `.ssh/`, à un dépôt qui a un distant.
 - 2026-10-26 : `npm ci` dans une copie du projet dans la VM Linux (hors du dossier) n'a pas fini en 180 s, limite d'une commande (vérifié en le lançant). Vérifications npm : sous Windows.
+- 2026-10-26 : une copie du projet dans le conteneur cloud de Claude (`npm ci` puis test, lint, build, prettier) a donné les mêmes résultats que Windows à l'étape 4 (41 tests). Pré-vérification possible, mais la validation reste sous Windows.
 - Syntaxe PowerShell : variables d'environnement en `$env:NOM` (par exemple `$env:USERPROFILE`), pas `%NOM%`.
 
 ## À vérifier
