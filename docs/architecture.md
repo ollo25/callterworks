@@ -27,7 +27,7 @@ La **logique du jeu ne dépend jamais du rendu**. Le rendu lit l'état et l'affi
 src/
   core/        logique pure, testable sans écran
     state.ts       état complet du jeu (sérialisable)
-    tick.ts        tick(state, dt) : avance la simulation
+    tick.ts        tick(state, sim) : avance d'un pas fixe (1/20 s) ; createSim(state), invalidateRoutes(sim) ; SimState (billes, file d'ascenseur, crédits, trajet compilé) non sauvegardé
     route.ts       compile un étage (grille + pièces) en trajet : segments, longueur, effets
     economy.ts     débit, valeur par trajet, revenu/s, coûts (formules du concept)
     prestige.ts    Effondrement, plans, commandes
@@ -66,7 +66,7 @@ docs/          plan.md, progress.md, decisions
 ## Énergie et performances
 
 - Limite d'images réglable (30/60/illimité).
-- Fenêtre inactive : rendu à 10 images/s. Fenêtre réduite ou cachée : aucun rendu, logique à 1 tick/s avec grand dt (ou calcul analytique).
+- Fenêtre inactive : rendu à 10 images/s. Fenêtre réduite ou cachée : aucun rendu, logique par calcul analytique (economy.ts) : tick() n'a plus de dt variable (pas fixe), méthode exacte à trancher à l'étape concernée.
 - Préréglages graphiques (bas/moyen/haut) choisis automatiquement au premier lancement par un mini test, modifiables.
 - Résolution de rendu réglable ; ombres et particules désactivables.
 - WebGL créé avec powerPreference: 'high-performance'.

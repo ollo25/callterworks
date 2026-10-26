@@ -1,0 +1,232 @@
+// Simulation à pas fixe (1 / TICKS_PER_SECOND). Mêmes règles que economy.ts, bille par bille.
+// SimState n'est pas sauvegardé : au chargement, toutes les billes repartent du distributeur.
+import { BALL_SPEED_CELLS_PER_SECOND, TICKS_PER_SECOND } from '../data/balance';
+import { MATERIALS } from '../data/materials';
+import { liftCapacity } from './economy';
+import { num, type Num } from './numbers';
+import { compileFloor } from './route';
+import type { GameState } from './state';
+
+const DT = 1 / TICKS_PER_SECOND;
+const STEP_CELLS = BALL_SPEED_CELLS_PER_SECOND * DT;
+/** Tolérance d'arrondi flottant : 10 × 0,1 donne 0,999…9, qui doit compter comme 1 crédit. */
+const CREDIT_EPSILON = 1e-9;
+
+function hasCredit(credit: number): boolean {
+  return credit >= 1 - CREDIT_EPSILON;
+}
+
+export interface SimBall {
+  /** Cases parcourues depuis le distributeur. */
+  distance: number;
+  /** Indice de la prochaine case dont les effets n'ont pas encore été appliqués. */
+  nextCell: number;
+  value: Num;
+  /** false = copie créée par un diviseur (supprimée en haut de l'ascenseur). */
+  owned: boolean;
+}
+
+interface Cell {
+  valueFactor: number;
+  /** Billes en sortie pour une bille entrée (entier). */
+  ballFactor: number;
+  /** Débit maximal en billes/s ; null = aucune limite. */
+  capacity: number | null;
+}
+
+interface Trip {
+  /** Une entrée par case, de floors[0] vers le bas. */
+  cells: Cell[];
+  /** Crédit de passage par case (utilisé seulement si capacity ≠ null). */
+  credit: number[];
+}
+
+export interface SimState {
+  /** Billes en train de rouler. */
+  balls: SimBall[];
+  /** Billes arrivées en bas, dans l'ordre d'arrivée. */
+  liftQueue: SimBall[];
+  liftCredit: number;
+  /** Trajet compilé ; null = à recompiler (après invalidateRoutes). */
+  trip: Trip | null;
+}
+
+const EMPTY_CELL: Cell = { valueFactor: 1, ballFactor: 1, capacity: null };
+
+function compileTrip(state: GameState): Trip {
+  const cells: Cell[] = [];
+  for (const floor of state.floors) {
+    const route = compileFloor(floor);
+    if (!route.complete) {
+      for (let i = 0; i < floor.size; i++) cells.push(EMPTY_CELL);
+      continue;
+    }
+    for (const step of route.steps) {
+      const cell: Cell = { valueFactor: 1, ballFactor: 1, capacity: null };
+      for (const effect of step.effects) {
+        switch (effect.kind) {
+          case 'multiplyValue':
+            cell.valueFactor *= effect.factor;
+            break;
+          case 'multiplyBalls':
+            if (!Number.isInteger(effect.factor)) {
+              throw new Error(`multiplyBalls non entier : ${effect.factor}`);
+            }
+            cell.ballFactor *= effect.factor;
+            break;
+          // Ignoré : la charge de l'ascenseur est le nombre réel de billes (copies comprises),
+          // ce qui donne le même diviseur que la formule de economy.ts.
+          case 'multiplyLiftLoad':
+            break;
+          case 'capacity':
+            cell.capacity = Math.min(cell.capacity ?? Infinity, effect.ballsPerSecond);
+            break;
+          case 'collect':
+            break;
+        }
+      }
+      cells.push(cell);
+    }
+  }
+  return { cells, credit: cells.map(() => 0) };
+}
+
+function newBall(): SimBall {
+  return { distance: 0, nextCell: 0, value: num(MATERIALS.bronze.value), owned: true };
+}
+
+/** Plafond du crédit non utilisé : max(1, débit × dt). Appliqué en fin de tick, après les passages,
+ * sinon le crédit tronqué est perdu (ex. 6/s : 0,9 + 0,3 plafonné à 1 → 5 billes/s au lieu de 6). */
+function creditCap(perSecond: number): number {
+  return Math.max(1, perSecond * DT);
+}
+
+export function createSim(state: GameState): SimState {
+  const sim: SimState = { balls: [], liftQueue: [], liftCredit: 0, trip: null };
+  for (let i = 0; i < state.balls; i++) sim.balls.push(newBall());
+  return sim;
+}
+
+/** À appeler après toute modification d'étage. */
+export function invalidateRoutes(sim: SimState): void {
+  sim.trip = null;
+}
+
+function ensureTrip(state: GameState, sim: SimState): Trip {
+  if (sim.trip !== null) return sim.trip;
+  const trip = compileTrip(state);
+  sim.trip = trip;
+  // Les billes gardent leur distance ; celles au-delà du nouveau trajet passent dans la file.
+  const kept: SimBall[] = [];
+  for (const ball of sim.balls) {
+    if (ball.distance >= trip.cells.length) sim.liftQueue.push(ball);
+    else kept.push(ball);
+  }
+  sim.balls = kept;
+  return trip;
+}
+
+/** Ajoute ou retire des billes owned pour coller à state.balls. */
+function syncOwned(state: GameState, sim: SimState): void {
+  let owned = 0;
+  for (const b of sim.balls) if (b.owned) owned++;
+  for (const b of sim.liftQueue) if (b.owned) owned++;
+  for (; owned < state.balls; owned++) sim.balls.push(newBall());
+  if (owned > state.balls) {
+    // Retrait (pas encore utilisé par le jeu) : d'abord dans la file, puis sur le trajet.
+    for (const list of [sim.liftQueue, sim.balls]) {
+      for (let i = list.length - 1; i >= 0 && owned > state.balls; i--) {
+        if (list[i]?.owned) {
+          list.splice(i, 1);
+          owned--;
+        }
+      }
+    }
+  }
+}
+
+interface Work {
+  ball: SimBall;
+  /** Cases à parcourir pendant ce tick. */
+  cells: number;
+}
+
+/** Fait avancer une bille ; renvoie true si elle reste sur le trajet. */
+function advance(state: GameState, sim: SimState, trip: Trip, job: Work, work: Work[]): boolean {
+  const { ball } = job;
+  const length = trip.cells.length;
+  let target = ball.distance + job.cells;
+  for (;;) {
+    while (ball.nextCell < length && ball.nextCell <= target) {
+      const i = ball.nextCell;
+      const cell = trip.cells[i] ?? EMPTY_CELL;
+      if (cell.capacity !== null) {
+        const credit = trip.credit[i] ?? 0;
+        if (!hasCredit(credit)) {
+          ball.distance = i; // Attend devant la case.
+          return true;
+        }
+        trip.credit[i] = credit - 1;
+      }
+      if (cell.valueFactor !== 1) ball.value = ball.value.mul(cell.valueFactor);
+      ball.nextCell = i + 1;
+      for (let k = 1; k < cell.ballFactor; k++) {
+        const copy: SimBall = { distance: i, nextCell: i + 1, value: ball.value, owned: false };
+        work.push({ ball: copy, cells: target - i });
+      }
+    }
+    if (target < length) {
+      ball.distance = target;
+      return true;
+    }
+    // Arrivée en bas : encaissement, puis ascenseur (instantané s'il a du crédit et personne devant).
+    state.coins = state.coins.add(ball.value);
+    if (sim.liftQueue.length > 0 || !hasCredit(sim.liftCredit)) {
+      sim.liftQueue.push(ball);
+      return false;
+    }
+    sim.liftCredit -= 1;
+    if (!ball.owned) return false;
+    const leftover = target - length;
+    Object.assign(ball, newBall());
+    target = leftover;
+  }
+}
+
+/** Avance d'un pas (1 / TICKS_PER_SECOND) et ajoute l'argent encaissé à state.coins. */
+export function tick(state: GameState, sim: SimState): void {
+  const trip = ensureTrip(state, sim);
+  syncOwned(state, sim);
+  const work: Work[] = sim.balls.map((ball) => ({ ball, cells: STEP_CELLS }));
+
+  // Crédit += débit × dt ; un passage coûte 1.
+  const liftRate = liftCapacity(state.liftLevel);
+  sim.liftCredit += liftRate * DT;
+  trip.cells.forEach((cell, i) => {
+    if (cell.capacity !== null) trip.credit[i] = (trip.credit[i] ?? 0) + cell.capacity * DT;
+  });
+
+  // Haut de l'ascenseur : une bille owned repart aussitôt, une copie disparaît.
+  while (sim.liftQueue.length > 0 && hasCredit(sim.liftCredit)) {
+    const ball = sim.liftQueue.shift();
+    sim.liftCredit -= 1;
+    if (ball?.owned) {
+      Object.assign(ball, newBall());
+      work.push({ ball, cells: STEP_CELLS });
+    }
+  }
+
+  const rolling: SimBall[] = [];
+  for (let i = 0; i < work.length; i++) {
+    const job = work[i];
+    if (job !== undefined && advance(state, sim, trip, job, work)) rolling.push(job.ball);
+  }
+  sim.balls = rolling;
+
+  sim.liftCredit = Math.min(sim.liftCredit, creditCap(liftRate));
+  trip.cells.forEach((cell, i) => {
+    if (cell.capacity !== null) {
+      trip.credit[i] = Math.min(trip.credit[i] ?? 0, creditCap(cell.capacity));
+    }
+  });
+}

@@ -24,6 +24,9 @@ Phase 1 – Prototype (voir `docs/plan.md`).
 - Étape 5 (2026-10-26) : `core/economy.ts` (cycleTime, liftCapacity, valuePerTrip, throughput + limite active, incomePerSecond, costAt, ballCost, liftCost, pieceCost), ordre des étages commenté dans state.ts.
 - `tests/economy.test.ts` : 8 cas calculés à la main ; test (49), lint, build, prettier --check passent sous Windows.
 - Bonus de chaîne (+5 %) et fusion : non implémentés, à prévoir dans la tranche verticale.
+- Étape 6 (2026-10-26) : `core/tick.ts` (SimState non sauvegardé, `createSim`, `invalidateRoutes`, `tick(state, sim)`) : billes à distance + valeur, effets à l'entrée de case, crédit plafonné pour anneaux et ascenseur, copies du diviseur supprimées en haut.
+- `tests/tick.test.ts` : 7 états d'economy.test à ± 5 % (écart mesuré < 0,1 %), ascenseur saturé, ajout de billes, invalidateRoutes (pièce retirée, étage retiré).
+- test (60), lint, build, prettier --check passent dans une copie cloud ; à valider sous Windows.
 
 ## En cours
 
@@ -36,8 +39,10 @@ Phase 1 – Prototype (voir `docs/plan.md`).
 ## Notes pour la prochaine session
 
 - 2026-10-26, fin d'étape 0 : projet initialisé et vérifié (test, lint, build, sim, dev) ; versions dans docs/architecture.md.
-- Prochaine étape : 6 (voir docs/plan.md). tick doit appliquer exactement les mêmes règles que economy.ts, sinon le test ±5 % échoue.
+- Prochaine étape : 7. Le simulateur peut appeler `tick` (pas fixe, 20/s) ou les formules d'economy.ts : les deux concordent sur les 7 cas de test.
+- Étape 7 : `tick` n'a pas de dt ; le hors ligne / fenêtre cachée doit passer par economy.ts (voir architecture.md).
 - Coûts : la troncature peut afficher un prix égal à l'argent sans pouvoir acheter → arrondi supérieur ou indicateur achetable à décider à l'étape 10
 - Étape 7 : vérifier dans la doc Node les limites du TypeScript natif (enum, etc.) avant d'écrire simulate.ts.
 - Étape 7 : régler `START` (coins 20, balls 1, liftLevel 1, PROVISOIRE).
+- multiplyLiftLoad est ignoré par tick (la charge vient du vrai nombre de billes). Si une future pièce alourdit les billes sans les multiplier, adapter tick et economy ensemble.
 - (à remplir par l'agent à la fin de chaque étape, en 3 lignes maximum)
