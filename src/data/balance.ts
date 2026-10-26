@@ -31,7 +31,8 @@ export const PIECE_BASE_COST = {
   diviseur: 1200,
 } as const;
 
-// Réglé à l'étape 7 (simulateur)
+// Réglage de sensation, pas levier de rythme (choisi à l'œil avec ?speed=X).
+// Il change le temps de cycle, donc l'économie : le rythme se règle avec les coûts, l'ascenseur et START.
 export const BALL_SPEED_CELLS_PER_SECOND = 0.6;
 
 // Réglé à l'étape 7 (simulateur)

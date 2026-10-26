@@ -1,4 +1,10 @@
 import { describe, expect, it } from 'vitest';
+import { BALL_SPEED_CELLS_PER_SECOND } from '../src/data/balance.ts';
+import {
+  DROP_HEIGHT,
+  FLOOR_HEIGHT,
+  GRAVITY_CELLS_PER_SECOND_SQUARED,
+} from '../src/data/geometry.ts';
 import type { PieceId } from '../src/data/pieces.ts';
 import {
   ballCost,
@@ -9,6 +15,7 @@ import {
   throughput,
   valuePerTrip,
 } from '../src/core/economy.ts';
+import { dropDuration } from '../src/core/motion.ts';
 import type { Num } from '../src/core/numbers.ts';
 import { createInitialState, type Floor, type GameState } from '../src/core/state.ts';
 
@@ -36,14 +43,23 @@ const railRingRail = floor([
   ['rail', 1, 0],
 ]);
 
+// Durées tirées de src/data/ : les tests ne cassent pas quand la vitesse ou g changent.
+const ROLL = 1 / BALL_SPEED_CELLS_PER_SECOND;
+const DROP = dropDuration(DROP_HEIGHT, GRAVITY_CELLS_PER_SECOND_SQUARED);
+const FLOOR_DROP = dropDuration(FLOOR_HEIGHT, GRAVITY_CELLS_PER_SECOND_SQUARED);
+/** Un étage de 3 cases : chute du distributeur, 3 cases, chute vers le collecteur. */
+const CYCLE_1 = DROP + 3 * ROLL + DROP;
+/** Deux étages de 3 cases : la chute entre les deux vaut FLOOR_HEIGHT. */
+const CYCLE_2 = DROP + 3 * ROLL + FLOOR_DROP + 3 * ROLL + DROP;
+
 describe('economy', () => {
   it('3 rails, 1 bille, ascenseur 1 : limite balls', () => {
     const s = state([threeRails], 1, 1);
-    expect(cycleTime(s)).toBeCloseTo(5, 9);
+    expect(cycleTime(s)).toBeCloseTo(CYCLE_1, 9);
     const t = throughput(s);
-    expect(t.ballsPerSecond).toBeCloseTo(0.2, 9);
+    expect(t.ballsPerSecond).toBeCloseTo(1 / CYCLE_1, 9);
     expect(t.limit).toBe('balls');
-    expectNum(incomePerSecond(s), 0.2);
+    expectNum(incomePerSecond(s), 1 / CYCLE_1);
   });
 
   it('rail, anneau, rail ; 40 billes ; ascenseur 1 : limite lift', () => {
@@ -84,21 +100,29 @@ describe('economy', () => {
 
   it('circuit cassé : size cases, effets ignorés, valeur de base encaissée', () => {
     const s = state([floor([['anneau', 1, 2]])], 1, 1);
-    expect(cycleTime(s)).toBeCloseTo(5, 9);
+    expect(cycleTime(s)).toBeCloseTo(CYCLE_1, 9);
     expectNum(valuePerTrip(s), 1);
     expect(throughput(s).limit).toBe('balls');
-    expectNum(incomePerSecond(s), 0.2);
+    expectNum(incomePerSecond(s), 1 / CYCLE_1);
   });
 
   it('état initial', () => {
-    expectNum(incomePerSecond(createInitialState()), 0.2);
+    expectNum(incomePerSecond(createInitialState()), 1 / CYCLE_1);
   });
 
   it('2 étages, 2 billes, ascenseur 1', () => {
     const s = state([threeRails, railRingRail], 2, 1);
-    expect(cycleTime(s)).toBeCloseTo(10, 9);
-    expect(throughput(s).ballsPerSecond).toBeCloseTo(0.2, 9);
-    expectNum(incomePerSecond(s), 0.3);
+    expect(cycleTime(s)).toBeCloseTo(CYCLE_2, 9);
+    expect(throughput(s).ballsPerSecond).toBeCloseTo(2 / CYCLE_2, 9);
+    expectNum(incomePerSecond(s), (1.5 * 2) / CYCLE_2);
+  });
+
+  it('vitesse et gravité passées en paramètre (mode debug)', () => {
+    const s = state([threeRails], 1, 1);
+    const k = { rollSpeed: 2, gravity: 50 };
+    const cycle = 2 * dropDuration(DROP_HEIGHT, 50) + 3 / 2;
+    expect(cycleTime(s, k)).toBeCloseTo(cycle, 9);
+    expectNum(incomePerSecond(s, k), 1 / cycle);
   });
 
   it('coûts', () => {

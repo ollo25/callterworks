@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Floor } from '../src/core/state.ts';
+import { tripSegments } from '../src/core/motion.ts';
 import { buildTowerPath, samplePath, type Vec3 } from '../src/render/path.ts';
 
 const railColumn: Floor = {
@@ -34,35 +35,48 @@ function expectNear(p: Vec3, q: Vec3): void {
 }
 
 describe('buildTowerPath', () => {
-  it('longueur = cases du trajet (complet : étapes ; incomplet : size)', () => {
-    expect(buildTowerPath([railColumn]).length).toBe(3);
-    expect(buildTowerPath([detour]).length).toBe(5);
-    expect(buildTowerPath([{ size: 3, pieces: [] }]).length).toBe(3);
-    expect(buildTowerPath([railColumn, detour, { size: 4, pieces: [] }]).length).toBe(12);
+  it('longueur = segments de motion.ts (une chute par étage + collecteur ; cases)', () => {
+    expect(buildTowerPath([railColumn]).length).toBe(5);
+    expect(buildTowerPath([detour]).length).toBe(7);
+    expect(buildTowerPath([{ size: 3, pieces: [] }]).length).toBe(5);
+    const floors = [railColumn, detour, { size: 4, pieces: [] }];
+    expect(buildTowerPath(floors).length).toBe(16);
+    expect(buildTowerPath(floors).length).toBe(tripSegments(floors).length);
   });
 
-  it('colonne de rails : distributeur, centre, sortie, collecteur', () => {
+  it('colonne de rails : distributeur, entrée, centre, sortie, collecteur', () => {
     const path = buildTowerPath([railColumn]);
     expectNear(path.dispenser, { x: 0, y: 1, z: 1.5 });
     expectNear(at([railColumn], 0), path.dispenser);
-    expectNear(at([railColumn], 1.5), { x: 0, y: 0, z: 0 });
-    expectNear(at([railColumn], 3), { x: 0, y: 0, z: -1.5 });
+    expectNear(at([railColumn], 1), { x: 0, y: 0, z: 1.5 });
+    expectNear(at([railColumn], 2.5), { x: 0, y: 0, z: 0 });
+    expectNear(at([railColumn], 4), { x: 0, y: 0, z: -1.5 });
     expectNear(path.collector, { x: 0, y: -1, z: -1.5 });
+    expectNear(at([railColumn], 5), path.collector);
+  });
+
+  it('chute : verticale, hauteur parcourue ∝ fraction² (gravité)', () => {
+    // Distributeur → entrée : DROP_HEIGHT = 1.
+    expectNear(at([railColumn], 0.5), { x: 0, y: 1 - 0.25, z: 1.5 });
+    // Sortie de floors[0] → entrée de floors[1] : FLOOR_HEIGHT = 2.
+    const floors = [railColumn, railColumn];
+    expectNear(at(floors, 4.5), { x: 0, y: -2 * 0.25, z: -1.5 });
+    expectNear(at(floors, 4.9), { x: 0, y: -2 * 0.81, z: -1.5 });
   });
 
   it('suit les virages : passe par les bords communs des cases', () => {
-    expectNear(at([detour], 1), { x: 0.5, y: 0, z: 1 }); // (1,2) | (2,2)
-    expectNear(at([detour], 2), { x: 1, y: 0, z: 0.5 }); // (2,2) | (2,1)
-    expectNear(at([detour], 4), { x: 0.5, y: 0, z: -1 }); // (2,0) | (1,0)
+    expectNear(at([detour], 2), { x: 0.5, y: 0, z: 1 }); // (1,2) | (2,2)
+    expectNear(at([detour], 3), { x: 1, y: 0, z: 0.5 }); // (2,2) | (2,1)
+    expectNear(at([detour], 5), { x: 0.5, y: 0, z: -1 }); // (2,0) | (1,0)
   });
 
   it("étage impair tourné de 180° : son entrée est sous la sortie de l'étage du dessus", () => {
     const floors = [railColumn, railColumn];
-    expectNear(at(floors, 4.5), { x: 0, y: -2, z: 0 });
+    expectNear(at(floors, 6.5), { x: 0, y: -2, z: 0 });
     expectNear(buildTowerPath(floors).collector, { x: 0, y: -3, z: 1.5 });
   });
 
-  it('continu aux changements de case et d’étage', () => {
+  it('continu aux changements de segment et d’étage', () => {
     const floors = [detour, railColumn, { size: 3, pieces: [] }, detour];
     const { length } = buildTowerPath(floors);
     for (let d = 1; d < length; d++) {

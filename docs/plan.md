@@ -50,6 +50,11 @@ Vite + TypeScript strict + Vitest + ESLint + Prettier. Scripts `dev`, `test`, `s
 `render/` : scène Three.js, un étage et ses pièces en formes simples, ascenseur, caméra orbitale, billes en InstancedMesh avec interpolation, compteur d'images par seconde (mode debug).
 **Vérifier** : 1 000 billes à 60 i/s sur ton PC.
 
+### 8b. Chute réaliste et vitesse des billes
+
+`data/geometry.ts` (hauteurs, gravité) ; `core/motion.ts` : trajet en segments (cases et chutes), durée de chaque segment (case = 1 / vitesse, chute = √(2h/g)), seule source pour `economy.ts`, `tick.ts` et `render/path.ts` ; chute affichée en t². Debug `?speed=X` et `?g=X` (lus au chargement). Choix de la vitesse et rééquilibrage : reportés à l'étape 13b.
+**Vérifier** : test (dont tick à ± 5 % de la formule), lint, build, prettier, sim ; chutes jugées à l'œil dans le navigateur.
+
 ### 9. Édition d'étage
 
 Clic sur l'étage → vue de dessus ; poser, tourner, supprimer une pièce ; coût déduit ; retour en vue 3D.
@@ -74,6 +79,11 @@ Limite d'images, 10 i/s onglet inactif, aucun rendu onglet caché (la logique co
 
 Touche debug : 5 000 billes.
 **Vérifier** : noter les images par seconde sur ton PC (et un portable à puce intégrée si possible).
+
+### 13b. Vitesse des billes et rythme
+
+Une fois le prototype presque complet : choisir la vitesse de roulement à l'œil (`?speed=X`), la mettre dans `data/balance.ts`, puis régler le rythme de la première heure au simulateur avec les coûts, l'ascenseur et `START`, jamais avec la vitesse. Mettre à jour les tests economy/tick et lister les valeurs changées.
+**Vérifier** : `npm run sim` atteint les cibles de la première heure (± 30 %) ; test, lint, build, prettier.
 
 ### 14. Test joueurs
 

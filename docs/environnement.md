@@ -30,6 +30,8 @@ Une information non vérifiée n'a rien à faire ici : elle va dans « À vérif
 - 2026-10-26 : `npm run dev` sert le jeu sur `http://localhost:5173/` (Vite 8.3.5, sortie collée par l'utilisateur).
 
 - 2026-10-26, étape 8 : `/?balls=1000` tourne à 60 i/s stables (6 relevés sur 6 s) dans Chrome, page 1920×937, devicePixelRatio 1, affichage à 60 Hz (mesuré avec requestAnimationFrame) ; aucune erreur console sur `/?layout=3`. Mesuré par Claude via l'extension Claude in Chrome. Le compteur est plafonné par la fréquence de l'écran : la marge au-delà de 60 i/s n'est pas mesurée.
+- 2026-10-26, étape 8b : dans le conteneur cloud de Claude, Node v22.23.4 exécute `npm run sim` (TypeScript natif) ; test (80), lint, build, prettier passent sur une copie du projet (`npm ci`). `vite preview` + Playwright : page chargée sans erreur avec `/?speed=3&g=50&layout=3` ; `?speed=abc` est ignoré avec un avertissement. Validation sous Windows à faire par l'utilisateur.
+- 2026-10-26, étape 8b : `npm test` (80), `npm run lint`, `npm run build`, `npx prettier --check .`, `npm run sim` passent sous Windows (sortie collée par l'utilisateur) ; résultats du simulateur identiques au conteneur cloud.
 
 ## Réglages faits
 

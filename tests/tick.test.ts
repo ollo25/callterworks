@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { TICKS_PER_SECOND } from '../src/data/balance.ts';
 import type { PieceId } from '../src/data/pieces.ts';
 import { incomePerSecond } from '../src/core/economy.ts';
+import { tripSegments } from '../src/core/motion.ts';
 import { createInitialState, type Floor, type GameState } from '../src/core/state.ts';
 import { createSim, invalidateRoutes, tick, type SimState } from '../src/core/tick.ts';
 
@@ -105,8 +106,20 @@ describe('tick', () => {
     s.floors.pop();
     invalidateRoutes(sim);
     tick(s, sim);
-    expect(sim.balls.every((b) => b.distance < 3)).toBe(true);
+    const length = tripSegments(s.floors).length;
+    expect(sim.balls.every((b) => b.distance < length)).toBe(true);
     expect(owned(sim)).toBe(4);
     expectClose(measuredIncome(s, sim), incomePerSecond(s).toNumber());
+  });
+
+  it('?speed / ?g : revenu = incomePerSecond(k) ± 5 %', () => {
+    const k = { rollSpeed: 2, gravity: 20 };
+    for (const make of [
+      () => state([threeRails(), railRingRail()], 2, 1),
+      () => state([splitterRing()], 20, 5),
+    ]) {
+      const s = make();
+      expectClose(measuredIncome(s, createSim(s, k)), incomePerSecond(s, k).toNumber());
+    }
   });
 });

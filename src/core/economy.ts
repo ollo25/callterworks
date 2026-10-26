@@ -1,7 +1,6 @@
 // Économie : fonctions pures, sans état interne (utilisées par tick, sim et hors ligne).
 // Débits en number (billes/s) ; valeurs et coûts en Decimal.
 import {
-  BALL_SPEED_CELLS_PER_SECOND,
   COSTS,
   LIFT,
   PIECE_BASE_COST,
@@ -10,6 +9,7 @@ import {
   type CostCurve,
 } from '../data/balance.ts';
 import { MATERIALS } from '../data/materials.ts';
+import { DEFAULT_KINEMATICS, tripDuration, type Kinematics } from './motion.ts';
 import { num, type Num } from './numbers.ts';
 import { compileFloor } from './route.ts';
 import type { Floor, GameState } from './state.ts';
@@ -24,8 +24,6 @@ export interface Throughput {
 }
 
 interface Trip {
-  /** Cases parcourues sur tous les étages. */
-  cells: number;
   /** Billes à l'arrivée pour une bille lâchée. */
   balls: number;
   /** Produit des multiplyValue. */
@@ -36,16 +34,12 @@ interface Trip {
   capacityLimit: number;
 }
 
-/** Suit une bille lâchée du haut (floors[0]) vers le bas. Étage incomplet : `size` cases, effets ignorés. */
+/** Suit une bille lâchée du haut (floors[0]) vers le bas. Étage incomplet : effets ignorés. */
 function traceTrip(floors: readonly Floor[]): Trip {
-  const trip: Trip = { cells: 0, balls: 1, valueFactor: 1, liftLoad: 1, capacityLimit: Infinity };
+  const trip: Trip = { balls: 1, valueFactor: 1, liftLoad: 1, capacityLimit: Infinity };
   for (const floor of floors) {
     const route = compileFloor(floor);
-    if (!route.complete) {
-      trip.cells += floor.size;
-      continue;
-    }
-    trip.cells += route.steps.length;
+    if (!route.complete) continue;
     for (const step of route.steps) {
       for (const effect of step.effects) {
         switch (effect.kind) {
@@ -70,9 +64,9 @@ function traceTrip(floors: readonly Floor[]): Trip {
   return trip;
 }
 
-/** Temps de cycle d'une bille, en secondes. */
-export function cycleTime(state: GameState): number {
-  return traceTrip(state.floors).cells / BALL_SPEED_CELLS_PER_SECOND;
+/** Temps de cycle d'une bille (roulement + chutes, voir motion.ts), en secondes. */
+export function cycleTime(state: GameState, k: Kinematics = DEFAULT_KINEMATICS): number {
+  return tripDuration(state.floors, k);
 }
 
 /** Billes par seconde que l'ascenseur peut remonter. */
@@ -87,10 +81,10 @@ export function valuePerTrip(state: GameState): Num {
 }
 
 /** Le distributeur ne limite pas le débit. */
-export function throughput(state: GameState): Throughput {
+export function throughput(state: GameState, k: Kinematics = DEFAULT_KINEMATICS): Throughput {
   const trip = traceTrip(state.floors);
   let best: Throughput = {
-    ballsPerSecond: state.balls / (trip.cells / BALL_SPEED_CELLS_PER_SECOND),
+    ballsPerSecond: state.balls / cycleTime(state, k),
     limit: 'balls',
   };
   const lift = liftCapacity(state.liftLevel) / trip.liftLoad;
@@ -101,8 +95,8 @@ export function throughput(state: GameState): Throughput {
   return best;
 }
 
-export function incomePerSecond(state: GameState): Num {
-  return valuePerTrip(state).mul(throughput(state).ballsPerSecond);
+export function incomePerSecond(state: GameState, k: Kinematics = DEFAULT_KINEMATICS): Num {
+  return valuePerTrip(state).mul(throughput(state, k).ballsPerSecond);
 }
 
 /** Coût de l'achat n° n (n = achats déjà faits). */

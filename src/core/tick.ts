@@ -1,14 +1,14 @@
 // Simulation à pas fixe (1 / TICKS_PER_SECOND). Mêmes règles que economy.ts, bille par bille.
 // SimState n'est pas sauvegardé : au chargement, toutes les billes repartent du distributeur.
-import { BALL_SPEED_CELLS_PER_SECOND, TICKS_PER_SECOND } from '../data/balance.ts';
+import { TICKS_PER_SECOND } from '../data/balance.ts';
 import { MATERIALS } from '../data/materials.ts';
 import { liftCapacity } from './economy.ts';
+import { DEFAULT_KINEMATICS, segmentDuration, tripSegments, type Kinematics } from './motion.ts';
 import { num, type Num } from './numbers.ts';
-import { compileFloor } from './route.ts';
+import { compileFloor, type Route } from './route.ts';
 import type { GameState } from './state.ts';
 
 const DT = 1 / TICKS_PER_SECOND;
-const STEP_CELLS = BALL_SPEED_CELLS_PER_SECOND * DT;
 /** Tolérance d'arrondi flottant : 10 × 0,1 donne 0,999…9, qui doit compter comme 1 crédit. */
 const CREDIT_EPSILON = 1e-9;
 
@@ -17,9 +17,9 @@ function hasCredit(credit: number): boolean {
 }
 
 export interface SimBall {
-  /** Cases parcourues depuis le distributeur. */
+  /** Position sur le trajet de motion.ts : partie entière = segment (case ou chute), décimale = fraction faite. */
   distance: number;
-  /** Indice de la prochaine case dont les effets n'ont pas encore été appliqués. */
+  /** Indice du prochain segment dont les effets n'ont pas encore été appliqués. */
   nextCell: number;
   value: Num;
   /** false = copie créée par un diviseur (supprimée en haut de l'ascenseur). */
@@ -35,8 +35,10 @@ interface Cell {
 }
 
 interface Trip {
-  /** Une entrée par case, de floors[0] vers le bas. */
+  /** Une entrée par segment de tripSegments (chute = case sans effet), de floors[0] vers le bas. */
   cells: Cell[];
+  /** Durée de chaque segment, en secondes. */
+  durations: number[];
   /** Crédit de passage par case (utilisé seulement si capacity ≠ null). */
   credit: number[];
 }
@@ -49,46 +51,53 @@ export interface SimState {
   liftCredit: number;
   /** Trajet compilé ; null = à recompiler (après invalidateRoutes). */
   trip: Trip | null;
+  /** Vitesse de roulement et gravité (DEFAULT_KINEMATICS hors mode debug). */
+  kinematics: Kinematics;
 }
 
 const EMPTY_CELL: Cell = { valueFactor: 1, ballFactor: 1, capacity: null };
 
-function compileTrip(state: GameState): Trip {
-  const cells: Cell[] = [];
-  for (const floor of state.floors) {
-    const route = compileFloor(floor);
-    if (!route.complete) {
-      for (let i = 0; i < floor.size; i++) cells.push(EMPTY_CELL);
-      continue;
-    }
-    for (const step of route.steps) {
-      const cell: Cell = { valueFactor: 1, ballFactor: 1, capacity: null };
-      for (const effect of step.effects) {
-        switch (effect.kind) {
-          case 'multiplyValue':
-            cell.valueFactor *= effect.factor;
-            break;
-          case 'multiplyBalls':
-            if (!Number.isInteger(effect.factor)) {
-              throw new Error(`multiplyBalls non entier : ${effect.factor}`);
-            }
-            cell.ballFactor *= effect.factor;
-            break;
-          // Ignoré : la charge de l'ascenseur est le nombre réel de billes (copies comprises),
-          // ce qui donne le même diviseur que la formule de economy.ts.
-          case 'multiplyLiftLoad':
-            break;
-          case 'capacity':
-            cell.capacity = Math.min(cell.capacity ?? Infinity, effect.ballsPerSecond);
-            break;
-          case 'collect':
-            break;
+function stepCell(route: Route, index: number): Cell {
+  const step = route.complete ? route.steps[index] : undefined;
+  if (step === undefined) return EMPTY_CELL;
+  const cell: Cell = { valueFactor: 1, ballFactor: 1, capacity: null };
+  for (const effect of step.effects) {
+    switch (effect.kind) {
+      case 'multiplyValue':
+        cell.valueFactor *= effect.factor;
+        break;
+      case 'multiplyBalls':
+        if (!Number.isInteger(effect.factor)) {
+          throw new Error(`multiplyBalls non entier : ${effect.factor}`);
         }
-      }
-      cells.push(cell);
+        cell.ballFactor *= effect.factor;
+        break;
+      // Ignoré : la charge de l'ascenseur est le nombre réel de billes (copies comprises),
+      // ce qui donne le même diviseur que la formule de economy.ts.
+      case 'multiplyLiftLoad':
+        break;
+      case 'capacity':
+        cell.capacity = Math.min(cell.capacity ?? Infinity, effect.ballsPerSecond);
+        break;
+      case 'collect':
+        break;
     }
   }
-  return { cells, credit: cells.map(() => 0) };
+  return cell;
+}
+
+function compileTrip(state: GameState, k: Kinematics): Trip {
+  const routes = state.floors.map((floor) => compileFloor(floor));
+  const cells: Cell[] = [];
+  const durations: number[] = [];
+  for (const segment of tripSegments(state.floors)) {
+    const route = segment.kind === 'roll' ? routes[segment.floor] : undefined;
+    const cell =
+      segment.kind === 'roll' && route !== undefined ? stepCell(route, segment.index) : EMPTY_CELL;
+    cells.push(cell);
+    durations.push(segmentDuration(segment, k));
+  }
+  return { cells, durations, credit: cells.map(() => 0) };
 }
 
 function newBall(): SimBall {
@@ -101,8 +110,8 @@ function creditCap(perSecond: number): number {
   return Math.max(1, perSecond * DT);
 }
 
-export function createSim(state: GameState): SimState {
-  const sim: SimState = { balls: [], liftQueue: [], liftCredit: 0, trip: null };
+export function createSim(state: GameState, kinematics: Kinematics = DEFAULT_KINEMATICS): SimState {
+  const sim: SimState = { balls: [], liftQueue: [], liftCredit: 0, trip: null, kinematics };
   for (let i = 0; i < state.balls; i++) sim.balls.push(newBall());
   return sim;
 }
@@ -114,7 +123,7 @@ export function invalidateRoutes(sim: SimState): void {
 
 function ensureTrip(state: GameState, sim: SimState): Trip {
   if (sim.trip !== null) return sim.trip;
-  const trip = compileTrip(state);
+  const trip = compileTrip(state, sim.kinematics);
   sim.trip = trip;
   // Les billes gardent leur distance ; celles au-delà du nouveau trajet passent dans la file.
   const kept: SimBall[] = [];
@@ -147,17 +156,18 @@ function syncOwned(state: GameState, sim: SimState): void {
 
 interface Work {
   ball: SimBall;
-  /** Cases à parcourir pendant ce tick. */
-  cells: number;
+  /** Temps de déplacement restant pendant ce tick, en secondes. */
+  time: number;
 }
 
-/** Fait avancer une bille ; renvoie true si elle reste sur le trajet. */
+/** Fait avancer une bille de job.time secondes ; renvoie true si elle reste sur le trajet. */
 function advance(state: GameState, sim: SimState, trip: Trip, job: Work, work: Work[]): boolean {
   const { ball } = job;
   const length = trip.cells.length;
-  let target = ball.distance + job.cells;
+  let time = job.time;
   for (;;) {
-    while (ball.nextCell < length && ball.nextCell <= target) {
+    // Effets du segment où la bille entre.
+    while (ball.nextCell < length && ball.nextCell <= ball.distance) {
       const i = ball.nextCell;
       const cell = trip.cells[i] ?? EMPTY_CELL;
       if (cell.capacity !== null) {
@@ -172,12 +182,20 @@ function advance(state: GameState, sim: SimState, trip: Trip, job: Work, work: W
       ball.nextCell = i + 1;
       for (let k = 1; k < cell.ballFactor; k++) {
         const copy: SimBall = { distance: i, nextCell: i + 1, value: ball.value, owned: false };
-        work.push({ ball: copy, cells: target - i });
+        work.push({ ball: copy, time });
       }
     }
-    if (target < length) {
-      ball.distance = target;
-      return true;
+    if (ball.distance < length) {
+      const s = Math.floor(ball.distance);
+      const duration = trip.durations[s] ?? 0;
+      const left = (s + 1 - ball.distance) * duration;
+      if (time < left) {
+        ball.distance += time / duration;
+        return true;
+      }
+      time -= left;
+      ball.distance = s + 1;
+      continue;
     }
     // Arrivée en bas : encaissement, puis ascenseur (instantané s'il a du crédit et personne devant).
     state.coins = state.coins.add(ball.value);
@@ -187,9 +205,7 @@ function advance(state: GameState, sim: SimState, trip: Trip, job: Work, work: W
     }
     sim.liftCredit -= 1;
     if (!ball.owned) return false;
-    const leftover = target - length;
     Object.assign(ball, newBall());
-    target = leftover;
   }
 }
 
@@ -197,7 +213,7 @@ function advance(state: GameState, sim: SimState, trip: Trip, job: Work, work: W
 export function tick(state: GameState, sim: SimState): void {
   const trip = ensureTrip(state, sim);
   syncOwned(state, sim);
-  const work: Work[] = sim.balls.map((ball) => ({ ball, cells: STEP_CELLS }));
+  const work: Work[] = sim.balls.map((ball) => ({ ball, time: DT }));
 
   // Crédit += débit × dt ; un passage coûte 1.
   const liftRate = liftCapacity(state.liftLevel);
@@ -212,7 +228,7 @@ export function tick(state: GameState, sim: SimState): void {
     sim.liftCredit -= 1;
     if (ball?.owned) {
       Object.assign(ball, newBall());
-      work.push({ ball, cells: STEP_CELLS });
+      work.push({ ball, time: DT });
     }
   }
 

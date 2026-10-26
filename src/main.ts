@@ -1,5 +1,6 @@
 import { GRID_MAX_SIZE, TICKS_PER_SECOND } from './data/balance.ts';
 import type { Dir } from './data/pieces.ts';
+import { DEFAULT_KINEMATICS, type Kinematics } from './core/motion.ts';
 import { compileFloor, rotateDir } from './core/route.ts';
 import {
   createInitialState,
@@ -19,7 +20,8 @@ const DT = 1 / TICKS_PER_SECOND;
 /** Retard maximal rattrapé en une image (onglet revenu au premier plan…) ; le reste est abandonné. */
 const MAX_FRAME_SECONDS = 0.25;
 
-// ---------- Debug (?debug : compteur d'images ; ?balls=N : tour de test avec N billes ; ?layout=N) ----------
+// ---------- Debug (?debug : compteur d'images ; ?balls=N : tour de test avec N billes ; ?layout=N ;
+// ?speed=X : roulement en cases/s ; ?g=X : gravité en cases/s². Rechargez la page pour changer.) ----------
 
 const params = new URLSearchParams(window.location.search);
 const DEBUG = params.has('debug') || params.has('balls');
@@ -27,6 +29,25 @@ const DEBUG_BALLS = Math.max(0, Math.floor(Number(params.get('balls') ?? 0)) || 
 const DEBUG_FLOORS = 4;
 /** ?layout=N : pose sur l'étage de départ la disposition N de sim/layouts.ts. */
 const DEBUG_LAYOUT = LAYOUTS[Number(params.get('layout') ?? -1)];
+
+/** Nombre > 0 lu dans l'URL ; sinon la valeur par défaut. */
+function positiveParam(name: string, fallback: number): number {
+  const value = Number(params.get(name));
+  if (params.has(name) && Number.isFinite(value) && value > 0) return value;
+  if (params.has(name)) console.warn(`[debug] ?${name}= ignoré : nombre > 0 attendu`);
+  return fallback;
+}
+
+/** ?speed=X et ?g=X : réglage à l'œil, sans toucher à src/data/. */
+const KINEMATICS: Kinematics = {
+  rollSpeed: positiveParam('speed', DEFAULT_KINEMATICS.rollSpeed),
+  gravity: positiveParam('g', DEFAULT_KINEMATICS.gravity),
+};
+if (params.has('speed') || params.has('g')) {
+  console.info(
+    `[debug] roulement ${KINEMATICS.rollSpeed} cases/s, gravité ${KINEMATICS.gravity} cases/s²`,
+  );
+}
 
 function sideToward(a: { x: number; y: number }, b: { x: number; y: number }): Dir {
   if (b.x > a.x) return 'E';
@@ -95,7 +116,7 @@ if (DEBUG_LAYOUT !== undefined && state.floors[0] !== undefined) {
   state.floors[0].pieces = [...DEBUG_LAYOUT.pieces];
 }
 if (DEBUG_BALLS > 0) setupDebugTower(state, DEBUG_BALLS);
-const sim = createSim(state);
+const sim = createSim(state, KINEMATICS);
 const path = buildTowerPath(state.floors);
 if (DEBUG_BALLS > 0) spreadBalls(sim, path.length);
 

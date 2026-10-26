@@ -27,7 +27,8 @@ La **logique du jeu ne dépend jamais du rendu**. Le rendu lit l'état et l'affi
 src/
   core/        logique pure, testable sans écran
     state.ts       état complet du jeu (sérialisable)
-    tick.ts        tick(state, sim) : avance d'un pas fixe (1/20 s) ; createSim(state), invalidateRoutes(sim) ; SimState (billes, file d'ascenseur, crédits, trajet compilé) non sauvegardé
+    motion.ts      trajet en segments (chute du distributeur, cases, chutes entre étages, chute au collecteur) ; durée d'un segment (case = 1 / vitesse, chute = √(2h/g)) ; Kinematics { rollSpeed, gravity } ; seule source des durées
+    tick.ts        tick(state, sim) : avance d'un pas fixe (1/20 s), au temps, segment par segment ; createSim(state, kinematics?), invalidateRoutes(sim) ; SimState (billes, file d'ascenseur, crédits, trajet compilé) non sauvegardé
     route.ts       compile un étage (grille + pièces) en trajet : segments, longueur, effets
     economy.ts     débit, valeur par trajet, revenu/s, coûts (formules du concept)
     prestige.ts    Effondrement, plans, commandes
@@ -35,14 +36,14 @@ src/
     save.ts        sérialisation versionnée + migrations
     numbers.ts     enveloppe break_eternity + formatage
   data/        tout le contenu et l'équilibrage, aucune logique
-    pieces.ts  materials.ts  upgrades.ts  eras.ts  orders.ts  balance.ts  graphics.ts
+    pieces.ts  materials.ts  upgrades.ts  eras.ts  orders.ts  balance.ts  graphics.ts  geometry.ts (hauteurs, gravité ; lu par core/ et render/)
   sim/
     run.ts         runSimulation(options) : robot idle analytique (formules d'economy.ts), pur et déterministe
     layouts.ts     dispositions d'étage essayées dans l'ordre par le robot (données de simulation)
     simulate.ts    npm run sim : tableau des paliers, puis cible / obtenu / écart
   physics/     Rapier : entonnoir à clous, Effondrement
   render/      Three.js : scène, tour, billes instanciées, vue édition d'étage, caméra, effets
-    path.ts        distance le long du trajet → point 3D (Bézier par case, étages impairs tournés de 180°), testé
+    path.ts        SimBall.distance (segment + fraction, segments de core/motion.ts) → point 3D (Bézier par case, chute verticale en fraction², étages impairs tournés de 180°), testé
     scene.ts       renderer, caméra orbitale (OrbitControls), lumières, redimensionnement
     tower.ts       buildTower(floors, path) : dalles, pièces en formes simples, distributeur, collecteur, ascenseur
     balls.ts       BallsView : InstancedMesh plafonné par RENDER_BALL_BUDGET (data/graphics.ts), interpolation via snapshot() avant chaque tick
@@ -66,6 +67,7 @@ docs/          plan.md, progress.md, decisions
 
 - revenu/s = débit × valeur moyenne par trajet
 - débit = min(billes / temps de cycle, capacité ascenseur, capacité de la pièce la plus lente)
+- temps de cycle = somme des durées des segments (core/motion.ts) : cases / vitesse + chutes √(2h/g)
 - coût_n = base × r^n
   Les mêmes fonctions servent au jeu, au simulateur et au calcul hors ligne.
 

@@ -1,10 +1,13 @@
-// Géométrie du trajet affiché : distance le long du trajet (SimBall.distance, en cases) → point 3D.
-// Pur, sans Three.js. Même découpage que core/tick.ts : un étage complet compte steps.length cases,
-// un étage incomplet compte `size` cases (la bille le traverse sans gain).
+// Géométrie du trajet affiché : SimBall.distance (indice de segment + fraction) → point 3D.
+// Pur, sans Three.js. Même découpage que core/tick.ts : segments de core/motion.ts (chutes et cases ;
+// un étage incomplet compte `size` cases, la bille le traverse sans gain).
+// Chute : x, z linéaires, y ∝ fraction² (la fraction avance linéairement avec le temps → y ∝ t²).
 // Repère monde : x vers l'est, y vers le haut, z vers le sud ; 1 case = 1 unité.
 // Étages empilés vers le bas (floors[0] en haut). Les étages d'indice impair sont tournés de 180°
 // pour que la sortie N d'un étage soit au-dessus de l'entrée S du suivant.
+import { DROP_HEIGHT, FLOOR_HEIGHT } from '../data/geometry.ts';
 import type { Dir } from '../data/pieces.ts';
+import { tripSegments } from '../core/motion.ts';
 import { compileFloor } from '../core/route.ts';
 import type { Floor } from '../core/state.ts';
 
@@ -14,13 +17,10 @@ export interface Vec3 {
   z: number;
 }
 
-/** Hauteur entre deux étages. */
-export const FLOOR_HEIGHT = 2;
-/** Hauteur du distributeur au-dessus de floors[0], et du collecteur sous le dernier étage. */
-export const DROP_HEIGHT = 1;
-
-/** Courbe de Bézier quadratique p0 → p2 contrôlée par c ; couvre [start, start + length[. */
+/** curve : Bézier quadratique p0 → p2 contrôlée par c ; drop : chute p0 → p2 (c ignoré).
+ * Couvre [start, start + length[. */
 interface Segment {
+  kind: 'curve' | 'drop';
   start: number;
   length: number;
   p0: Vec3;
@@ -29,7 +29,7 @@ interface Segment {
 }
 
 export interface TowerPath {
-  /** Longueur totale en cases (= nombre de cases du trajet de core/tick.ts). */
+  /** Longueur totale = nombre de segments de core/motion.ts (cases et chutes). */
   length: number;
   segments: Segment[];
   /** Point de chute des billes au-dessus de l'entrée de floors[0]. */
@@ -87,42 +87,69 @@ function raised(p: Vec3, h: number): Vec3 {
 
 export function buildTowerPath(floors: readonly Floor[]): TowerPath {
   const segments: Segment[] = [];
+  const routes = floors.map((floor) => compileFloor(floor));
+  const entry = (f: number, size: number): Vec3 => {
+    const mid = Math.floor(size / 2);
+    return edgePoint(f, size, mid, size - 1, 'S');
+  };
+  const exit = (f: number, size: number): Vec3 => {
+    const mid = Math.floor(size / 2);
+    return edgePoint(f, size, mid, 0, 'N');
+  };
   let start = 0;
   let dispenser: Vec3 = { x: 0, y: DROP_HEIGHT, z: 0 };
-  /** Point d'où arrive la bille sur l'étage courant. */
+  let collector: Vec3 = { x: 0, y: -DROP_HEIGHT, z: 0 };
+  /** Point d'où part la prochaine chute (distributeur, puis sortie du dernier étage parcouru). */
   let anchor: Vec3 = dispenser;
 
-  floors.forEach((floor, f) => {
-    const { size } = floor;
-    const mid = Math.floor(size / 2);
-    const entry = edgePoint(f, size, mid, size - 1, 'S');
-    if (f === 0) {
-      dispenser = raised(entry, DROP_HEIGHT);
-      anchor = dispenser;
-    }
-    const exit = edgePoint(f, size, mid, 0, 'N');
-    const route = compileFloor(floor);
-    if (!route.complete) {
-      segments.push({ start, length: size, p0: anchor, c: cellPoint(f, size, mid, mid), p2: exit });
-      start += size;
+  for (const seg of tripSegments(floors)) {
+    if (seg.kind === 'drop') {
+      const floor = floors[seg.toFloor];
+      let p2: Vec3;
+      if (floor === undefined) {
+        p2 = raised(anchor, -seg.height);
+        collector = p2;
+      } else {
+        p2 = entry(seg.toFloor, floor.size);
+        if (seg.toFloor === 0) {
+          dispenser = raised(p2, seg.height);
+          anchor = dispenser;
+        }
+      }
+      segments.push({ kind: 'drop', start, length: 1, p0: anchor, c: anchor, p2 });
     } else {
-      const { steps } = route;
-      steps.forEach((step, i) => {
+      const f = seg.floor;
+      const floor = floors[f];
+      const route = routes[f];
+      if (floor === undefined || route === undefined) throw new Error(`étage ${f} absent`);
+      const { size } = floor;
+      anchor = exit(f, size);
+      if (!seg.complete) {
+        // Un seul arc pour tout l'étage incomplet (size segments).
+        if (seg.index === 0) {
+          const mid = Math.floor(size / 2);
+          const c = cellPoint(f, size, mid, mid);
+          segments.push({ kind: 'curve', start, length: size, p0: entry(f, size), c, p2: anchor });
+        }
+      } else {
+        const { steps } = route;
+        const i = seg.index;
+        const step = steps[i];
+        if (step === undefined) throw new Error(`case ${i} absente (étage ${f})`);
         const prev = steps[i - 1];
         const next = steps[i + 1];
         const p0 =
-          prev === undefined ? anchor : edgePoint(f, size, step.x, step.y, sideToward(step, prev));
+          prev === undefined
+            ? entry(f, size)
+            : edgePoint(f, size, step.x, step.y, sideToward(step, prev));
         const p2 =
-          next === undefined ? exit : edgePoint(f, size, step.x, step.y, sideToward(step, next));
-        segments.push({ start, length: 1, p0, c: cellPoint(f, size, step.x, step.y), p2 });
-        start += 1;
-      });
+          next === undefined ? anchor : edgePoint(f, size, step.x, step.y, sideToward(step, next));
+        const c = cellPoint(f, size, step.x, step.y);
+        segments.push({ kind: 'curve', start, length: 1, p0, c, p2 });
+      }
     }
-    // L'étage suivant reçoit la bille en chute depuis la sortie de celui-ci (étage tourné : juste au-dessus).
-    anchor = exit;
-  });
-
-  const collector = raised(anchor, -DROP_HEIGHT);
+    start += 1;
+  }
   return { length: start, segments, dispenser, collector };
 }
 
@@ -145,6 +172,12 @@ export function samplePath(path: TowerPath, d: number, out: Vec3): Vec3 {
   }
   const s = segments[lo] as Segment;
   const t = Math.min(1, Math.max(0, (d - s.start) / s.length));
+  if (s.kind === 'drop') {
+    out.x = s.p0.x + (s.p2.x - s.p0.x) * t;
+    out.y = s.p0.y + (s.p2.y - s.p0.y) * t * t;
+    out.z = s.p0.z + (s.p2.z - s.p0.z) * t;
+    return out;
+  }
   const a = (1 - t) * (1 - t);
   const b = 2 * (1 - t) * t;
   const c = t * t;
