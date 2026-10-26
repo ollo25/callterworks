@@ -24,6 +24,7 @@ TypeScript strict, Vite, Three.js (InstancedMesh), Rapier (seulement entonnoir √
 - `npm run sim` : simulateur sans affichage (minute de chaque palier)
 - `npm run build` : build de production
 - `npm run lint` : v√©rification du code
+- `npm run format` : Prettier sur tout le projet
 
 ## Arborescence
 
