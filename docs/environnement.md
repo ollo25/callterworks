@@ -40,4 +40,5 @@ Une information non vérifiée n'a rien à faire ici : elle va dans « À vérif
 
 ## À vérifier
 
+- 2026-10-26 : pendant l'étape 1, un programme non identifié a réécrit `src/core/numbers.ts`, `tests/numbers.test.ts` et `docs/decisions.md` (`\u00A0` remplacé par le caractère, fins de ligne CRLF). Disparu ensuite. Si ça revient : vérifier quels éditeurs sont ouverts sur le dossier.
 - Origine et utilité du dépôt Git de C:\Users\User (`git -C $env:USERPROFILE remote -v` et `git -C $env:USERPROFILE log --oneline -5`). Décision de le garder ou non : à l'utilisateur.
