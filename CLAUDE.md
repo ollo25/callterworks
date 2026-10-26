@@ -46,6 +46,7 @@ TypeScript strict, Vite, Three.js (InstancedMesh), Rapier (seulement entonnoir �
 8. Texte d'interface lisible à 1280×800 (≥ 12 px) ; toute commande passe par une action (souris, clavier, manette).
 9. Sauvegarde versionnée avec migrations ; écriture sûre (fichier temporaire puis remplacement).
 10. Aucun asset (image, son, texte de jeu) généré par IA.
+11. Tout import relatif finit par `.ts` (`'./numbers.ts'`) : Node exécute le simulateur sans résolution d'extension. Vérifié par `tests/imports.test.ts`.
 
 ## Règle absolue : aucune supposition technique
 

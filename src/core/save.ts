@@ -1,6 +1,6 @@
-import { PIECES, type PieceId } from '../data/pieces';
-import { numFromString, numToString } from './numbers';
-import type { Floor, GameState, PlacedPiece, Rotation } from './state';
+import { PIECES, type PieceId } from '../data/pieces.ts';
+import { numFromString, numToString } from './numbers.ts';
+import type { Floor, GameState, PlacedPiece, Rotation } from './state.ts';
 
 export const SAVE_VERSION = 1;
 const STORAGE_KEY = 'clatterworks-save';

@@ -15,7 +15,7 @@
 
 - Dépendances : three 0.186.1, @dimforge/rapier3d-compat 0.21.0, break_eternity.js 2.1.3
 - Développement : typescript 6.0.3, vite 8.3.5, vitest 5.0.5, eslint 10.13.0, typescript-eslint 8.72.0, prettier 3.9.10, eslint-config-prettier 10.1.8, @types/three 0.186.0
-- `npm run sim` : `node src/sim/simulate.ts` (TypeScript natif de Node 24, pas de tsx)
+- `npm run sim` : `node src/sim/simulate.ts` (TypeScript natif de Node 24, pas de tsx). Node ne résout pas les imports sans extension : tout import relatif finit par `.ts` (`allowImportingTsExtensions`), vérifié par `tests/imports.test.ts`.
 
 ## Principe central
 
@@ -37,7 +37,9 @@ src/
   data/        tout le contenu et l'équilibrage, aucune logique
     pieces.ts  materials.ts  upgrades.ts  eras.ts  orders.ts  balance.ts
   sim/
-    simulate.ts    joue une partie sans affichage, affiche la minute de chaque palier
+    run.ts         runSimulation(options) : robot idle analytique (formules d'economy.ts), pur et déterministe
+    layouts.ts     dispositions d'étage essayées dans l'ordre par le robot (données de simulation)
+    simulate.ts    npm run sim : tableau des paliers, puis cible / obtenu / écart
   physics/     Rapier : entonnoir à clous, Effondrement
   render/      Three.js : scène, tour, billes instanciées, vue édition d'étage, caméra, effets
   audio/       banque de sons, mixage dynamique (limite de voix simultanées)

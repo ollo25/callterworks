@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { num } from '../src/core/numbers';
-import { deserialize, SAVE_VERSION, serialize, type Migrations } from '../src/core/save';
-import { createInitialState, type GameState } from '../src/core/state';
+import { num } from '../src/core/numbers.ts';
+import { deserialize, SAVE_VERSION, serialize, type Migrations } from '../src/core/save.ts';
+import { createInitialState, type GameState } from '../src/core/state.ts';
 
 function sample(): GameState {
   const s = createInitialState();

@@ -23,34 +23,34 @@ export const PIECE_COST_GROWTH = 1.15;
 export const GRID_START_SIZE = 3;
 export const GRID_MAX_SIZE = 6;
 
-// PROVISOIRE – réglé à l'étape 7
+// Réglé à l'étape 7 (simulateur)
 export const PIECE_BASE_COST = {
-  rail: 5,
-  virage: 5,
-  anneau: 50,
-  diviseur: 200,
+  rail: 2,
+  virage: 2,
+  anneau: 10,
+  diviseur: 1200,
 } as const;
 
-// PROVISOIRE – réglé à l'étape 7
-export const BALL_SPEED_CELLS_PER_SECOND = 2;
+// Réglé à l'étape 7 (simulateur)
+export const BALL_SPEED_CELLS_PER_SECOND = 0.6;
 
-// PROVISOIRE – réglé à l'étape 7
-export const RING_CAPACITY_BALLS_PER_SECOND = 5;
+// Réglé à l'étape 7 (simulateur)
+export const RING_CAPACITY_BALLS_PER_SECOND = 30;
 
-// PROVISOIRE – réglé à l'étape 7
+// Réglé à l'étape 7 (simulateur)
 /** Débit de l'ascenseur = level1BallsPerSecond + perLevelBallsPerSecond × (niveau − 1). */
 export const LIFT = {
-  level1BallsPerSecond: 2,
-  perLevelBallsPerSecond: 1,
+  level1BallsPerSecond: 6,
+  perLevelBallsPerSecond: 8,
 } as const;
 
 // PROVISOIRE – réglé à l'étape 7
 export const DISPENSER_BALLS_PER_SECOND = 1;
 
-// PROVISOIRE – réglé à l'étape 7
+// Réglé à l'étape 7 (simulateur)
 /** État d'une nouvelle partie (pièces de monnaie en number, converties dans core/). */
 export const START = {
-  coins: 20,
+  coins: 4,
   balls: 1,
   liftLevel: 1,
 } as const;

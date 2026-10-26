@@ -1,8 +1,8 @@
 // Compilation d'un étage : suit la bille de l'entrée à la sortie (fonction pure, sans économie).
 // Repère : x de 0 à size−1 d'ouest en est, y de 0 à size−1 du nord au sud.
 // Entrée : la bille entre dans (mid, size−1) par son côté S. Sortie : elle quitte (mid, 0) par son côté N.
-import { PIECES, type Dir, type PieceEffect, type PieceId } from '../data/pieces';
-import type { Floor, PlacedPiece, Rotation } from './state';
+import { PIECES, type Dir, type PieceEffect, type PieceId } from '../data/pieces.ts';
+import type { Floor, PlacedPiece, Rotation } from './state.ts';
 
 export interface RouteStep {
   x: number;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatNum, num } from '../src/core/numbers';
+import { formatNum, num } from '../src/core/numbers.ts';
 
 // U+00A0 (espace insécable)
 const S = ' ';

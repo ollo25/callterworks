@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { FUSION_BONUS, MATERIALS } from '../src/data/materials';
-import { PIECES } from '../src/data/pieces';
+import { FUSION_BONUS, MATERIALS } from '../src/data/materials.ts';
+import { PIECES } from '../src/data/pieces.ts';
 
 describe('data', () => {
   it.each(Object.values(PIECES))('$id : entrée différente de la sortie', (piece) => {

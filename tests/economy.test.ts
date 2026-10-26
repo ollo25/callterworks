@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { PieceId } from '../src/data/pieces';
+import type { PieceId } from '../src/data/pieces.ts';
 import {
   ballCost,
   cycleTime,
@@ -8,9 +8,9 @@ import {
   pieceCost,
   throughput,
   valuePerTrip,
-} from '../src/core/economy';
-import type { Num } from '../src/core/numbers';
-import { createInitialState, type Floor, type GameState } from '../src/core/state';
+} from '../src/core/economy.ts';
+import type { Num } from '../src/core/numbers.ts';
+import { createInitialState, type Floor, type GameState } from '../src/core/state.ts';
 
 /** Pièces en orientation de base, colonne du milieu (x = 1) sauf indication. */
 function floor(pieces: [PieceId, number, number][]): Floor {
@@ -39,28 +39,28 @@ const railRingRail = floor([
 describe('economy', () => {
   it('3 rails, 1 bille, ascenseur 1 : limite balls', () => {
     const s = state([threeRails], 1, 1);
-    expect(cycleTime(s)).toBeCloseTo(1.5, 9);
+    expect(cycleTime(s)).toBeCloseTo(5, 9);
     const t = throughput(s);
-    expect(t.ballsPerSecond).toBeCloseTo(2 / 3, 9);
+    expect(t.ballsPerSecond).toBeCloseTo(0.2, 9);
     expect(t.limit).toBe('balls');
-    expectNum(incomePerSecond(s), 2 / 3);
+    expectNum(incomePerSecond(s), 0.2);
   });
 
-  it('rail, anneau, rail ; 10 billes ; ascenseur 1 : limite lift', () => {
-    const s = state([railRingRail], 10, 1);
+  it('rail, anneau, rail ; 40 billes ; ascenseur 1 : limite lift', () => {
+    const s = state([railRingRail], 40, 1);
     const t = throughput(s);
-    expect(t.ballsPerSecond).toBeCloseTo(2, 9);
+    expect(t.ballsPerSecond).toBeCloseTo(6, 9);
     expect(t.limit).toBe('lift');
     expectNum(valuePerTrip(s), 1.5);
-    expectNum(incomePerSecond(s), 3);
+    expectNum(incomePerSecond(s), 9);
   });
 
-  it('même étage, ascenseur 5 : limite capacity', () => {
-    const s = state([railRingRail], 10, 5);
+  it('même étage, 200 billes, ascenseur 5 : limite capacity', () => {
+    const s = state([railRingRail], 200, 5);
     const t = throughput(s);
-    expect(t.ballsPerSecond).toBeCloseTo(5, 9);
+    expect(t.ballsPerSecond).toBeCloseTo(30, 9);
     expect(t.limit).toBe('capacity');
-    expectNum(incomePerSecond(s), 7.5);
+    expectNum(incomePerSecond(s), 45);
   });
 
   it('diviseur puis anneau : capacité divisée par le nombre de billes', () => {
@@ -72,33 +72,33 @@ describe('economy', () => {
           ['rail', 1, 0],
         ]),
       ],
-      20,
+      100,
       5,
     );
     const t = throughput(s);
-    expect(t.ballsPerSecond).toBeCloseTo(2.5, 9);
+    expect(t.ballsPerSecond).toBeCloseTo(15, 9);
     expect(t.limit).toBe('capacity');
     expectNum(valuePerTrip(s), 1.8);
-    expectNum(incomePerSecond(s), 4.5);
+    expectNum(incomePerSecond(s), 27);
   });
 
   it('circuit cassé : size cases, effets ignorés, valeur de base encaissée', () => {
     const s = state([floor([['anneau', 1, 2]])], 1, 1);
-    expect(cycleTime(s)).toBeCloseTo(1.5, 9);
+    expect(cycleTime(s)).toBeCloseTo(5, 9);
     expectNum(valuePerTrip(s), 1);
     expect(throughput(s).limit).toBe('balls');
-    expectNum(incomePerSecond(s), 2 / 3);
+    expectNum(incomePerSecond(s), 0.2);
   });
 
   it('état initial', () => {
-    expectNum(incomePerSecond(createInitialState()), 2 / 3);
+    expectNum(incomePerSecond(createInitialState()), 0.2);
   });
 
   it('2 étages, 2 billes, ascenseur 1', () => {
     const s = state([threeRails, railRingRail], 2, 1);
-    expect(cycleTime(s)).toBeCloseTo(3, 9);
-    expect(throughput(s).ballsPerSecond).toBeCloseTo(2 / 3, 9);
-    expectNum(incomePerSecond(s), 1);
+    expect(cycleTime(s)).toBeCloseTo(10, 9);
+    expect(throughput(s).ballsPerSecond).toBeCloseTo(0.2, 9);
+    expectNum(incomePerSecond(s), 0.3);
   });
 
   it('coûts', () => {
@@ -109,6 +109,6 @@ describe('economy', () => {
       ['anneau', 0, 0],
       ['anneau', 2, 0],
     ]);
-    expectNum(pieceCost(state([twoRings], 1, 1), 'anneau'), 66.125);
+    expectNum(pieceCost(state([twoRings], 1, 1), 'anneau'), 13.225);
   });
 });

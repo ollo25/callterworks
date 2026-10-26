@@ -1,6 +1,6 @@
 // Pièces de l'ère 1 (docs/concept.md, « Pièces de l'ère 1 »). Données pures : aucune logique.
 // Fusionneur, accélérateur et entonnoir à clous : ajoutés à leur étape du plan.
-import { PIECE_BASE_COST, RING_CAPACITY_BALLS_PER_SECOND } from './balance';
+import { PIECE_BASE_COST, RING_CAPACITY_BALLS_PER_SECOND } from './balance.ts';
 
 /** Côtés d'une case de la grille, vue de dessus. */
 export type Dir = 'N' | 'E' | 'S' | 'W';

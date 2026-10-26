@@ -8,11 +8,11 @@ import {
   PIECE_COST_GROWTH,
   START,
   type CostCurve,
-} from '../data/balance';
-import { MATERIALS } from '../data/materials';
-import { num, type Num } from './numbers';
-import { compileFloor } from './route';
-import type { Floor, GameState } from './state';
+} from '../data/balance.ts';
+import { MATERIALS } from '../data/materials.ts';
+import { num, type Num } from './numbers.ts';
+import { compileFloor } from './route.ts';
+import type { Floor, GameState } from './state.ts';
 
 export type ThroughputLimit = 'balls' | 'lift' | 'capacity';
 

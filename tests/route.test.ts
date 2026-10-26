@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { PIECES, type PieceId } from '../src/data/pieces';
-import { compileFloor } from '../src/core/route';
-import type { Floor, Rotation } from '../src/core/state';
+import { PIECES, type PieceId } from '../src/data/pieces.ts';
+import { compileFloor } from '../src/core/route.ts';
+import type { Floor, Rotation } from '../src/core/state.ts';
 
 function floor(size: number, pieces: [PieceId, number, number, Rotation][]): Floor {
   return { size, pieces: pieces.map(([pieceId, x, y, rotation]) => ({ pieceId, x, y, rotation })) };

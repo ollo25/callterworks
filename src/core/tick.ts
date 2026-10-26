@@ -1,11 +1,11 @@
 // Simulation à pas fixe (1 / TICKS_PER_SECOND). Mêmes règles que economy.ts, bille par bille.
 // SimState n'est pas sauvegardé : au chargement, toutes les billes repartent du distributeur.
-import { BALL_SPEED_CELLS_PER_SECOND, TICKS_PER_SECOND } from '../data/balance';
-import { MATERIALS } from '../data/materials';
-import { liftCapacity } from './economy';
-import { num, type Num } from './numbers';
-import { compileFloor } from './route';
-import type { GameState } from './state';
+import { BALL_SPEED_CELLS_PER_SECOND, TICKS_PER_SECOND } from '../data/balance.ts';
+import { MATERIALS } from '../data/materials.ts';
+import { liftCapacity } from './economy.ts';
+import { num, type Num } from './numbers.ts';
+import { compileFloor } from './route.ts';
+import type { GameState } from './state.ts';
 
 const DT = 1 / TICKS_PER_SECOND;
 const STEP_CELLS = BALL_SPEED_CELLS_PER_SECOND * DT;

@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { TICKS_PER_SECOND } from '../src/data/balance';
-import type { PieceId } from '../src/data/pieces';
-import { incomePerSecond } from '../src/core/economy';
-import { createInitialState, type Floor, type GameState } from '../src/core/state';
-import { createSim, invalidateRoutes, tick, type SimState } from '../src/core/tick';
+import { TICKS_PER_SECOND } from '../src/data/balance.ts';
+import type { PieceId } from '../src/data/pieces.ts';
+import { incomePerSecond } from '../src/core/economy.ts';
+import { createInitialState, type Floor, type GameState } from '../src/core/state.ts';
+import { createSim, invalidateRoutes, tick, type SimState } from '../src/core/tick.ts';
 
 // Étages et états repris de tests/economy.test.ts.
 function floor(pieces: [PieceId, number, number][]): Floor {

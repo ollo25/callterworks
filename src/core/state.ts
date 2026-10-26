@@ -1,6 +1,6 @@
-import { GRID_START_SIZE, START } from '../data/balance';
-import type { PieceId } from '../data/pieces';
-import { num, type Num } from './numbers';
+import { GRID_START_SIZE, START } from '../data/balance.ts';
+import type { PieceId } from '../data/pieces.ts';
+import { num, type Num } from './numbers.ts';
 
 /** Quarts de tour horaires depuis l'orientation de base. */
 export type Rotation = 0 | 1 | 2 | 3;

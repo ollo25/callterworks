@@ -22,6 +22,10 @@ Une information non vérifiée n'a rien à faire ici : elle va dans « À vérif
 | Claude Code                 | 2.1.310            | 2026-10-26 | affiché dans l'en-tête de la session Claude Code (relevé par l'utilisateur) |
 | TypeScript exécuté par Node | natif (pas de tsx) | 2026-10-26 | `node src/sim/simulate.ts` affiche sa sortie avec Node v24.22.1             |
 
+- 2026-10-26 : `node src/sim/simulate.ts` **échoue** dès que le fichier importe `core/` avec des imports relatifs sans extension (`'../core/state'`) : `ERR_MODULE_NOT_FOUND` sous Node v24.22.1 (sortie de `npm run sim` collée par l'utilisateur).
+
+- 2026-10-26 : avec tous les imports relatifs en `.ts`, `npm run sim` (Node v24.22.1) exécute `core/` ; `npm test` (63), `npm run lint`, `npm run build`, `npx prettier --check .` passent sous Windows (sortie collée par l'utilisateur).
+
 ## Réglages faits
 
 - 2026-10-26 : `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` exécuté dans PowerShell. Avant, `npm` échouait (« l'exécution de scripts est désactivée »). Après, `npm -v` fonctionne.
