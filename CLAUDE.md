@@ -98,8 +98,8 @@ La barre d'état écrit l'utilisation du quota dans `.claude/usage.json` (`fiveH
 
 - Lis ce fichier avant de commencer une étape, et après chaque retour d'un sous-agent.
 - Arrêt pendant une étape (règle de l'utilisateur) : si `fiveHourPercent` ≥ 90 ou `sevenDayPercent` ≥ 95, termine seulement la tâche en cours sans en lancer d'autre, laisse le code dans un état qui compile, écris « Reprendre ici » dans le journal de l'étape et dans docs/progress.md, et ne commite que si les tests passent.
-- Avant de **commencer** une nouvelle étape : calcule le coût moyen mesuré des 3 dernières étapes journalisées (différence de quota début → fin, pour 5 h et pour 7 j, lue dans `docs/journal/`). Ne commence pas si `fiveHourPercent` + 1,5 × coût moyen 5 h ≥ 90, ou si `sevenDayPercent` + 1,5 × coût moyen 7 j ≥ 95. S'il n'existe encore aucune mesure, commence l'étape : la règle d'arrêt ci-dessus la protège.
-- Ne fixe jamais de seuil inventé : seuls comptent les limites de l'utilisateur (90 % sur 5 h, 95 % sur 7 j) et les coûts mesurés.
+- Avant de **commencer** une nouvelle étape : commence-la si `fiveHourPercent` < 90 et `sevenDayPercent` < 95 (aucune projection de coût) ; la règle d'arrêt ci-dessus protège l'étape en cours.
+- Ne fixe jamais de seuil inventé : seuls comptent les limites de l'utilisateur (90 % sur 5 h, 95 % sur 7 j).
 - Dans ces cas, arrête-toi avec un message de 3 lignes : où tu t'es arrêté, le pourcentage lu, l'heure de remise à zéro (`fiveHourResetsAt`, en heure de Paris).
 - Fichier absent ou `updatedAt` vieux de plus de 15 minutes : dis-le une fois à l'utilisateur, puis continue prudemment (une seule étape à la fois).
 

@@ -30,8 +30,6 @@ Phase 1 – Prototype (voir `docs/plan.md`).
 
 - Animation de montée de l'ascenseur : non faite. Elle demande que `tick` donne un temps de montée (aujourd'hui instantané) ; côté rendu seul, la bille apparaîtrait en double. À décider plus tard.
 
-- 2026-10-27 19:05, **Reprendre ici** : étapes 11 à 13b commitées. Étape 13c non commencée : arrêt quota (7 j = 93 % ; coût moyen mesuré des 3 dernières étapes 7 j = 2,7 % → 93 + 1,5 × 2,7 ≥ 95). Prochaine action : étape 13c.
-
 ## Problèmes connus
 
 - Depuis 8b, les chutes allongent le cycle et `npm run sim` s'écarte des cibles (anneau +14 %, « ascenseur saturé » non atteint) : corrigé à l'étape 13b.
