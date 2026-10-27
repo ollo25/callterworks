@@ -70,11 +70,19 @@ export function cellPoint(
   y: number,
   offset: { dx: number; dz: number } = { dx: 0, dz: 0 },
 ): Vec3 {
+  // La colonne d'entrée/sortie (mid) est à x = 0 sur tous les étages : sinon, sur une grille de
+  // taille paire, l'étage tourné de 180° la décalerait d'une case.
+  const mid = Math.floor(size / 2);
   const half = (size - 1) / 2;
-  const lx = x - half + offset.dx;
+  const lx = x - mid + offset.dx;
   const lz = y - half + offset.dz;
   const s = floorFlipped(floorIndex) ? -1 : 1;
   return { x: s * lx, y: floorLevel(floorIndex), z: s * lz };
+}
+
+/** Centre de la dalle en x (monde) : non nul sur une grille de taille paire. */
+export function slabCenterX(floorIndex: number, size: number): number {
+  return cellPoint(floorIndex, size, (size - 1) / 2, 0).x;
 }
 
 /** Inverse de cellPoint : case (x, y) de la grille sous le point monde (wx, wz) ; null hors grille. */
@@ -84,10 +92,11 @@ export function worldToCell(
   wx: number,
   wz: number,
 ): { x: number; y: number } | null {
+  const mid = Math.floor(size / 2);
   const half = (size - 1) / 2;
   const s = floorFlipped(floorIndex) ? -1 : 1;
   // + 0 : Math.round(-0,4) donne -0.
-  const x = Math.round(s * wx + half) + 0;
+  const x = Math.round(s * wx + mid) + 0;
   const y = Math.round(s * wz + half) + 0;
   if (x < 0 || y < 0 || x >= size || y >= size) return null;
   return { x, y };

@@ -2,7 +2,7 @@
 // Interpolation : snapshot() avant chaque tick note la distance de chaque bille ; update() place la bille
 // entre cette distance et la distance actuelle selon alpha (fraction du tick suivant déjà écoulée).
 import * as THREE from 'three';
-import { BALL_COLORS, BALL_WOBBLE, RENDER_BALL_BUDGET } from '../data/graphics.ts';
+import { BALL_COLORS, BALL_MATERIAL, BALL_WOBBLE, RENDER_BALL_BUDGET } from '../data/graphics.ts';
 import type { SimBall, SimState } from '../core/tick.ts';
 import { samplePath, type TowerPath, type Vec3 } from './path.ts';
 
@@ -25,14 +25,15 @@ export class BallsView {
     const geometry = new THREE.SphereGeometry(BALL_RADIUS, 12, 8);
     const material = new THREE.MeshStandardMaterial({
       color: 0xffffff,
-      roughness: 0.35,
-      metalness: 0.7,
+      roughness: BALL_MATERIAL.roughness,
+      metalness: BALL_MATERIAL.metalness,
     });
     this.mesh = new THREE.InstancedMesh(geometry, material, RENDER_BALL_BUDGET);
     this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     // La sphère englobante serait calculée une fois puis périmée : pas de culling.
     this.mesh.frustumCulled = false;
     this.mesh.count = 0;
+    this.mesh.castShadow = true;
     // Couleur par bille (bronze ou bonus) : crée instanceColor.
     for (let i = 0; i < RENDER_BALL_BUDGET; i++) this.mesh.setColorAt(i, this.colors.normal);
   }

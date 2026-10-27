@@ -94,6 +94,20 @@ describe('buildTowerPath', () => {
   });
 });
 
+describe('alignement des étages', () => {
+  it("la sortie d'un étage est à la verticale de l'entrée du suivant, grille paire ou impaire", () => {
+    for (const size of [3, 4, 5]) {
+      for (const f of [0, 1, 2]) {
+        const mid = Math.floor(size / 2);
+        const exit = cellPoint(f, size, mid, 0);
+        const next = cellPoint(f + 1, size, mid, size - 1);
+        expect(next.x).toBeCloseTo(exit.x, 9);
+        expect(next.x).toBeCloseTo(0, 9);
+      }
+    }
+  });
+});
+
 describe('worldToCell', () => {
   it('inverse de cellPoint, étage pair et impair (tourné de 180°), grilles 3 et 4', () => {
     for (const f of [0, 1, 2, 3]) {

@@ -36,3 +36,37 @@ export const MAX_FRAME_SECONDS = 0.25;
 
 /** Clé localStorage de la préférence de limite d'images (hors sauvegarde de partie). */
 export const FRAME_LIMIT_STORAGE_KEY = 'clatterworks-frame-limit';
+
+// PROVISOIRE – ambiance minimale (étape 13c), style non final. Couleurs en 0xRRGGBB.
+/** Fond du canvas : dégradé CSS vertical (haut → bas). */
+export const BACKGROUND_GRADIENT = ['#5a4a3e', '#1f1a17'] as const;
+
+/** Lumières : principale chaude (avec ombre), hémisphère, intensité de l'environnement généré en code. */
+export const LIGHTS = {
+  sun: { color: 0xffd9a8, intensity: 2.6, position: [6, 12, 8] },
+  hemisphere: { sky: 0xffe8cc, ground: 0x4a3426, intensity: 0.5 },
+  environmentIntensity: 0.6,
+} as const;
+
+/** Ombre de la lumière principale : taille de la carte et marge (en cases) autour de la tour. */
+export const SHADOW = { mapSize: 2048, margin: 3, bias: -0.0004 } as const;
+
+/** Matériaux de la tour (bois et laiton, sans texture). */
+export const TOWER_MATERIALS = {
+  slab: { color: 0x8a5a33, roughness: 0.85, metalness: 0 },
+  /** Dalle d'un étage cassé : translucide pour montrer la goulotte dessous. */
+  slabBroken: { color: 0x8a5a33, roughness: 0.85, metalness: 0, opacity: 0.45 },
+  gridLine: 0x5b3a20,
+  track: { color: 0xc9a24a, roughness: 0.35, metalness: 0.85 },
+  ring: { color: 0xe0b84f, roughness: 0.25, metalness: 0.9 },
+  splitter: { color: 0xb07a3a, roughness: 0.35, metalness: 0.85 },
+  brass: { color: 0xb5893a, roughness: 0.35, metalness: 0.85 },
+  chute: { color: 0xa06a32, roughness: 0.5, metalness: 0.6 },
+  lift: { color: 0xb5893a, roughness: 0.4, metalness: 0.8, shaftOpacity: 0.18 },
+} as const;
+
+/** Bille : métal brillant. */
+export const BALL_MATERIAL = { roughness: 0.15, metalness: 0.95 } as const;
+
+/** Trou ouvert dans la dalle d'un étage cassé : demi-côté autour du point de chute, en cases. */
+export const BREAK_HOLE_HALF = 0.3;

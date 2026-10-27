@@ -24,6 +24,7 @@ Phase 1 – Prototype (voir `docs/plan.md`).
 - Étape 12 (2026-10-27) : `core/offline.ts` (`catchUp` : temps au-delà de 0,25 s par image crédité par `incomePerSecond`) + `tests/offline.test.ts` ; `platform/pacing.ts` (limite d'images à phase conservée) + `tests/pacing.test.ts` ; `platform/prefs.ts` (limite 30/60/illimité en localStorage) ; action `cycleFrameLimit` (bouton HUD, F). Mesuré sous Windows (écran 165 Hz) : 30,1 / 60,0 / 165 i/s, 10,0 i/s sans focus, 0 rendu onglet caché ; CPU page 10,5 % / 5,2 % / ≤ 0,2 % ; rattrapage après 150 s caché +1,0 % ; test (145), lint, build, prettier, sim.
 - Étape 13 (2026-10-27) : touche B (debug) : +5 000 vraies billes réparties sur le trajet ; compteur `?debug` : i/s, billes en jeu / en mouvement / affichées, temps de tick. Mesuré sous Windows (Ryzen 5 5600, RX 6800, écran 165 Hz) : 165 i/s avec ~4 000 billes en mouvement (B) et 5 000 affichées (`?balls=10000`), 60 i/s stables à la limite 60, tick ≤ 0,22 ms ; test (145), lint, build, prettier.
 - Étape 13b (2026-10-27) : anneau saturé = débordement (surplus sans bonus, tick + economy, réserve de crédit bornée) ; robot du simulateur qui achète étages, grille, capacité d'anneau (`layoutsFor`) ; vitesse 3 cases/s ; rythme réglé (bronze 0,4, voir decisions). Sim : 2e bille +4 %, anneau −25 %, ascenseur saturé +28 % (fragile), diviseur −20 % ; test (155), lint, build, prettier.
+- Étape 13c (2026-10-27) : ambiance provisoire (lumière chaude + hémisphère, RoomEnvironment généré en code, dalles bois, laiton, billes métal, une ombre, fond en dégradé CSS) ; dalle trouée au point de chute d'un étage cassé ; dalle translucide (0,45) sur les étages cassés pour voir la goulotte ; grille paire : origine x = colonne d'entrée/sortie (`render/path.ts`), chutes verticales (test). Captures avant/après dans `docs/journal/captures/`. 131 i/s avec 1 000 billes (Chromium Playwright) ; test (156), lint, build, prettier. Montée de l'ascenseur non animée.
 - Sur 1 étage 3×3, le revenu plafonne à ~35/s à 30 min : 100/s et 1 K/s attendent la grille et les étages.
 
 ## En cours
@@ -33,11 +34,8 @@ Phase 1 – Prototype (voir `docs/plan.md`).
 ## Problèmes connus
 
 - Depuis 8b, les chutes allongent le cycle et `npm run sim` s'écarte des cibles (anneau +14 %, « ascenseur saturé » non atteint) : corrigé à l'étape 13b.
-- Grille de taille paire : l'entrée de l'étage suivant est décalée d'une case par rapport à la sortie du dessus (calcul de `cellPoint` avec mid = size/2 ; existait avant 8b). La chute est alors légèrement oblique. Non vérifié à l'écran.
 
 - Anneau saturé : réglé à l'étape 13b (débordement, surplus sans bonus).
-- Goulotte en grande partie cachée par la dalle avec la caméra de départ (visible en tournant la caméra vers le bas).
-- Bille qui traverse la dalle pleine à une cassure : à corriger avant le test joueurs (trou visible ou case vide ouverte).
 
 - Sauvegarde automatique (pas encore branchée) : une session `?debug` avec la touche B écrirait des billes gratuites dans la vraie sauvegarde (même clé). À l'étape qui branche la sauvegarde : ne pas sauvegarder en debug, ou clé séparée.
 - Fichier `.cw.tgz` non suivi à la racine (vu le 2026-10-27), origine non vérifiée : lister son contenu (`tar -tzf .cw.tgz`) avant de l'ignorer ou de le supprimer ; ne pas le commiter.

@@ -1,12 +1,16 @@
 // Tour en formes simples : dalles, pièces, distributeur, collecteur, ascenseur.
 // À reconstruire (buildTower) après toute modification d'étage.
 import * as THREE from 'three';
+import { BREAK_HOLE_HALF, TOWER_MATERIALS as TM } from '../data/graphics.ts';
 import type { PieceId } from '../data/pieces.ts';
+import { fallPoint } from '../core/motion.ts';
+import { compileFloor } from '../core/route.ts';
 import type { Floor, Rotation } from '../core/state.ts';
 import {
   cellPoint,
   floorFlipped,
   floorLevel,
+  slabCenterX,
   type Chute,
   type TowerPath,
   type Vec3,
@@ -24,18 +28,33 @@ const TRACK_WIDTH = 0.3;
 const LIFT_EPS = 0.003;
 
 const mat = {
-  slab: new THREE.MeshStandardMaterial({ color: 0x3a3f47, roughness: 0.9 }),
-  track: new THREE.MeshStandardMaterial({ color: 0x9aa0aa, roughness: 0.5, metalness: 0.3 }),
-  gold: new THREE.MeshStandardMaterial({ color: 0xd4a537, roughness: 0.3, metalness: 0.8 }),
-  splitter: new THREE.MeshStandardMaterial({ color: 0x4a7fc1, roughness: 0.4, metalness: 0.4 }),
-  brass: new THREE.MeshStandardMaterial({ color: 0xa8843a, roughness: 0.4, metalness: 0.7 }),
-  chute: new THREE.MeshStandardMaterial({ color: 0x8a4b2a, roughness: 0.7, metalness: 0.2 }),
+  slab: new THREE.MeshStandardMaterial(TM.slab),
+  slabBroken: new THREE.MeshStandardMaterial({
+    color: TM.slabBroken.color,
+    roughness: TM.slabBroken.roughness,
+    metalness: TM.slabBroken.metalness,
+    transparent: true,
+    opacity: TM.slabBroken.opacity,
+    depthWrite: false,
+  }),
+  track: new THREE.MeshStandardMaterial(TM.track),
+  gold: new THREE.MeshStandardMaterial(TM.ring),
+  splitter: new THREE.MeshStandardMaterial(TM.splitter),
+  brass: new THREE.MeshStandardMaterial(TM.brass),
+  chute: new THREE.MeshStandardMaterial(TM.chute),
   hit: new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }),
   lift: new THREE.MeshStandardMaterial({
-    color: 0x7a8494,
+    color: TM.lift.color,
+    roughness: TM.lift.roughness,
+    metalness: TM.lift.metalness,
     transparent: true,
-    opacity: 0.3,
+    opacity: TM.lift.shaftOpacity,
     depthWrite: false,
+  }),
+  post: new THREE.MeshStandardMaterial({
+    color: TM.lift.color,
+    roughness: TM.lift.roughness,
+    metalness: TM.lift.metalness,
   }),
 };
 
@@ -78,6 +97,44 @@ function pieceMeshes(id: PieceId): THREE.Mesh[] {
     case 'collecteur':
       return [new THREE.Mesh(geo.collector, mat.brass)];
   }
+}
+
+/** Ombres : les pièces et la dalle portent l'ombre de la lumière principale. */
+function shadowed(obj: THREE.Object3D): void {
+  obj.traverse((o) => {
+    if (o instanceof THREE.Mesh && o.material !== mat.hit) {
+      o.castShadow = true;
+      o.receiveShadow = true;
+    }
+  });
+}
+
+/** Dalle d'un étage ; si `hole` est fourni (étage cassé), un trou carré s'ouvre sous la chute des billes.
+ * `hole` : centre (monde, relatif au centre de la dalle) ; rogné aux bords de la dalle. */
+function slabGeometry(size: number, hole: { x: number; z: number } | null): THREE.BufferGeometry {
+  const h = size / 2;
+  if (hole === null) return new THREE.BoxGeometry(size, SLAB_THICKNESS, size);
+  const x0 = Math.max(-h, hole.x - BREAK_HOLE_HALF);
+  const x1 = Math.min(h, hole.x + BREAK_HOLE_HALF);
+  const z0 = Math.max(-h, hole.z - BREAK_HOLE_HALF);
+  const z1 = Math.min(h, hole.z + BREAK_HOLE_HALF);
+  if (x1 - x0 < 0.05 || z1 - z0 < 0.05) return new THREE.BoxGeometry(size, SLAB_THICKNESS, size);
+  // Contour en (x, −z) : après rotateX(−π/2), y de la forme devient −z monde.
+  const shape = new THREE.Shape();
+  shape.moveTo(-h, -h);
+  shape.lineTo(h, -h);
+  shape.lineTo(h, h);
+  shape.lineTo(-h, h);
+  const cut = new THREE.Path();
+  cut.moveTo(x0, -z0);
+  cut.lineTo(x0, -z1);
+  cut.lineTo(x1, -z1);
+  cut.lineTo(x1, -z0);
+  shape.holes.push(cut);
+  const g = new THREE.ExtrudeGeometry(shape, { depth: SLAB_THICKNESS, bevelEnabled: false });
+  g.rotateX(-Math.PI / 2);
+  g.translate(0, -SLAB_THICKNESS, 0);
+  return g;
 }
 
 /** Pièce prête à poser (rotation comprise) ; `material` remplace ses matériaux (aperçu fantôme). */
@@ -153,12 +210,24 @@ export function buildTower(floors: readonly Floor[], path: TowerPath): TowerView
     width = Math.max(width, size);
     const level = floorLevel(f);
 
-    const slab = new THREE.Mesh(new THREE.BoxGeometry(size, SLAB_THICKNESS, size), mat.slab);
-    slab.position.set(0, level - SLAB_THICKNESS / 2, 0);
+    const cx = slabCenterX(f, size);
+    const route = compileFloor(floor);
+    let hole: { x: number; z: number } | null = null;
+    if (!route.complete) {
+      const fp = fallPoint(route, size);
+      const bp = cellPoint(f, size, fp.x, fp.y);
+      hole = { x: bp.x - cx, z: bp.z };
+    }
+    const slab = new THREE.Mesh(
+      slabGeometry(size, hole),
+      hole === null ? mat.slab : mat.slabBroken,
+    );
+    // Boîte : centrée en y ; extrusion : déjà placée sous y = 0.
+    slab.position.set(cx, level - (hole === null ? SLAB_THICKNESS / 2 : 0), 0);
     slab.userData[FLOOR_KEY] = f;
     group.add(slab);
-    const grid = new THREE.GridHelper(size, size, 0x565c66, 0x565c66);
-    grid.position.set(0, level + LIFT_EPS / 2, 0);
+    const grid = new THREE.GridHelper(size, size, TM.gridLine, TM.gridLine);
+    grid.position.set(cx, level + LIFT_EPS / 2, 0);
     group.add(grid);
 
     for (const placed of floor.pieces) {
@@ -188,6 +257,16 @@ export function buildTower(floors: readonly Floor[], path: TowerPath): TowerView
   const shaft = new THREE.Mesh(new THREE.BoxGeometry(0.6, liftHeight, 0.6), mat.lift);
   shaft.position.set(liftX, (top + bottom) / 2, 0);
   group.add(shaft);
+  // Quatre montants en laiton aux coins de la colonne.
+  const postGeo = new THREE.BoxGeometry(0.05, liftHeight, 0.05);
+  for (const sx of [-1, 1]) {
+    for (const sz of [-1, 1]) {
+      const post = new THREE.Mesh(postGeo, mat.post);
+      post.position.set(liftX + sx * 0.3, (top + bottom) / 2, sz * 0.3);
+      group.add(post);
+    }
+  }
+  shadowed(group);
 
   return { group, liftBase: { x: liftX, y: bottom, z: 0 }, liftHeight, width };
 }
