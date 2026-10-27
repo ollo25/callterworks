@@ -4,3 +4,5 @@ dist/
 *.log
 .vite/
 coverage/
+.claude/usage.json
+.claude/settings.local.json

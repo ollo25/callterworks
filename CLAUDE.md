@@ -70,3 +70,42 @@ TypeScript strict, Vite, Three.js (InstancedMesh), Rapier (seulement entonnoir �
 ## Compactage
 
 Lors d'un /compact, garder : l'étape en cours, les fichiers modifiés, les tests qui échouent, les décisions prises. Oublier l'exploration.
+
+## Mode autonome (chef de projet + sous-agents)
+L'utilisateur a déjà donné toute sa vision (docs/concept.md, docs/decisions.md). Quand il dit « continue » ou « étape N », tu prends son rôle de directeur : tu enchaînes les étapes de docs/plan.md sans attendre de validation.
+
+Pour chaque étape :
+1. Lis l'étape dans docs/plan.md et docs/progress.md. Rédige une consigne précise (objectif, fichiers, critères de vérification).
+2. Délègue au sous-agent `developpeur`, puis `relecteur`, puis `testeur` ; pour le rythme, `equilibreur`. En cas de problème, renvoie au `developpeur` avec le rapport (3 allers-retours au maximum).
+3. Décisions de design et de goût (vitesse, son, couleurs, choix entre options) : tranche toi-même, d'après les 4 piliers du concept, les mesures du `testeur` et les plaintes listées dans docs/concept.md. Écris chaque décision en haut de docs/decisions.md, préfixée « [agent] » avec sa raison, pour que l'utilisateur puisse les relire et les annuler.
+4. Quand tout est OK : mets à jour docs/progress.md, fais le commit Git, puis passe à l'étape suivante. Garde ton propre contexte léger : ne lis que les résumés des sous-agents.
+
+Arrête-toi et préviens l'utilisateur (résumé de 10 lignes maximum) seulement dans ces cas :
+- une tâche que seul un humain peut faire : test par de vrais joueurs (étape 14), compte Steam, paiement, statut légal, publication sur les réseaux ;
+- la fin d'une phase de docs/feuille-de-route (ex. fin du prototype), pour qu'il juge le résultat ;
+- une action irréversible : push, suppression de fichiers ou d'historique, achat, dépendance payante ;
+- un blocage après 3 essais, ou une décision qui contredirait le concept ou une décision existante.
+
+## Arrêt selon le quota (obligatoire en mode autonome)
+La barre d'état écrit l'utilisation du quota dans `.claude/usage.json` (`fiveHourPercent`, `sevenDayPercent`, `updatedAt`).
+- Lis ce fichier avant de commencer une étape, et après chaque retour d'un sous-agent.
+- Arrêt pendant une étape (règle de l'utilisateur) : si `fiveHourPercent` ≥ 90 ou `sevenDayPercent` ≥ 95, termine seulement la tâche en cours sans en lancer d'autre, laisse le code dans un état qui compile, écris « Reprendre ici » dans le journal de l'étape et dans docs/progress.md, et ne commite que si les tests passent.
+- Avant de **commencer** une nouvelle étape : calcule le coût moyen mesuré des 3 dernières étapes journalisées (différence de quota début → fin, pour 5 h et pour 7 j, lue dans `docs/journal/`). Ne commence pas si `fiveHourPercent` + 1,5 × coût moyen 5 h ≥ 90, ou si `sevenDayPercent` + 1,5 × coût moyen 7 j ≥ 95. S'il n'existe encore aucune mesure, commence l'étape : la règle d'arrêt ci-dessus la protège.
+- Ne fixe jamais de seuil inventé : seuls comptent les limites de l'utilisateur (90 % sur 5 h, 95 % sur 7 j) et les coûts mesurés.
+- Dans ces cas, arrête-toi avec un message de 3 lignes : où tu t'es arrêté, le pourcentage lu, l'heure de remise à zéro (`fiveHourResetsAt`, en heure de Paris).
+- Fichier absent ou `updatedAt` vieux de plus de 15 minutes : dis-le une fois à l'utilisateur, puis continue prudemment (une seule étape à la fois).
+
+## Journal des étapes (obligatoire)
+Pour chaque étape (ou sous-étape comme 8b), tiens un fichier `docs/journal/etape-NN.md` (ex. `etape-12.md`, `etape-09b.md`), écrit au fil de l'étape et complété avant le commit. Faits uniquement, phrases courtes :
+- **Dates** de début et de fin, quota (5 h et 7 j) au début et à la fin, lu dans `.claude/usage.json`.
+- **Objectif** : la consigne donnée au `developpeur`, résumée.
+- **Décisions** : chaque choix fait, avec sa raison (les décisions [agent] sont aussi copiées dans docs/decisions.md).
+- **Problèmes rencontrés** : erreur, cause trouvée, correction ; les rapports du `relecteur` et du `testeur` qui ont échoué.
+- **Résultats mesurés** : nombre de tests, chiffres du testeur (images/s, tailles de texte, volume…), sortie du simulateur si utilisé.
+- **Fichiers modifiés** et **hash du commit**.
+- En cas d'arrêt (quota, blocage) : section « Reprendre ici » avec l'état exact et la prochaine action.
+Ne mets jamais dans le journal de suppositions présentées comme des faits.
+
+## Ne pas faire tester l'utilisateur à ta place
+- Tout ce qui se mesure, mesure-le (sous-agent `testeur`) : volume (normaliser les sons), vitesses (échelle physique : une case ≈ 5 cm), performances, lisibilité.
+- Ne lui demande jamais d'aller chercher des ressources (sons, modèles, textures) : synthétise-les en code ou utilise une source libre précise (licence CC0 vérifiée).
