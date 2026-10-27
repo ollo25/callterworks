@@ -12,6 +12,8 @@ export type Action =
   | { type: 'toggleMute' }
   /** Limite d'images suivante : 30, 60, illimité (touche F, ou bouton du HUD). */
   | { type: 'cycleFrameLimit' }
+  /** Debug seulement (touche B) : ajoute DEBUG_LOAD_BALLS billes au jeu en cours ; ignorée sinon. */
+  | { type: 'debugAddBalls' }
   /** Choix de la pièce à poser (0 = première de la palette). */
   | { type: 'selectPiece'; slot: number }
   /** Achat du HUD (boutons seulement dans le prototype ; manette plus tard). Agrandissement : étage
@@ -37,6 +39,7 @@ const KEYS: Record<string, Action> = {
   Space: { type: 'drop' },
   KeyM: { type: 'toggleMute' },
   KeyF: { type: 'cycleFrameLimit' },
+  KeyB: { type: 'debugAddBalls' },
   Digit1: { type: 'selectPiece', slot: 0 },
   Digit2: { type: 'selectPiece', slot: 1 },
   Digit3: { type: 'selectPiece', slot: 2 },

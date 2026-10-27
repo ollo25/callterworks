@@ -3,6 +3,12 @@
 /** Nombre maximal de billes dessinées ; au-delà, elles comptent dans la logique sans être affichées. */
 export const RENDER_BALL_BUDGET = 5000;
 
+/** Mode debug : billes ajoutées à chaque appui sur la touche de test de charge (B). */
+export const DEBUG_LOAD_BALLS = 5000;
+
+/** Mode debug : nombre de ticks sur lesquels est lissé le temps moyen d'un tick affiché. */
+export const DEBUG_TICK_AVERAGE_SAMPLES = 100;
+
 /** Rafraîchissements du HUD par seconde (le DOM n'est pas réécrit à chaque image). */
 export const HUD_REFRESH_PER_SECOND = 5;
 

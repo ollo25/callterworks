@@ -1,5 +1,11 @@
 import { GRID_MAX_SIZE, TICKS_PER_SECOND } from './data/balance.ts';
-import { FRAME_INTERVAL_TOLERANCE_MS, INACTIVE_FPS, MAX_FRAME_SECONDS } from './data/graphics.ts';
+import {
+  DEBUG_LOAD_BALLS,
+  DEBUG_TICK_AVERAGE_SAMPLES,
+  FRAME_INTERVAL_TOLERANCE_MS,
+  INACTIVE_FPS,
+  MAX_FRAME_SECONDS,
+} from './data/graphics.ts';
 import type { Dir } from './data/pieces.ts';
 import { DEFAULT_KINEMATICS, type Kinematics } from './core/motion.ts';
 import { compileFloor, rotateDir } from './core/route.ts';
@@ -12,7 +18,7 @@ import {
 } from './core/state.ts';
 import { catchUp } from './core/offline.ts';
 import { buy } from './core/shop.ts';
-import { createSim, dropBall, invalidateRoutes, tick, type SimState } from './core/tick.ts';
+import { createSim, dropBall, invalidateRoutes, tick, type SimBall } from './core/tick.ts';
 import { Sfx } from './audio/sfx.ts';
 import { bindMouseKeyboard, type Action } from './input/actions.ts';
 import { pace } from './platform/pacing.ts';
@@ -29,7 +35,7 @@ import { Hud, purchaseOf } from './ui/hud.ts';
 const DT = 1 / TICKS_PER_SECOND;
 
 // ---------- Debug (?debug : compteur d'images ; ?balls=N : tour de test avec N billes ; ?layout=N ;
-// ?speed=X : roulement en cases/s ; ?g=X : gravité en cases/s². Rechargez la page pour changer.) ----------
+// ?speed=X : roulement en cases/s ; ?g=X : gravité en cases/s² ; touche B : +5 000 billes. Rechargez la page pour changer.) ----------
 
 const params = new URLSearchParams(window.location.search);
 const DEBUG = params.has('debug') || params.has('balls');
@@ -106,9 +112,9 @@ function setupDebugTower(state: GameState, balls: number): void {
 }
 
 /** Répartit les billes le long du trajet pour une image lisible (debug seulement). */
-function spreadBalls(sim: SimState, length: number): void {
-  const n = sim.balls.length;
-  sim.balls.forEach((ball, i) => {
+function spreadBalls(list: SimBall[], length: number): void {
+  const n = list.length;
+  list.forEach((ball, i) => {
     ball.distance = (i * length) / n;
     ball.nextCell = Math.ceil(ball.distance);
   });
@@ -126,7 +132,7 @@ if (DEBUG_LAYOUT !== undefined && state.floors[0] !== undefined) {
 if (DEBUG_BALLS > 0) setupDebugTower(state, DEBUG_BALLS);
 const sim = createSim(state, KINEMATICS);
 let path = buildTowerPath(state.floors);
-if (DEBUG_BALLS > 0) spreadBalls(sim, path.length);
+if (DEBUG_BALLS > 0) spreadBalls(sim.balls, path.length);
 
 const s = createScene(app);
 let tower = buildTower(state.floors, path);
@@ -161,6 +167,16 @@ function gridFloor(): number {
 }
 
 function onAction(action: Action): void {
+  if (action.type === 'debugAddBalls') {
+    if (!DEBUG) return;
+    // Vraies billes, mises directement en circulation (réparties sur le trajet) : syncOwned
+    // (core/tick.ts) les compte dans state.balls et n'en recrée pas. createSim ne lit que state.balls.
+    state.balls += DEBUG_LOAD_BALLS;
+    const added = createSim({ ...state, balls: DEBUG_LOAD_BALLS }, KINEMATICS).balls;
+    spreadBalls(added, path.length);
+    sim.balls.push(...added);
+    return;
+  }
   if (action.type === 'drop') {
     drop();
     return;
@@ -203,6 +219,8 @@ if (DEBUG) {
   fpsEl.className = 'debug-fps';
   document.body.appendChild(fpsEl);
 }
+/** Temps moyen d'un tick (ms), moyenne glissante exponentielle sur DEBUG_TICK_AVERAGE_SAMPLES ticks. */
+let tickMs = 0;
 let fpsFrames = 0;
 let fpsSince = performance.now();
 
@@ -239,7 +257,13 @@ function frame(now: number): void {
   last = now;
   while (acc >= DT) {
     balls.snapshot(sim);
-    tick(state, sim);
+    if (DEBUG) {
+      const t0 = performance.now();
+      tick(state, sim);
+      tickMs += (performance.now() - t0 - tickMs) / DEBUG_TICK_AVERAGE_SAMPLES;
+    } else {
+      tick(state, sim);
+    }
     acc -= DT;
   }
   sfx.play('hit', sim.events.hits - heard.hits, now);
@@ -257,7 +281,7 @@ function frame(now: number): void {
     if (now - fpsSince >= 500) {
       const fps = (fpsFrames * 1000) / (now - fpsSince);
       const total = sim.balls.length + sim.liftQueue.length;
-      fpsEl.textContent = `${fps.toFixed(0)} i/s · ${balls.shown} / ${total} billes affichées`;
+      fpsEl.textContent = `${fps.toFixed(0)} i/s · ${total} en jeu (${sim.balls.length} en mouvement) · ${balls.shown} affichées · tick ${tickMs.toFixed(2)} ms`;
       fpsFrames = 0;
       fpsSince = now;
     }

@@ -22,6 +22,7 @@ Phase 1 – Prototype (voir `docs/plan.md`).
 - Étape 10 (2026-10-26) : `core/shop.ts` (bille, ascenseur, nouvel étage, agrandir la grille, capacité de l'anneau ; aperçu du revenu/s avant achat) + `tests/shop.test.ts` ; `formatCost` (arrondi supérieur) ; `GameState.ringLevel`, sauvegarde v2 ; `ui/hud.ts`, action `buy`. Vérifié dans le conteneur cloud : test (121), lint, build, prettier, sim (inchangé) ; Playwright 1280×800 : police min 12 px, colonnes sans chevauchement, achats et agrandissement jusqu'à 6×6 sans erreur console. Sous Windows : test, lint, build, prettier, sim passent ; HUD lisible à 1280×800, validé par l'utilisateur.
 - Étape 11 (2026-10-27) : `dropBall` + compteurs `events` dans `core/tick.ts` (+ `tests/drop.test.ts`) ; `audio/sfx.ts` + `data/audio.ts` (4 sons synthétisés, 8 voix max, limiteur) ; tangage et billes bonus dorées ; actions `drop` (distributeur, Espace) et `toggleMute` (M). Vérifié sous Windows : test (133), lint, build, prettier ; sonie des 4 sons alignée à 0,4 dB, crête 8 voix −0,8 dBFS (OfflineAudioContext) ; Playwright 1280×800 sans erreur console. Écoute faite à la revue de fin de phase.
 - Étape 12 (2026-10-27) : `core/offline.ts` (`catchUp` : temps au-delà de 0,25 s par image crédité par `incomePerSecond`) + `tests/offline.test.ts` ; `platform/pacing.ts` (limite d'images à phase conservée) + `tests/pacing.test.ts` ; `platform/prefs.ts` (limite 30/60/illimité en localStorage) ; action `cycleFrameLimit` (bouton HUD, F). Mesuré sous Windows (écran 165 Hz) : 30,1 / 60,0 / 165 i/s, 10,0 i/s sans focus, 0 rendu onglet caché ; CPU page 10,5 % / 5,2 % / ≤ 0,2 % ; rattrapage après 150 s caché +1,0 % ; test (145), lint, build, prettier, sim.
+- Étape 13 (2026-10-27) : touche B (debug) : +5 000 vraies billes réparties sur le trajet ; compteur `?debug` : i/s, billes en jeu / en mouvement / affichées, temps de tick. Mesuré sous Windows (Ryzen 5 5600, RX 6800, écran 165 Hz) : 165 i/s avec ~4 000 billes en mouvement (B) et 5 000 affichées (`?balls=10000`), 60 i/s stables à la limite 60, tick ≤ 0,22 ms ; test (145), lint, build, prettier.
 - Sur 1 étage 3×3, le revenu plafonne à ~35/s à 30 min : 100/s et 1 K/s attendent la grille et les étages.
 
 ## En cours
@@ -37,6 +38,7 @@ Phase 1 – Prototype (voir `docs/plan.md`).
 - Goulotte en grande partie cachée par la dalle avec la caméra de départ (visible en tournant la caméra vers le bas).
 - Bille qui traverse la dalle pleine à une cassure : à corriger avant le test joueurs (trou visible ou case vide ouverte).
 
+- Sauvegarde automatique (pas encore branchée) : une session `?debug` avec la touche B écrirait des billes gratuites dans la vraie sauvegarde (même clé). À l'étape qui branche la sauvegarde : ne pas sauvegarder en debug, ou clé séparée.
 - Fichier `.cw.tgz` non suivi à la racine (vu le 2026-10-27), origine non vérifiée : lister son contenu (`tar -tzf .cw.tgz`) avant de l'ignorer ou de le supprimer ; ne pas le commiter.
 
 ## Notes pour la prochaine session

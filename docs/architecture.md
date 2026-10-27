@@ -56,7 +56,7 @@ src/
     hud.ts         barre du haut (pièces, revenu/s, limite active) et colonne d'achats à droite (coût formatCost, effet avant achat, grisé selon core/shop.ts) ; DOM réécrit HUD_REFRESH_PER_SECOND fois/s (data/graphics.ts)
     editPanel.ts   panneau d'édition (pièces, coûts, aide), visible seulement en vue d'édition, sous la colonne d'achats ; boutons → actions
   input/       actions unifiées souris / clavier / manette
-    actions.ts     Action (select, rotate, remove, exitEdit, drop, toggleMute, selectPiece, buy) ; souris : clic = select (sur le distributeur en vue 3D : drop), Maj + clic = remove, clic droit = rotate ; clavier : R, Suppr, Échap, Espace (drop), M (son), 1–4
+    actions.ts     Action (select, rotate, remove, exitEdit, drop, toggleMute, cycleFrameLimit, debugAddBalls, selectPiece, buy) ; touche B (debugAddBalls) : en mode ?debug seulement, ajoute DEBUG_LOAD_BALLS (5 000) vraies billes ; le compteur ?debug affiche i/s, billes en jeu, billes affichées, temps moyen d'un tick (ms) ; souris : clic = select (sur le distributeur en vue 3D : drop), Maj + clic = remove, clic droit = rotate ; clavier : R, Suppr, Échap, Espace (drop), M (son), 1–4
   platform/    prefs.ts (préférences localStorage : limite d'images) ; plus tard Electron (main), Steam, modes de fenêtre, gestion de l'énergie, sauvegarde fichier
 tests/         tests Vitest de core/
 docs/          plan.md, progress.md, decisions
