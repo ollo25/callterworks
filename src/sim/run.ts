@@ -1,6 +1,7 @@
 // Simulateur : un joueur idle (aucun clic) qui achète toujours l'option au meilleur retour sur investissement.
 // Calcul analytique (formules de core/economy.ts) : on saute directement au moment où l'achat choisi devient abordable.
 // Fonction pure et déterministe : aucun hasard, aucune horloge.
+import { GRID_MAX_SIZE } from '../data/balance.ts';
 import {
   ballCost,
   incomePerSecond,
@@ -11,8 +12,9 @@ import {
   type ThroughputLimit,
 } from '../core/economy.ts';
 import { num, type Num } from '../core/numbers.ts';
+import { buy, purchaseCost, type Purchase as ShopPurchase } from '../core/shop.ts';
 import { createInitialState, type GameState, type PlacedPiece } from '../core/state.ts';
-import { LAYOUTS, type Layout } from './layouts.ts';
+import { layoutsFor, type Layout } from './layouts.ts';
 
 export type MilestoneId =
   | 'secondBall'
@@ -45,22 +47,28 @@ export interface Milestone {
   limit: ThroughputLimit;
 }
 
-/** ballAndLift : bille et niveau d'ascenseur ensemble, quand les deux limites sont à égalité (sinon aucun des deux ne rapporte seul). */
-export type PurchaseKind = 'ball' | 'lift' | 'ballAndLift' | 'layout';
+/**
+ * ballAndLift : bille et niveau d'ascenseur ensemble, quand les deux limites sont à égalité (sinon aucun
+ * des deux ne rapporte seul). floor, grid : nouvel étage ou agrandissement, avec la disposition posée
+ * dessus (un étage vide ou une grille agrandie seule ne rapporte rien : le circuit est cassé).
+ */
+export type PurchaseKind = 'ball' | 'lift' | 'ballAndLift' | 'layout' | 'floor' | 'grid' | 'ring';
 
 export interface Purchase {
   time: number;
   kind: PurchaseKind;
   cost: Num;
-  /** Nom de la disposition, pour kind = 'layout'. */
+  /** Nom de la disposition posée (layout, floor, grid). */
   layout?: string;
+  /** Étage concerné (layout, floor, grid). */
+  floor?: number;
 }
 
 export interface SimOptions {
   /** Durée simulée maximum, en minutes (30 par défaut). */
   maxMinutes?: number;
-  /** Dispositions essayées dans l'ordre (LAYOUTS par défaut). */
-  layouts?: readonly Layout[];
+  /** Dispositions essayées pour un étage de côté donné (layoutsFor par défaut). */
+  layoutsFor?: (size: number) => readonly Layout[];
 }
 
 export interface SimResult {
@@ -78,29 +86,49 @@ interface Candidate {
   kind: PurchaseKind;
   cost: Num;
   next: GameState;
-  layoutIndex?: number;
+  floor?: number;
+  layout?: string;
 }
 
-function withFloorPieces(state: GameState, pieces: PlacedPiece[]): GameState {
-  const [first, ...rest] = state.floors;
-  return { ...state, floors: [{ size: first!.size, pieces }, ...rest] };
+function withFloorPieces(state: GameState, f: number, pieces: PlacedPiece[]): GameState {
+  return {
+    ...state,
+    floors: state.floors.map((floor, i) => (i === f ? { size: floor.size, pieces } : floor)),
+  };
 }
 
 function samePiece(a: PlacedPiece, b: PlacedPiece): boolean {
   return a.pieceId === b.pieceId && a.x === b.x && a.y === b.y && a.rotation === b.rotation;
 }
 
-/** Passage à une disposition : les pièces absentes sont retirées (sans remboursement), puis les nouvelles posées dans l'ordre. */
-function layoutCandidate(state: GameState, layout: Layout): { cost: Num; next: GameState } {
-  const current = state.floors[0]!.pieces;
+/** Passage de l'étage f à une disposition : les pièces absentes sont retirées (sans remboursement), puis
+ * les nouvelles posées dans l'ordre. Seules les pièces à poser sont payées. */
+function layoutCandidate(
+  state: GameState,
+  f: number,
+  layout: Layout,
+): { cost: Num; next: GameState } {
+  const current = state.floors[f]!.pieces;
   const kept = layout.pieces.filter((p) => current.some((c) => samePiece(c, p)));
   const added = layout.pieces.filter((p) => !current.some((c) => samePiece(c, p)));
-  let next = withFloorPieces(state, [...kept]);
+  let next = withFloorPieces(state, f, [...kept]);
   let cost = num(0);
   for (const p of added) {
     cost = cost.add(pieceCost(next, p.pieceId as BuyablePieceId));
-    next = withFloorPieces(next, [...next.floors[0]!.pieces, { ...p }]);
+    next = withFloorPieces(next, f, [...next.floors[f]!.pieces, { ...p }]);
   }
+  return { cost, next: { ...next, coins: state.coins } };
+}
+
+/** État après un achat de core/shop.ts (même effet que dans le jeu), sans toucher à `state`. */
+function afterPurchase(state: GameState, p: ShopPurchase): { cost: Num; next: GameState } | null {
+  const cost = purchaseCost(state, p);
+  const next: GameState = {
+    ...state,
+    coins: cost,
+    floors: state.floors.map((f) => ({ size: f.size, pieces: f.pieces.map((q) => ({ ...q })) })),
+  };
+  if (buy(next, p) !== 'ok') return null;
   return { cost, next: { ...next, coins: state.coins } };
 }
 
@@ -137,9 +165,8 @@ function reached(id: MilestoneId, state: GameState, income: Num, limit: Throughp
 
 export function runSimulation(options: SimOptions = {}): SimResult {
   const maxTime = (options.maxMinutes ?? 30) * 60;
-  const layouts = options.layouts ?? LAYOUTS;
+  const layoutsOf = options.layoutsFor ?? layoutsFor;
   let state = createInitialState();
-  let layoutIndex = -1;
   let time = 0;
   const milestones: Milestone[] = [];
   const purchases: Purchase[] = [];
@@ -170,19 +197,31 @@ export function runSimulation(options: SimOptions = {}): SimResult {
         next: { ...state, balls: state.balls + 1, liftLevel: state.liftLevel + 1 },
       },
     ];
-    // Dispositions suivantes qui rapportent plus, toutes candidates (le score choisit) : depuis 9b, la
-    // colonne de rails rapporte à peine plus qu'un étage cassé et ne doit pas masquer l'anneau.
-    // Les dispositions traversées sont payées aussi.
-    let walk = state;
-    let total = num(0);
-    for (let i = layoutIndex + 1; i < layouts.length; i++) {
-      const step = layoutCandidate(walk, layouts[i]!);
-      total = total.add(step.cost);
-      walk = step.next;
-      if (incomePerSecond(walk).gt(income)) {
-        candidates.push({ kind: 'layout', cost: total, next: walk, layoutIndex: i });
+    // Dispositions, agrandissements, étages : toutes les options sont candidates, le score choisit.
+    // Un coût = ce qu'il faut réellement payer depuis l'état actuel (pièces à poser seulement).
+    const bundle = (kind: PurchaseKind, base: { cost: Num; next: GameState }, f: number): void => {
+      for (const layout of layoutsOf(base.next.floors[f]!.size)) {
+        const step = layoutCandidate(base.next, f, layout);
+        candidates.push({
+          kind,
+          cost: base.cost.add(step.cost),
+          next: step.next,
+          floor: f,
+          layout: layout.name,
+        });
       }
-    }
+    };
+    state.floors.forEach((floor, f) => {
+      bundle('layout', { cost: num(0), next: state }, f);
+      if (floor.size < GRID_MAX_SIZE) {
+        const grid = afterPurchase(state, { kind: 'grid', floor: f });
+        if (grid !== null) bundle('grid', grid, f);
+      }
+    });
+    const newFloor = afterPurchase(state, { kind: 'floor' });
+    if (newFloor !== null) bundle('floor', newFloor, state.floors.length);
+    const ring = afterPurchase(state, { kind: 'ring' });
+    if (ring !== null) candidates.push({ kind: 'ring', ...ring });
 
     let best: { c: Candidate; wait: number; score: number } | null = null;
     for (const c of candidates) {
@@ -202,10 +241,8 @@ export function runSimulation(options: SimOptions = {}): SimResult {
     const coins = state.coins.add(income.mul(best.wait)).sub(best.c.cost);
     state = { ...best.c.next, coins: coins.lt(0) ? num(0) : coins };
     const purchase: Purchase = { time, kind: best.c.kind, cost: best.c.cost };
-    if (best.c.layoutIndex !== undefined) {
-      layoutIndex = best.c.layoutIndex;
-      purchase.layout = layouts[layoutIndex]!.name;
-    }
+    if (best.c.layout !== undefined) purchase.layout = best.c.layout;
+    if (best.c.floor !== undefined) purchase.floor = best.c.floor;
     purchases.push(purchase);
     record();
   }

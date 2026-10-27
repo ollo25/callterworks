@@ -10,10 +10,10 @@ export interface CostCurve {
 export const TICKS_PER_SECOND = 20;
 
 export const COSTS = {
-  ball: { base: 10, growth: 1.1 },
+  ball: { base: 10, growth: 1.15 },
   liftLevel: { base: 100, growth: 1.25 },
   gridExpand: { base: 2000, growth: 4 },
-  newFloor: { base: 500, growth: 6 },
+  newFloor: { base: 150, growth: 6 },
   // PROVISOIRE – réglé à l'étape 13b
   ringCapacity: { base: 300, growth: 3 },
 } as const satisfies Record<string, CostCurve>;
@@ -29,13 +29,13 @@ export const GRID_MAX_SIZE = 6;
 export const PIECE_BASE_COST = {
   rail: 2,
   virage: 2,
-  anneau: 10,
-  diviseur: 1200,
+  anneau: 14,
+  diviseur: 1500,
 } as const;
 
 // Réglage de sensation, pas levier de rythme (choisi à l'œil avec ?speed=X).
 // Il change le temps de cycle, donc l'économie : le rythme se règle avec les coûts, l'ascenseur et START.
-export const BALL_SPEED_CELLS_PER_SECOND = 0.6;
+export const BALL_SPEED_CELLS_PER_SECOND = 3;
 
 // Réglé à l'étape 7 (simulateur)
 export const RING_CAPACITY_BALLS_PER_SECOND = 30;
@@ -47,7 +47,7 @@ export const RING_CAPACITY_PER_LEVEL = 10;
 // Réglé à l'étape 7 (simulateur)
 /** Débit de l'ascenseur = level1BallsPerSecond + perLevelBallsPerSecond × (niveau − 1). */
 export const LIFT = {
-  level1BallsPerSecond: 6,
+  level1BallsPerSecond: 14,
   perLevelBallsPerSecond: 8,
 } as const;
 
@@ -61,7 +61,7 @@ export const DISPENSER_BALLS_PER_SECOND = 1;
 // Réglé à l'étape 7 (simulateur)
 /** État d'une nouvelle partie (pièces de monnaie en number, converties dans core/). */
 export const START = {
-  coins: 4,
+  coins: 0,
   balls: 1,
   liftLevel: 1,
   /** Niveaux d'amélioration de capacité de l'anneau. */

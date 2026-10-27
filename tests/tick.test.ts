@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { TICKS_PER_SECOND } from '../src/data/balance.ts';
 import type { PieceId } from '../src/data/pieces.ts';
-import { incomePerSecond } from '../src/core/economy.ts';
+import { incomePerSecond, throughput } from '../src/core/economy.ts';
 import { tripSegments } from '../src/core/motion.ts';
+import { RING_CAPACITY_BALLS_PER_SECOND } from '../src/data/balance.ts';
 import { createInitialState, type Floor, type GameState } from '../src/core/state.ts';
 import { createSim, invalidateRoutes, tick, type SimState } from '../src/core/tick.ts';
 
@@ -43,6 +44,8 @@ const cases: [string, () => GameState][] = [
   ['rail, anneau, rail ; 10 billes ; ascenseur 1', () => state([railRingRail()], 10, 1)],
   ['rail, anneau, rail ; 10 billes ; ascenseur 5', () => state([railRingRail()], 10, 5)],
   ['diviseur puis anneau ; 20 billes ; ascenseur 5', () => state([splitterRing()], 20, 5)],
+  ['anneau saturé ; 200 billes ; ascenseur 5', () => state([railRingRail()], 200, 5)],
+  ['diviseur puis anneau saturé ; 100 billes ; ascenseur 5', () => state([splitterRing()], 100, 5)],
   ['circuit cassé', () => state([floor([['anneau', 1, 2]])], 1, 1)],
   ['état initial', () => createInitialState()],
   ['2 étages, 2 billes, ascenseur 1', () => state([threeRails(), railRingRail()], 2, 1)],
@@ -125,5 +128,68 @@ describe('tick', () => {
       const s = make();
       expectClose(measuredIncome(s, createSim(s, k)), incomePerSecond(s, k).toNumber());
     }
+  });
+
+  it('débordement : anneau saturé, les billes en trop passent (débit encaissé = débit lâché)', () => {
+    const s = state([railRingRail()], 400, 50);
+    const sim = createSim(s);
+    run(s, sim, 30);
+    const before = sim.events.cashed;
+    run(s, sim, 30);
+    const cashedPerSecond = (sim.events.cashed - before) / 30;
+    const flow = throughput(s).ballsPerSecond;
+    // Débit largement au-dessus de la capacité de l'anneau (30/s) : l'ancien blocage donnait 30/s.
+    expect(flow).toBeGreaterThan(40);
+    expectClose(cashedPerSecond, flow);
+  });
+
+  it('poser un anneau sur un circuit saturé ne baisse pas le revenu mesuré', () => {
+    const a = state([threeRails()], 400, 50);
+    const b = state([railRingRail()], 400, 50);
+    const rails = measuredIncome(a, createSim(a));
+    const ring = measuredIncome(b, createSim(b));
+    expect(ring).toBeGreaterThanOrEqual(rails * 0.95);
+  });
+
+  describe('réserve de crédit d’une case à capacité', () => {
+    const CAP = RING_CAPACITY_BALLS_PER_SECOND;
+    const ringIndex = (sim: SimState): number => {
+      const index = sim.trip?.cells.findIndex((c) => c.capacity !== null) ?? -1;
+      expect(index).toBeGreaterThanOrEqual(0);
+      return index;
+    };
+
+    it('la réserve ne dépasse jamais capacité × durée du trajet', () => {
+      const s = state([railRingRail()], 400, 50);
+      const sim = createSim(s);
+      tick(s, sim);
+      const i = ringIndex(sim);
+      const max = Math.max(1, CAP / TICKS_PER_SECOND, CAP * sim.trip!.duration);
+      for (let n = 0; n < 60 * TICKS_PER_SECOND; n++) {
+        tick(s, sim);
+        expect(sim.trip!.credit[i]!).toBeLessThanOrEqual(max + 1e-9);
+      }
+    });
+
+    it('après un long faible débit puis un afflux, le surplus de passages avec bonus ≤ capacité × durée', () => {
+      const s = state([railRingRail()], 1, 50);
+      const sim = createSim(s);
+      run(s, sim, 120); // 1 bille : la réserve se remplit sans être utilisée.
+      s.balls = 400;
+      const before = sim.events.hits;
+      const seconds = 40;
+      run(s, sim, seconds);
+      const passes = sim.events.hits - before;
+      expect(passes).toBeLessThanOrEqual(CAP * seconds + CAP * sim.trip!.duration + 1);
+    });
+
+    it('régime saturé sur 10 min : passages avec bonus par seconde = capacité ± 2 %', () => {
+      const s = state([railRingRail()], 400, 50);
+      const sim = createSim(s);
+      run(s, sim, 60);
+      const before = sim.events.hits;
+      run(s, sim, 600);
+      expect(Math.abs((sim.events.hits - before) / 600 - CAP) / CAP).toBeLessThan(0.02);
+    });
   });
 });

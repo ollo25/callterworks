@@ -43,7 +43,7 @@ interface Cell {
   valueFactor: number;
   /** Billes en sortie pour une bille entrée (entier). */
   ballFactor: number;
-  /** Débit maximal en billes/s ; null = aucune limite. */
+  /** Billes/s qui reçoivent les effets de la case (le surplus passe sans effet) ; null = aucune limite. */
   capacity: number | null;
   /** Événement compté quand une bille entre dans la case (pour le son). */
   event: 'hit' | 'landing' | null;
@@ -54,6 +54,10 @@ interface Trip {
   cells: Cell[];
   /** Durée de chaque segment, en secondes. */
   durations: number[];
+  /** Durée d'un trajet complet, en secondes. Réserve de passages d'une case à capacité = capacité × durée :
+   * les billes arrivent en groupes (une par tour de tour), la réserve se remplit entre deux groupes et le
+   * débit moyen à bonus reste min(débit, capacité), quelle que soit la dispersion. */
+  duration: number;
   /** Crédit de passage par case (utilisé seulement si capacity ≠ null). */
   credit: number[];
 }
@@ -122,7 +126,12 @@ function compileTrip(state: GameState, k: Kinematics): Trip {
     cells.push(cell);
     durations.push(segmentDuration(segment, k));
   }
-  return { cells, durations, credit: cells.map(() => 0) };
+  return {
+    cells,
+    durations,
+    duration: durations.reduce((a, b) => a + b, 0),
+    credit: cells.map(() => 0),
+  };
 }
 
 function newBall(): SimBall {
@@ -226,8 +235,9 @@ function advance(state: GameState, sim: SimState, trip: Trip, job: Work, work: W
       if (cell.capacity !== null) {
         const credit = trip.credit[i] ?? 0;
         if (!hasCredit(credit)) {
-          ball.distance = i; // Attend devant la case.
-          return true;
+          // Débordement : capacité épuisée, la bille passe sans les effets de la case.
+          ball.nextCell = i + 1;
+          continue;
         }
         trip.credit[i] = credit - 1;
       }
@@ -306,7 +316,10 @@ export function tick(state: GameState, sim: SimState): void {
   sim.liftCredit = Math.min(sim.liftCredit, creditCap(liftRate));
   trip.cells.forEach((cell, i) => {
     if (cell.capacity !== null) {
-      trip.credit[i] = Math.min(trip.credit[i] ?? 0, creditCap(cell.capacity));
+      trip.credit[i] = Math.min(
+        trip.credit[i] ?? 0,
+        Math.max(creditCap(cell.capacity), cell.capacity * trip.duration),
+      );
     }
   });
 }

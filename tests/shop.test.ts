@@ -6,6 +6,7 @@ import {
   RING_CAPACITY_BALLS_PER_SECOND,
   RING_CAPACITY_PER_LEVEL,
 } from '../src/data/balance.ts';
+import { MATERIALS } from '../src/data/materials.ts';
 import { incomePerSecond, throughput } from '../src/core/economy.ts';
 import { num } from '../src/core/numbers.ts';
 import { compileFloor } from '../src/core/route.ts';
@@ -30,6 +31,9 @@ const withRing = (): Floor => ({
 function rich(coins: number = 1e9): GameState {
   return { ...createInitialState(), coins: num(coins), floors: [rails()] };
 }
+
+/** Valeur d'une bille de bronze, tirée de src/data/. */
+const B = MATERIALS.bronze.value;
 
 describe('achats', () => {
   it.each<[Purchase, (s: GameState) => number]>([
@@ -115,11 +119,21 @@ describe('achats', () => {
     s.liftLevel = 50;
     const t0 = throughput(s);
     expect(t0.limit).toBe('capacity');
-    expect(t0.ballsPerSecond).toBeCloseTo(RING_CAPACITY_BALLS_PER_SECOND);
+    // Le débit ne change pas (le surplus déborde) ; le revenu gagne le bonus sur RING_CAPACITY_PER_LEVEL
+    // billes/s de plus.
+    const flow = t0.ballsPerSecond;
+    expect(flow).toBeGreaterThan(RING_CAPACITY_BALLS_PER_SECOND + RING_CAPACITY_PER_LEVEL);
+    const bonus = 0.5; // anneau ×1,5 : gain par bille qui passe avec bonus
+    const income0 = incomePerSecond(s).toNumber();
+    expect(income0).toBeCloseTo(B * (flow + bonus * RING_CAPACITY_BALLS_PER_SECOND), 6);
     buy(s, { kind: 'ring' });
     const t1 = throughput(s);
     expect(t1.limit).toBe('capacity');
-    expect(t1.ballsPerSecond).toBeCloseTo(RING_CAPACITY_BALLS_PER_SECOND + RING_CAPACITY_PER_LEVEL);
+    expect(t1.ballsPerSecond).toBeCloseTo(flow);
+    expect(incomePerSecond(s).toNumber()).toBeCloseTo(
+      B * (flow + bonus * (RING_CAPACITY_BALLS_PER_SECOND + RING_CAPACITY_PER_LEVEL)),
+      6,
+    );
 
     // tick : revenu mesuré sur 30 s après 30 s de mise en route, à ± 5 % de la formule.
     s.coins = num(0);

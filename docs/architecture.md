@@ -40,8 +40,8 @@ src/
   data/        tout le contenu et l'équilibrage, aucune logique
     pieces.ts  materials.ts  upgrades.ts  eras.ts  orders.ts  balance.ts  graphics.ts  geometry.ts (hauteurs, gravité ; lu par core/ et render/)
   sim/
-    run.ts         runSimulation(options) : robot idle analytique (formules d'economy.ts), pur et déterministe
-    layouts.ts     dispositions d'étage essayées dans l'ordre par le robot (données de simulation)
+    run.ts         runSimulation(options) : robot idle analytique (formules d'economy.ts), pur et déterministe ; achète billes, ascenseur, anneau (capacité), et les dispositions, agrandissements de grille et nouveaux étages (avec le circuit posé dessus), au meilleur délai + coût/gain
+    layouts.ts     `layoutsFor(taille)` : dispositions d'un étage de côté n (rails, k anneaux, diviseur + k anneaux), toutes candidates ; `LAYOUTS` = celles du côté de départ (données de simulation)
     simulate.ts    npm run sim : tableau des paliers, puis cible / obtenu / écart
   physics/     Rapier : entonnoir à clous, Effondrement
   render/      Three.js : scène, tour, billes instanciées, vue édition d'étage, caméra, effets
@@ -73,7 +73,8 @@ docs/          plan.md, progress.md, decisions
 ## Économie (formules, dans core/economy.ts)
 
 - revenu/s = débit × valeur moyenne par trajet
-- débit = min(billes / temps de cycle, capacité ascenseur, capacité de la pièce la plus lente)
+- débit = min(billes / temps de cycle, capacité ascenseur ÷ charge de l'ascenseur) ; une pièce à capacité (anneau) ne bloque pas : débordement (13b)
+- valeur moyenne par trajet : une pièce à capacité applique ses effets à min(billes/s qui arrivent, capacité) billes/s ; le surplus passe sans effet (`traceValue` dans economy.ts, `tick.ts` : crédit de passage, réserve = capacité × durée du trajet pour absorber les groupes de billes)
 - temps de cycle = somme des durées des segments (core/motion.ts) : cases / vitesse + chutes √(2h/g)
 - coût_n = base × r^n
   Les mêmes fonctions servent au jeu, au simulateur et au calcul hors ligne.

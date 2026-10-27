@@ -87,7 +87,10 @@ Arrête-toi et préviens l'utilisateur (résumé de 10 lignes maximum) seulement
 - une tâche que seul un humain peut faire : test par de vrais joueurs (étape 14), compte Steam, paiement, statut légal, publication sur les réseaux ;
 - la fin d'une phase de docs/feuille-de-route (ex. fin du prototype), pour qu'il juge le résultat ;
 - une action irréversible : push, suppression de fichiers ou d'historique, achat, dépendance payante ;
-- un blocage après 3 essais, ou une décision qui contredirait le concept ou une décision existante.
+- un blocage après 3 essais ;
+- un changement des fondations du jeu : billes sur rails, construction par grille et par étage, économie calculée à partir de la tour, les 4 piliers, l'Effondrement comme prestige.
+
+Tout le reste, tu le tranches seul, même si cela modifie un chiffre du concept (valeurs, coûts, cibles de rythme) ou une décision existante : choisis l'option qui sert le mieux les 4 piliers, en préférant une option **mesurée** (simulateur, testeur) à une estimation. Mets à jour docs/concept.md et note « [agent] » dans docs/decisions.md avec l'ancienne valeur, la nouvelle et la raison. Ne pose pas de question à l'utilisateur pour ces choix.
 
 ## Arrêt selon le quota (obligatoire en mode autonome)
 

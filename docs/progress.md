@@ -23,18 +23,21 @@ Phase 1 – Prototype (voir `docs/plan.md`).
 - Étape 11 (2026-10-27) : `dropBall` + compteurs `events` dans `core/tick.ts` (+ `tests/drop.test.ts`) ; `audio/sfx.ts` + `data/audio.ts` (4 sons synthétisés, 8 voix max, limiteur) ; tangage et billes bonus dorées ; actions `drop` (distributeur, Espace) et `toggleMute` (M). Vérifié sous Windows : test (133), lint, build, prettier ; sonie des 4 sons alignée à 0,4 dB, crête 8 voix −0,8 dBFS (OfflineAudioContext) ; Playwright 1280×800 sans erreur console. Écoute faite à la revue de fin de phase.
 - Étape 12 (2026-10-27) : `core/offline.ts` (`catchUp` : temps au-delà de 0,25 s par image crédité par `incomePerSecond`) + `tests/offline.test.ts` ; `platform/pacing.ts` (limite d'images à phase conservée) + `tests/pacing.test.ts` ; `platform/prefs.ts` (limite 30/60/illimité en localStorage) ; action `cycleFrameLimit` (bouton HUD, F). Mesuré sous Windows (écran 165 Hz) : 30,1 / 60,0 / 165 i/s, 10,0 i/s sans focus, 0 rendu onglet caché ; CPU page 10,5 % / 5,2 % / ≤ 0,2 % ; rattrapage après 150 s caché +1,0 % ; test (145), lint, build, prettier, sim.
 - Étape 13 (2026-10-27) : touche B (debug) : +5 000 vraies billes réparties sur le trajet ; compteur `?debug` : i/s, billes en jeu / en mouvement / affichées, temps de tick. Mesuré sous Windows (Ryzen 5 5600, RX 6800, écran 165 Hz) : 165 i/s avec ~4 000 billes en mouvement (B) et 5 000 affichées (`?balls=10000`), 60 i/s stables à la limite 60, tick ≤ 0,22 ms ; test (145), lint, build, prettier.
+- Étape 13b (2026-10-27) : anneau saturé = débordement (surplus sans bonus, tick + economy, réserve de crédit bornée) ; robot du simulateur qui achète étages, grille, capacité d'anneau (`layoutsFor`) ; vitesse 3 cases/s ; rythme réglé (bronze 0,4, voir decisions). Sim : 2e bille +4 %, anneau −25 %, ascenseur saturé +28 % (fragile), diviseur −20 % ; test (155), lint, build, prettier.
 - Sur 1 étage 3×3, le revenu plafonne à ~35/s à 30 min : 100/s et 1 K/s attendent la grille et les étages.
 
 ## En cours
 
 - Animation de montée de l'ascenseur : non faite. Elle demande que `tick` donne un temps de montée (aujourd'hui instantané) ; côté rendu seul, la bille apparaîtrait en double. À décider plus tard.
 
+- 2026-10-27 19:05, **Reprendre ici** : étapes 11 à 13b commitées. Étape 13c non commencée : arrêt quota (7 j = 93 % ; coût moyen mesuré des 3 dernières étapes 7 j = 2,7 % → 93 + 1,5 × 2,7 ≥ 95). Prochaine action : étape 13c.
+
 ## Problèmes connus
 
 - Depuis 8b, les chutes allongent le cycle et `npm run sim` s'écarte des cibles (anneau +14 %, « ascenseur saturé » non atteint) : corrigé à l'étape 13b.
 - Grille de taille paire : l'entrée de l'étage suivant est décalée d'une case par rapport à la sortie du dessus (calcul de `cellPoint` avec mid = size/2 ; existait avant 8b). La chute est alors légèrement oblique. Non vérifié à l'écran.
 
-- Anneau saturé : il bloque les billes en trop, donc poser un anneau peut faire baisser le revenu (piège pour le joueur). À trancher à l'étape 13b : débordement (les billes en trop passent sans bonus, recommandé) ou amélioration de capacité.
+- Anneau saturé : réglé à l'étape 13b (débordement, surplus sans bonus).
 - Goulotte en grande partie cachée par la dalle avec la caméra de départ (visible en tournant la caméra vers le bas).
 - Bille qui traverse la dalle pleine à une cassure : à corriger avant le test joueurs (trou visible ou case vide ouverte).
 

@@ -37,6 +37,11 @@ const LIMITS: Record<ThroughputLimit, string> = {
   capacity: 'anneau saturé',
 };
 
+/** Libellé de la limite : 'capacity' n'est pas un blocage (débordement), donc sans « Limite : ». */
+function limitText(limit: ThroughputLimit): string {
+  return limit === 'capacity' ? 'Anneau saturé : surplus sans bonus' : `Limite : ${LIMITS[limit]}`;
+}
+
 /** Ce qui fait baisser le revenu, jusqu'à ce que le joueur construise. */
 const DROP_REASON: Partial<Record<ShopItem, string>> = {
   floor: 'tant que l’étage est vide',
@@ -166,7 +171,7 @@ export class Hud {
 
     this.coins.textContent = `Pièces : ${formatNum(state.coins)}`;
     this.income.textContent = `${formatNum(incomePerSecond(state, k))}/s`;
-    this.limit.textContent = `Limite : ${LIMITS[throughput(state, k).limit]}`;
+    this.limit.textContent = limitText(throughput(state, k).limit);
     this.hint.hidden = this.editing();
     this.fps.textContent = `Images : ${frameLimitText(this.frameLimit())} (F)`;
 
@@ -191,7 +196,7 @@ export class Hud {
         reason !== undefined
           ? `${text} ${reason}`
           : unchanged
-            ? `${text} (limite : ${LIMITS[pv.limitAfter]})`
+            ? `${text} (${pv.limitAfter === 'capacity' ? 'anneau saturé : surplus sans bonus' : `limite : ${LIMITS[pv.limitAfter]}`})`
             : text;
       row.effect.classList.toggle('drop', drop);
     }

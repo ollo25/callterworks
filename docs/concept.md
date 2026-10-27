@@ -28,13 +28,13 @@ Une tour-machine à billes qui grandit vers le ciel. Chaque étage est un petit 
 
 ## Billes et matériaux
 
-| Matériau | Valeur | Obtenu par                    |
-| -------- | ------ | ----------------------------- |
-| Bronze   | 1      | Achat                         |
-| Argent   | 12     | Fusion de 10 bronzes          |
-| Or       | 144    | Fusion de 10 argents          |
-| Cristal  | 1 728  | Fusion de 10 ors (ère 2)      |
-| Plasma   | 20 736 | Fusion de 10 cristaux (ère 4) |
+| Matériau | Valeur  | Obtenu par                    |
+| -------- | ------- | ----------------------------- |
+| Bronze   | 0,4     | Achat                         |
+| Argent   | 4,8     | Fusion de 10 bronzes          |
+| Or       | 57,6    | Fusion de 10 argents          |
+| Cristal  | 691,2   | Fusion de 10 ors (ère 2)      |
+| Plasma   | 8 294,4 | Fusion de 10 cristaux (ère 4) |
 
 Fusion : garde la valeur + 20 %, divise par 10 la charge de l'ascenseur. Chaque matériau a un motif et un éclat distincts (daltonisme).
 
@@ -63,11 +63,11 @@ Bille comète : toutes les 3–5 min, une bille lumineuse ; clic = bonus aléato
 
 | Achat                  | Base           | r    |
 | ---------------------- | -------------- | ---- |
-| Bille                  | 10             | 1,10 |
+| Bille                  | 10             | 1,15 |
 | Niveau d'ascenseur     | 100            | 1,25 |
 | Pièce (par exemplaire) | selon la pièce | 1,15 |
 | Agrandir la grille     | 2 000          | 4    |
-| Nouvel étage           | 500            | 6    |
+| Nouvel étage           | 150            | 6    |
 
 - Plans = floor(sqrt(meilleur revenu/s / 10 000)) × (1 + score d'Effondrement [0–0,5]) ; commande réussie : + 30 %.
 - Plans achètent : nouvelles pièces, + % valeur, étages de départ, reconstruction auto des étages copiés, ascenseur auto, hors ligne plus long.

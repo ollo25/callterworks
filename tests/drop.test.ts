@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { BONUS_BALLS_MAX, TICKS_PER_SECOND } from '../src/data/balance.ts';
+import { MATERIALS } from '../src/data/materials.ts';
 import type { PieceId } from '../src/data/pieces.ts';
 import { createInitialState, type Floor, type GameState } from '../src/core/state.ts';
 import { tripSegments } from '../src/core/motion.ts';
@@ -40,8 +41,10 @@ describe('dropBall (clic = lâcher une bille)', () => {
     expect(bonusInPlay(sim)).toBe(1);
     run(s, sim, 120);
     expect(sim.events.cashed).toBe(1);
-    // Valeur d'une bille de bronze (1) multipliée par l'anneau (1,5).
-    expect(s.coins.toNumber()).toBe(createInitialState().coins.toNumber() + 1.5);
+    // Valeur d'une bille de bronze (0,4) multipliée par l'anneau (1,5).
+    expect(s.coins.toNumber()).toBe(
+      createInitialState().coins.toNumber() + 1.5 * MATERIALS.bronze.value,
+    );
     expect(sim.balls.length + sim.liftQueue.length).toBe(0);
   });
 

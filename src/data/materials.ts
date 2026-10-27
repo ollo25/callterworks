@@ -17,7 +17,7 @@ export interface Material {
 export const FUSION_BONUS = 0.2;
 
 export const MATERIALS = {
-  bronze: { id: 'bronze', value: 1, fusionFrom: null, fusionCount: null },
-  argent: { id: 'argent', value: 12, fusionFrom: 'bronze', fusionCount: 10 },
-  or: { id: 'or', value: 144, fusionFrom: 'argent', fusionCount: 10 },
+  bronze: { id: 'bronze', value: 0.4, fusionFrom: null, fusionCount: null },
+  argent: { id: 'argent', value: 4.8, fusionFrom: 'bronze', fusionCount: 10 },
+  or: { id: 'or', value: 57.6, fusionFrom: 'argent', fusionCount: 10 },
 } as const satisfies Record<MaterialId, Material>;
