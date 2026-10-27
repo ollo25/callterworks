@@ -32,7 +32,7 @@ src/
     route.ts       compile un étage (grille + pièces) en trajet : segments, longueur, effets ; `fall` = bord de cassure si incomplet
     economy.ts     débit, valeur par trajet, revenu/s, coûts (formules du concept)
     prestige.ts    Effondrement, plans, commandes
-    offline.ts     gain hors ligne plafonné
+    offline.ts     catchUp(state, secondes, k) : crédite revenu/s × secondes (onglet caché, image en retard : sans plafond ni réduction) ; le gain hors ligne plafonné viendra ici
     save.ts        sérialisation versionnée + migrations
     numbers.ts     enveloppe break_eternity + formatage
     shop.ts        achats hors pièces (bille, ascenseur, étage, agrandissement, capacité de l'anneau) : canBuy (comparaison Decimal), buy, previewPurchase (revenu/s avant/après via economy.ts, sur une copie) ; l'appelant appelle invalidateRoutes après étage, grille, anneau
@@ -57,7 +57,7 @@ src/
     editPanel.ts   panneau d'édition (pièces, coûts, aide), visible seulement en vue d'édition, sous la colonne d'achats ; boutons → actions
   input/       actions unifiées souris / clavier / manette
     actions.ts     Action (select, rotate, remove, exitEdit, drop, toggleMute, selectPiece, buy) ; souris : clic = select (sur le distributeur en vue 3D : drop), Maj + clic = remove, clic droit = rotate ; clavier : R, Suppr, Échap, Espace (drop), M (son), 1–4
-  platform/    Electron (main), Steam, modes de fenêtre, gestion de l'énergie, sauvegarde fichier
+  platform/    prefs.ts (préférences localStorage : limite d'images) ; plus tard Electron (main), Steam, modes de fenêtre, gestion de l'énergie, sauvegarde fichier
 tests/         tests Vitest de core/
 docs/          plan.md, progress.md, decisions
 ```
@@ -80,8 +80,9 @@ docs/          plan.md, progress.md, decisions
 
 ## Énergie et performances
 
-- Limite d'images réglable (30/60/illimité).
-- Fenêtre inactive : rendu à 10 images/s. Fenêtre réduite ou cachée : aucun rendu, logique par calcul analytique (economy.ts) : tick() n'a plus de dt variable (pas fixe), méthode exacte à trancher à l'étape concernée.
+- Limite d'images réglable (30/60/illimité, défaut 60 ; FRAME_LIMITS dans data/graphics.ts), action `cycleFrameLimit` (touche F, bouton du HUD), enregistrée dans localStorage par platform/prefs.ts (hors sauvegarde de partie).
+- Fenêtre visible sans focus (`document.hasFocus()` faux) : rendu à INACTIVE_FPS (10). Onglet caché (`document.hidden`) : main.ts ne rend ni ne tick ; au retour, les ticks couvrent au plus MAX_FRAME_SECONDS (0,25 s) et le reste du retard est crédité par `catchUp` (core/offline.ts, formules d'economy.ts). Les ticks ne tournent que sur les images dessinées (le retard entre deux images est compté dans `last`).
+- Fenêtre réduite (Electron) : même traitement que l'onglet caché pour l'instant.
 - Préréglages graphiques (bas/moyen/haut) choisis automatiquement au premier lancement par un mini test, modifiables.
 - Résolution de rendu réglable ; ombres et particules désactivables.
 - WebGL créé avec powerPreference: 'high-performance'.

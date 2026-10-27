@@ -15,6 +15,7 @@ import { formatCost, formatNum } from '../core/numbers.ts';
 import { previewPurchase, type Purchase, type PurchasePreview } from '../core/shop.ts';
 import type { GameState } from '../core/state.ts';
 import type { Action, ShopItem } from '../input/actions.ts';
+import { frameLimitText } from '../platform/prefs.ts';
 
 // U+00A0 (espace insécable) et U+2212 (signe moins)
 const NBSP = ' ';
@@ -99,6 +100,7 @@ export class Hud {
   private readonly income = document.createElement('span');
   private readonly limit = document.createElement('span');
   private readonly hint = document.createElement('div');
+  private readonly fps = document.createElement('button');
   private readonly shop = document.createElement('div');
   private readonly rows = new Map<ShopItem, Row>();
   private lastRefresh = -Infinity;
@@ -111,6 +113,8 @@ export class Hud {
     private readonly gridFloor: () => number,
     /** true = vue d'édition (le conseil « cliquez sur un étage » est masqué). */
     private readonly editing: () => boolean,
+    /** Limite d'images courante (0 = illimité). */
+    private readonly frameLimit: () => number,
   ) {
     this.top.className = 'hud-top';
     this.coins.className = 'hud-coins';
@@ -121,7 +125,12 @@ export class Hud {
       'Cliquez sur un étage pour le modifier · Distributeur ou Espace : lâcher une bille · M : son';
     const line = document.createElement('div');
     line.append(this.coins, this.income, this.limit);
-    this.top.append(line, this.hint);
+    this.fps.className = 'hud-fps';
+    this.fps.addEventListener('click', () => {
+      onAction({ type: 'cycleFrameLimit' });
+      this.dirty = true;
+    });
+    this.top.append(line, this.hint, this.fps);
 
     this.shop.className = 'hud-shop';
     for (const item of ITEMS) {
@@ -159,6 +168,7 @@ export class Hud {
     this.income.textContent = `${formatNum(incomePerSecond(state, k))}/s`;
     this.limit.textContent = `Limite : ${LIMITS[throughput(state, k).limit]}`;
     this.hint.hidden = this.editing();
+    this.fps.textContent = `Images : ${frameLimitText(this.frameLimit())} (F)`;
 
     const gridFloor = this.gridFloor();
     for (const [item, row] of this.rows) {

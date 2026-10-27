@@ -1,4 +1,5 @@
 import { GRID_MAX_SIZE, TICKS_PER_SECOND } from './data/balance.ts';
+import { FRAME_INTERVAL_TOLERANCE_MS, INACTIVE_FPS, MAX_FRAME_SECONDS } from './data/graphics.ts';
 import type { Dir } from './data/pieces.ts';
 import { DEFAULT_KINEMATICS, type Kinematics } from './core/motion.ts';
 import { compileFloor, rotateDir } from './core/route.ts';
@@ -9,10 +10,13 @@ import {
   type PlacedPiece,
   type Rotation,
 } from './core/state.ts';
+import { catchUp } from './core/offline.ts';
 import { buy } from './core/shop.ts';
 import { createSim, dropBall, invalidateRoutes, tick, type SimState } from './core/tick.ts';
 import { Sfx } from './audio/sfx.ts';
 import { bindMouseKeyboard, type Action } from './input/actions.ts';
+import { pace } from './platform/pacing.ts';
+import { loadFrameLimit, nextFrameLimit, saveFrameLimit } from './platform/prefs.ts';
 import { LAYOUTS } from './sim/layouts.ts';
 import { BallsView } from './render/balls.ts';
 import { buildTowerPath } from './render/path.ts';
@@ -23,8 +27,6 @@ import { EditPanel } from './ui/editPanel.ts';
 import { Hud, purchaseOf } from './ui/hud.ts';
 
 const DT = 1 / TICKS_PER_SECOND;
-/** Retard maximal rattrapé en une image (onglet revenu au premier plan…) ; le reste est abandonné. */
-const MAX_FRAME_SECONDS = 0.25;
 
 // ---------- Debug (?debug : compteur d'images ; ?balls=N : tour de test avec N billes ; ?layout=N ;
 // ?speed=X : roulement en cases/s ; ?g=X : gravité en cases/s². Rechargez la page pour changer.) ----------
@@ -144,6 +146,8 @@ function rebuildTower(): void {
 }
 
 const sfx = new Sfx();
+/** Limite d'images choisie (0 = illimité), enregistrée hors sauvegarde de partie. */
+let frameLimit = loadFrameLimit();
 
 function drop(): void {
   if (dropBall(sim)) sfx.play('drop');
@@ -159,6 +163,11 @@ function gridFloor(): number {
 function onAction(action: Action): void {
   if (action.type === 'drop') {
     drop();
+    return;
+  }
+  if (action.type === 'cycleFrameLimit') {
+    frameLimit = nextFrameLimit(frameLimit);
+    saveFrameLimit(frameLimit);
     return;
   }
   if (action.type === 'toggleMute') {
@@ -179,7 +188,13 @@ function onAction(action: Action): void {
 }
 
 const panel = new EditPanel(editor, onAction);
-const hud = new Hud(onAction, KINEMATICS, gridFloor, () => editor.floor !== null);
+const hud = new Hud(
+  onAction,
+  KINEMATICS,
+  gridFloor,
+  () => editor.floor !== null,
+  () => frameLimit,
+);
 bindMouseKeyboard(s.renderer.domElement, { onAction, onPointer: (p) => editor.setPointer(p) });
 
 let fpsEl: HTMLDivElement | null = null;
@@ -192,12 +207,35 @@ let fpsFrames = 0;
 let fpsSince = performance.now();
 
 let acc = 0;
+/** Instant du dernier temps pris en compte (ticks ou rattrapage) ; `nextDue` : échéance de la prochaine image (platform/pacing.ts). */
 let last = performance.now();
+let nextDue = 0;
 /** Compteurs d'événements déjà transmis au son. */
 const heard = { ...sim.events };
 
+/** Intervalle minimal entre deux images (ms) : fenêtre sans focus = INACTIVE_FPS, sinon la limite. */
+function minFrameInterval(): number {
+  const fps = document.hasFocus() ? frameLimit : INACTIVE_FPS;
+  return fps > 0 ? 1000 / fps : 0;
+}
+
 function frame(now: number): void {
-  acc += Math.min((now - last) / 1000, MAX_FRAME_SECONDS);
+  // Onglet caché : ni rendu ni tick ; `last` reste en place, le temps écoulé est crédité au retour.
+  if (document.hidden) {
+    requestAnimationFrame(frame);
+    return;
+  }
+  const pacing = pace(now, nextDue, minFrameInterval(), FRAME_INTERVAL_TOLERANCE_MS);
+  nextDue = pacing.nextDue;
+  if (!pacing.draw) {
+    requestAnimationFrame(frame);
+    return;
+  }
+  // Les ticks couvrent au plus MAX_FRAME_SECONDS ; le reste est crédité par l'économie (catchUp).
+  const behind = Math.max(0, (now - last) / 1000);
+  const ticked = Math.min(behind, MAX_FRAME_SECONDS);
+  catchUp(state, behind - ticked, KINEMATICS);
+  acc += ticked;
   last = now;
   while (acc >= DT) {
     balls.snapshot(sim);
