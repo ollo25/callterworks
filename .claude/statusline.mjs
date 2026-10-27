@@ -21,7 +21,10 @@ if (five || seven) {
     updatedAt: Math.floor(Date.now() / 1000),
   };
   try {
-    writeFileSync(join(dirname(fileURLToPath(import.meta.url)), 'usage.json'), JSON.stringify(out, null, 2));
+    writeFileSync(
+      join(dirname(fileURLToPath(import.meta.url)), 'usage.json'),
+      JSON.stringify(out, null, 2),
+    );
   } catch {
     // ne jamais casser la barre d'état
   }

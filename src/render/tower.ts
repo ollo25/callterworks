@@ -15,6 +15,10 @@ import {
 const SLAB_THICKNESS = 0.1;
 /** userData des dalles et pièces : indice de l'étage (pour le clic). */
 const FLOOR_KEY = 'floor';
+/** userData de la zone cliquable du distributeur. */
+const DISPENSER_KEY = 'dispenser';
+/** Rayon de la zone cliquable (invisible) autour du distributeur. */
+const DISPENSER_HIT_RADIUS = 0.6;
 const TRACK_WIDTH = 0.3;
 /** Décalage pour que les pistes ne scintillent pas sur la dalle. */
 const LIFT_EPS = 0.003;
@@ -26,6 +30,7 @@ const mat = {
   splitter: new THREE.MeshStandardMaterial({ color: 0x4a7fc1, roughness: 0.4, metalness: 0.4 }),
   brass: new THREE.MeshStandardMaterial({ color: 0xa8843a, roughness: 0.4, metalness: 0.7 }),
   chute: new THREE.MeshStandardMaterial({ color: 0x8a4b2a, roughness: 0.7, metalness: 0.2 }),
+  hit: new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }),
   lift: new THREE.MeshStandardMaterial({
     color: 0x7a8494,
     transparent: true,
@@ -56,6 +61,7 @@ const geo = {
     .rotateZ(Math.PI / 4)
     .translate(0, 0.2, 0),
   dispenser: new THREE.CylinderGeometry(0.25, 0.25, 0.4, 20),
+  dispenserHit: new THREE.SphereGeometry(DISPENSER_HIT_RADIUS, 12, 8),
   collector: new THREE.BoxGeometry(1, 0.3, 1),
 };
 
@@ -165,9 +171,11 @@ export function buildTower(floors: readonly Floor[], path: TowerPath): TowerView
 
   for (const ch of path.chutes) group.add(chuteMesh(ch));
 
-  group.add(
-    at(new THREE.Mesh(geo.dispenser, mat.brass), { ...path.dispenser, y: path.dispenser.y + 0.2 }),
-  );
+  const dispenserAt = { ...path.dispenser, y: path.dispenser.y + 0.2 };
+  group.add(at(new THREE.Mesh(geo.dispenser, mat.brass), dispenserAt));
+  const hit = new THREE.Mesh(geo.dispenserHit, mat.hit);
+  hit.userData[DISPENSER_KEY] = true;
+  group.add(at(hit, dispenserAt));
   group.add(
     at(new THREE.Mesh(geo.collector, mat.brass), { ...path.collector, y: path.collector.y - 0.15 }),
   );
@@ -191,6 +199,11 @@ export function floorOf(obj: THREE.Object3D | null): number | null {
     if (typeof f === 'number') return f;
   }
   return null;
+}
+
+/** Vrai si l'objet touché est la zone cliquable du distributeur. */
+export function isDispenser(obj: THREE.Object3D): boolean {
+  return obj.userData[DISPENSER_KEY] === true;
 }
 
 /** Libère les géométries propres à cette tour (les géométries de pièces sont partagées). */

@@ -117,7 +117,8 @@ export class Hud {
     this.income.className = 'hud-income';
     this.limit.className = 'hud-limit';
     this.hint.className = 'hud-hint';
-    this.hint.textContent = 'Cliquez sur un étage pour le modifier';
+    this.hint.textContent =
+      'Cliquez sur un étage pour le modifier · Distributeur ou Espace : lâcher une bille · M : son';
     const line = document.createElement('div');
     line.append(this.coins, this.income, this.limit);
     this.top.append(line, this.hint);

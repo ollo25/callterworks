@@ -1,6 +1,6 @@
 // Simulation à pas fixe (1 / TICKS_PER_SECOND). Mêmes règles que economy.ts, bille par bille.
 // SimState n'est pas sauvegardé : au chargement, toutes les billes repartent du distributeur.
-import { TICKS_PER_SECOND } from '../data/balance.ts';
+import { BONUS_BALLS_MAX, TICKS_PER_SECOND } from '../data/balance.ts';
 import { MATERIALS } from '../data/materials.ts';
 import { liftCapacity, pieceCapacity } from './economy.ts';
 import { DEFAULT_KINEMATICS, segmentDuration, tripSegments, type Kinematics } from './motion.ts';
@@ -24,6 +24,19 @@ export interface SimBall {
   value: Num;
   /** false = copie créée par un diviseur (supprimée en haut de l'ascenseur). */
   owned: boolean;
+  /** Bille lâchée au clic (ou copie d'une telle bille) : encaissée puis retirée au collecteur, sans
+   * passer par l'ascenseur. */
+  bonus: boolean;
+}
+
+/** Compteurs cumulés depuis createSim, lus par le son et le rendu (différence d'une image à l'autre). */
+export interface SimEvents {
+  /** Billes arrivées au collecteur (encaissées). */
+  cashed: number;
+  /** Passages dans une pièce à effet (anneau, diviseur…). */
+  hits: number;
+  /** Atterrissages après une chute (entrée d'étage, goulotte). */
+  landings: number;
 }
 
 interface Cell {
@@ -32,6 +45,8 @@ interface Cell {
   ballFactor: number;
   /** Débit maximal en billes/s ; null = aucune limite. */
   capacity: number | null;
+  /** Événement compté quand une bille entre dans la case (pour le son). */
+  event: 'hit' | 'landing' | null;
 }
 
 interface Trip {
@@ -53,14 +68,15 @@ export interface SimState {
   trip: Trip | null;
   /** Vitesse de roulement et gravité (DEFAULT_KINEMATICS hors mode debug). */
   kinematics: Kinematics;
+  events: SimEvents;
 }
 
-const EMPTY_CELL: Cell = { valueFactor: 1, ballFactor: 1, capacity: null };
+const EMPTY_CELL: Cell = { valueFactor: 1, ballFactor: 1, capacity: null, event: null };
 
 function stepCell(state: GameState, route: Route, index: number): Cell {
   const step = route.complete ? route.steps[index] : undefined;
   if (step === undefined) return EMPTY_CELL;
-  const cell: Cell = { valueFactor: 1, ballFactor: 1, capacity: null };
+  const cell: Cell = { valueFactor: 1, ballFactor: 1, capacity: null, event: null };
   for (const effect of step.effects) {
     switch (effect.kind) {
       case 'multiplyValue':
@@ -86,6 +102,7 @@ function stepCell(state: GameState, route: Route, index: number): Cell {
         break;
     }
   }
+  if (cell.valueFactor !== 1 || cell.ballFactor !== 1) cell.event = 'hit';
   return cell;
 }
 
@@ -93,12 +110,15 @@ function compileTrip(state: GameState, k: Kinematics): Trip {
   const routes = state.floors.map((floor) => compileFloor(floor));
   const cells: Cell[] = [];
   const durations: number[] = [];
+  let afterDrop = false;
   for (const segment of tripSegments(state.floors)) {
     const route = segment.kind === 'roll' ? routes[segment.floor] : undefined;
-    const cell =
+    let cell =
       segment.kind === 'roll' && route !== undefined
         ? stepCell(state, route, segment.index)
         : EMPTY_CELL;
+    if (afterDrop && cell.event === null) cell = { ...cell, event: 'landing' };
+    afterDrop = segment.kind === 'drop';
     cells.push(cell);
     durations.push(segmentDuration(segment, k));
   }
@@ -106,7 +126,13 @@ function compileTrip(state: GameState, k: Kinematics): Trip {
 }
 
 function newBall(): SimBall {
-  return { distance: 0, nextCell: 0, value: num(MATERIALS.bronze.value), owned: true };
+  return {
+    distance: 0,
+    nextCell: 0,
+    value: num(MATERIALS.bronze.value),
+    owned: true,
+    bonus: false,
+  };
 }
 
 /** Plafond du crédit non utilisé : max(1, débit × dt). Appliqué en fin de tick, après les passages,
@@ -116,9 +142,31 @@ function creditCap(perSecond: number): number {
 }
 
 export function createSim(state: GameState, kinematics: Kinematics = DEFAULT_KINEMATICS): SimState {
-  const sim: SimState = { balls: [], liftQueue: [], liftCredit: 0, trip: null, kinematics };
+  const sim: SimState = {
+    balls: [],
+    liftQueue: [],
+    liftCredit: 0,
+    trip: null,
+    kinematics,
+    events: { cashed: 0, hits: 0, landings: 0 },
+  };
   for (let i = 0; i < state.balls; i++) sim.balls.push(newBall());
   return sim;
+}
+
+/** Billes bonus en jeu (copies comprises). */
+export function bonusInPlay(sim: SimState): number {
+  let n = 0;
+  for (const b of sim.balls) if (b.bonus) n++;
+  return n;
+}
+
+/** Clic du joueur : lâche une bille bonus au distributeur (un seul trajet, puis retirée au collecteur).
+ * Refusé (false) si BONUS_BALLS_MAX billes bonus sont déjà en jeu. */
+export function dropBall(sim: SimState): boolean {
+  if (bonusInPlay(sim) >= BONUS_BALLS_MAX) return false;
+  sim.balls.push({ ...newBall(), owned: false, bonus: true });
+  return true;
 }
 
 /** À appeler après toute modification d'étage. */
@@ -133,8 +181,8 @@ function ensureTrip(state: GameState, sim: SimState): Trip {
   // Les billes gardent leur distance ; celles au-delà du nouveau trajet passent dans la file.
   const kept: SimBall[] = [];
   for (const ball of sim.balls) {
-    if (ball.distance >= trip.cells.length) sim.liftQueue.push(ball);
-    else kept.push(ball);
+    if (ball.distance < trip.cells.length) kept.push(ball);
+    else if (!ball.bonus) sim.liftQueue.push(ball);
   }
   sim.balls = kept;
   return trip;
@@ -183,10 +231,18 @@ function advance(state: GameState, sim: SimState, trip: Trip, job: Work, work: W
         }
         trip.credit[i] = credit - 1;
       }
+      if (cell.event === 'hit') sim.events.hits++;
+      else if (cell.event === 'landing') sim.events.landings++;
       if (cell.valueFactor !== 1) ball.value = ball.value.mul(cell.valueFactor);
       ball.nextCell = i + 1;
       for (let k = 1; k < cell.ballFactor; k++) {
-        const copy: SimBall = { distance: i, nextCell: i + 1, value: ball.value, owned: false };
+        const copy: SimBall = {
+          distance: i,
+          nextCell: i + 1,
+          value: ball.value,
+          owned: false,
+          bonus: ball.bonus,
+        };
         work.push({ ball: copy, time });
       }
     }
@@ -203,7 +259,10 @@ function advance(state: GameState, sim: SimState, trip: Trip, job: Work, work: W
       continue;
     }
     // Arrivée en bas : encaissement, puis ascenseur (instantané s'il a du crédit et personne devant).
+    // Une bille bonus est retirée ici.
     state.coins = state.coins.add(ball.value);
+    sim.events.cashed++;
+    if (ball.bonus) return false;
     if (sim.liftQueue.length > 0 || !hasCredit(sim.liftCredit)) {
       sim.liftQueue.push(ball);
       return false;

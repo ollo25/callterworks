@@ -28,7 +28,7 @@ src/
   core/        logique pure, testable sans écran
     state.ts       état complet du jeu (sérialisable)
     motion.ts      trajet en segments (chute du distributeur, cases, chutes entre étages, chute au collecteur ; étage cassé : cases jusqu'à la cassure, chute 'fall' sur la goulotte, cases 'chute' (chuteCells ≥ size − cases parcourues), chute suivante raccourcie de CHUTE_DEPTH) ; durée d'un segment (case = 1 / vitesse, chute = √(2h/g)) ; Kinematics { rollSpeed, gravity } ; seule source des durées
-    tick.ts        tick(state, sim) : avance d'un pas fixe (1/20 s), au temps, segment par segment ; createSim(state, kinematics?), invalidateRoutes(sim) ; SimState (billes, file d'ascenseur, crédits, trajet compilé) non sauvegardé
+    tick.ts        tick(state, sim) : avance d'un pas fixe (1/20 s), au temps, segment par segment ; createSim(state, kinematics?), invalidateRoutes(sim), dropBall(sim) (bille bonus : un trajet, retirée au collecteur, au plus BONUS_BALLS_MAX) ; SimState (billes, file d'ascenseur, crédits, trajet compilé, compteurs `events` cashed/hits/landings lus par le son) non sauvegardé
     route.ts       compile un étage (grille + pièces) en trajet : segments, longueur, effets ; `fall` = bord de cassure si incomplet
     economy.ts     débit, valeur par trajet, revenu/s, coûts (formules du concept)
     prestige.ts    Effondrement, plans, commandes
@@ -51,11 +51,12 @@ src/
     editor.ts      FloorEditor : clic sur un étage → vue de dessus (caméra non pilotée par OrbitControls, plans near/far qui coupent les autres étages), case survolée via worldToCell, aperçu fantôme ; étage impair : caméra tournée de 180° (nord de la grille toujours en haut)
     balls.ts       BallsView : InstancedMesh plafonné par RENDER_BALL_BUDGET (data/graphics.ts), interpolation via snapshot() avant chaque tick
   audio/       banque de sons, mixage dynamique (limite de voix simultanées)
+    sfx.ts         sons provisoires synthétisés (Web Audio, aucun fichier) : contexte créé au premier geste, MAX_VOICES, regroupement par minIntervalMs, suspendu onglet caché, muet (M), limiteur avant la sortie (LIMITER) ; réglages dans data/audio.ts
   ui/          HUD, menus, infobulles, options (DOM)
     hud.ts         barre du haut (pièces, revenu/s, limite active) et colonne d'achats à droite (coût formatCost, effet avant achat, grisé selon core/shop.ts) ; DOM réécrit HUD_REFRESH_PER_SECOND fois/s (data/graphics.ts)
     editPanel.ts   panneau d'édition (pièces, coûts, aide), visible seulement en vue d'édition, sous la colonne d'achats ; boutons → actions
   input/       actions unifiées souris / clavier / manette
-    actions.ts     Action (select, rotate, remove, exitEdit, selectPiece, buy) ; souris : clic = select, Maj + clic = remove, clic droit = rotate ; clavier : R, Suppr, Échap, 1–4
+    actions.ts     Action (select, rotate, remove, exitEdit, drop, toggleMute, selectPiece, buy) ; souris : clic = select (sur le distributeur en vue 3D : drop), Maj + clic = remove, clic droit = rotate ; clavier : R, Suppr, Échap, Espace (drop), M (son), 1–4
   platform/    Electron (main), Steam, modes de fenêtre, gestion de l'énergie, sauvegarde fichier
 tests/         tests Vitest de core/
 docs/          plan.md, progress.md, decisions

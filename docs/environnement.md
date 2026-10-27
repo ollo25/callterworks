@@ -40,6 +40,8 @@ Une information non vérifiée n'a rien à faire ici : elle va dans « À vérif
 - 2026-10-26, étape 10 : pré-vérification dans le conteneur cloud : test (121), lint, build, prettier, sim ; Playwright 1280×800 sur `vite preview` (police min 12 px, aucune erreur console hors messages « GPU stall » du pilote WebGL logiciel du conteneur). Validation sous Windows à faire par l'utilisateur.
 - 2026-10-26, étape 10 : sous Windows, test, lint, build, prettier, sim et `npm run dev` fonctionnent (confirmé par l'utilisateur).
 - 2026-10-26 : si un `npm run dev` tourne déjà, Vite prend le port suivant (5174, 5175…) et l'affiche (sortie collée par l'utilisateur).
+- 2026-10-26, étape 11 : pré-vérification dans le conteneur cloud : test (125), lint, build, prettier, sim ; Playwright 1280×800 sur `vite preview` sans erreur de page. Le son n'a pas été écouté (impossible dans le conteneur). Validation sous Windows à faire par l'utilisateur.
+- 2026-10-27, étape 11 : sous Windows, test (125), lint, build passent ; `npx prettier --check .` signale 8 fichiers hors `src/` (.claude/agents/*.md, .claude/statusline.mjs, CLAUDE.md, docs/journal/etape-00-a-11-historique.md, docs/plan.md). Chrome 156 installé (`channel: 'chrome'`) : `playwright-core` installé dans le dossier temporaire (pas dans le projet) pilote Chrome ; `OfflineAudioContext` y rend la vraie classe `Sfx` (via Vite dev, import de `/src/audio/sfx.ts`). `/favicon.ico` renvoie 404 (seule erreur console). Vérifié en le lançant.
 
 ## Réglages faits
 

@@ -91,19 +91,21 @@ Touche debug : 5 000 billes.
 - Anneau saturé (problème connu) : trancher entre débordement (les billes en trop passent sans bonus) et blocage actuel ; noter « [agent] ».
 - Robot du simulateur : il doit aussi acheter étages, agrandissements de grille et capacité d'anneau.
 - Régler au simulateur le rythme de la première heure avec les coûts, l'ascenseur, `START`, `COSTS.ringCapacity` et `RING_CAPACITY_PER_LEVEL` (ces deux derniers sont PROVISOIRES), jamais avec la vitesse. Mettre à jour les tests economy/tick et lister les valeurs changées.
-**Vérifier** : `npm run sim` atteint les cibles de la première heure (± 30 %), y compris « ascenseur saturé » ; test, lint, build, prettier.
+  **Vérifier** : `npm run sim` atteint les cibles de la première heure (± 30 %), y compris « ascenseur saturé » ; test, lint, build, prettier.
 
 ### 13c. Ambiance minimale et lisibilité
 
 But : que les testeurs jugent un jeu présentable, pas un rendu de test (pas le style final).
+
 - Éclairage chaud, matériaux simples bois et laiton, billes brillantes, une ombre, un fond.
 - Problèmes connus à corriger : bille qui traverse la dalle pleine à une cassure (case vide ouverte ou trou visible) ; goulotte cachée par la dalle avec la caméra de départ ; chute oblique sur les grilles de taille paire (vérifier à l'écran, puis corriger si confirmé).
 - Montée de l'ascenseur : l'animer seulement si `tick` reçoit un temps de montée défini dans `core/motion.ts` (source unique des durées, compté aussi par `economy.ts`) ; sinon laisser tel quel et le noter.
-**Vérifier** : captures 1280×800 avant/après dans le journal de l'étape ; images par seconde toujours ≥ 60 avec 1 000 billes ; test, lint, build, prettier.
+  **Vérifier** : captures 1280×800 avant/après dans le journal de l'étape ; images par seconde toujours ≥ 60 avec 1 000 billes ; test, lint, build, prettier.
 
 ### 14. Test joueurs (point d'arrêt : fin de la phase 1)
 
 Ce test demande de vrais joueurs : l'agent ne le fait pas.
+
 - L'agent prépare `docs/test-joueurs.md` : comment lancer le jeu, consigne à lire aux testeurs (« 15 minutes, sans explication »), grille d'observation (comprennent-ils la grille ? améliorent-ils l'ascenseur ? veulent-ils continuer ? ce qui les gêne), et la liste des décisions « [agent] » à relire par l'utilisateur.
 - Puis il s'arrête et prévient l'utilisateur : revue de fin de phase (son, vitesse, visuel, décisions [agent]) et test avec 3 personnes.
-**Décision** (utilisateur) : passer à la tranche verticale, ou corriger le cœur du jeu.
+  **Décision** (utilisateur) : passer à la tranche verticale, ou corriger le cœur du jeu.

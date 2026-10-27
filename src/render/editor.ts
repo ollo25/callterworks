@@ -17,7 +17,7 @@ import type { GameState, Rotation } from '../core/state.ts';
 import type { Action } from '../input/actions.ts';
 import { cellPoint, floorFlipped, floorLevel, worldToCell } from './path.ts';
 import type { Scene3D } from './scene.ts';
-import { floorOf, pieceObject, type TowerView } from './tower.ts';
+import { floorOf, isDispenser, pieceObject, type TowerView } from './tower.ts';
 
 /** Marge autour de la grille dans le cadrage de dessus, en cases. */
 const FRAME_MARGIN = 0.6;
@@ -71,6 +71,8 @@ export class FloorEditor {
     private readonly tower: () => TowerView,
     /** Appelé après toute modification réussie d'un étage. */
     private readonly onChange: () => void,
+    /** Clic sur le distributeur en vue 3D. */
+    private readonly onDispenser: () => void,
   ) {
     this.highlightMat = new THREE.MeshBasicMaterial({
       transparent: true,
@@ -188,6 +190,10 @@ export class FloorEditor {
     if (this.pointer === null) return;
     this.raycaster.setFromCamera(new THREE.Vector2(this.pointer.x, this.pointer.y), this.s.camera);
     for (const hit of this.raycaster.intersectObject(this.tower().group, true)) {
+      if (isDispenser(hit.object)) {
+        this.onDispenser();
+        return;
+      }
       const f = floorOf(hit.object);
       if (f !== null) {
         this.enter(f);

@@ -51,6 +51,10 @@ export const LIFT = {
   perLevelBallsPerSecond: 8,
 } as const;
 
+// PROVISOIRE – réglé à l'étape 13b
+/** Billes lâchées au clic (un seul trajet) en jeu en même temps, copies du diviseur comprises. */
+export const BONUS_BALLS_MAX = 5;
+
 // PROVISOIRE – réglé à l'étape 7
 export const DISPENSER_BALLS_PER_SECOND = 1;
 

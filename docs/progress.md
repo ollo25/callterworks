@@ -20,11 +20,12 @@ Phase 1 – Prototype (voir `docs/plan.md`).
 - Étape 9 (2026-10-26) : `core/edit.ts` (poser, tourner, supprimer ; remboursement = prix de rachat) + `tests/edit.test.ts` ; `worldToCell` dans `render/path.ts` (testé, étages impairs compris) ; `render/editor.ts` (vue de dessus, caméra tournée de 180° sur les étages impairs), `input/actions.ts`, `ui/editPanel.ts` (panneau provisoire). Vérifié dans le conteneur cloud : test (90), lint, build, prettier, sim ; parcours Playwright en 1280×800 (étage pair 3×3, étage impair 6×6 avec `?balls=20`) sans erreur console. Sous Windows : test, lint, build passent ; circuit construit à la souris, étage impair vérifié par l'utilisateur.
 - Étape 9b (2026-10-26) : étage cassé = cases jusqu'à la cassure (`Route.fall`), chute de `CHUTE_DEPTH` (`data/geometry.ts`), goulotte ≥ `size` − cases parcourues (`chuteCells` dans `core/motion.ts`) ; goulotte dessinée (`render/tower.ts`) ; `tests/broken.test.ts` (anti-exploit, durées) ; robot du simulateur : toutes les dispositions suivantes candidates. Vérifié dans le conteneur cloud : test (94), lint, build, prettier, sim (anneau +15 %, diviseur −8 %) ; Playwright sans erreur console. Sous Windows : test, lint, build, sim passent ; vérification à l'œil validée par l'utilisateur.
 - Étape 10 (2026-10-26) : `core/shop.ts` (bille, ascenseur, nouvel étage, agrandir la grille, capacité de l'anneau ; aperçu du revenu/s avant achat) + `tests/shop.test.ts` ; `formatCost` (arrondi supérieur) ; `GameState.ringLevel`, sauvegarde v2 ; `ui/hud.ts`, action `buy`. Vérifié dans le conteneur cloud : test (121), lint, build, prettier, sim (inchangé) ; Playwright 1280×800 : police min 12 px, colonnes sans chevauchement, achats et agrandissement jusqu'à 6×6 sans erreur console. Sous Windows : test, lint, build, prettier, sim passent ; HUD lisible à 1280×800, validé par l'utilisateur.
+- Étape 11 (2026-10-27) : `dropBall` + compteurs `events` dans `core/tick.ts` (+ `tests/drop.test.ts`) ; `audio/sfx.ts` + `data/audio.ts` (4 sons synthétisés, 8 voix max, limiteur) ; tangage et billes bonus dorées ; actions `drop` (distributeur, Espace) et `toggleMute` (M). Vérifié sous Windows : test (133), lint, build, prettier ; sonie des 4 sons alignée à 0,4 dB, crête 8 voix −0,8 dBFS (OfflineAudioContext) ; Playwright 1280×800 sans erreur console. Écoute faite à la revue de fin de phase.
 - Sur 1 étage 3×3, le revenu plafonne à ~35/s à 30 min : 100/s et 1 K/s attendent la grille et les étages.
 
 ## En cours
 
-- (rien)
+- Animation de montée de l'ascenseur : non faite. Elle demande que `tick` donne un temps de montée (aujourd'hui instantané) ; côté rendu seul, la bille apparaîtrait en double. À décider plus tard.
 
 ## Problèmes connus
 
@@ -34,6 +35,8 @@ Phase 1 – Prototype (voir `docs/plan.md`).
 - Anneau saturé : il bloque les billes en trop, donc poser un anneau peut faire baisser le revenu (piège pour le joueur). À trancher à l'étape 13b : débordement (les billes en trop passent sans bonus, recommandé) ou amélioration de capacité.
 - Goulotte en grande partie cachée par la dalle avec la caméra de départ (visible en tournant la caméra vers le bas).
 - Bille qui traverse la dalle pleine à une cassure : à corriger avant le test joueurs (trou visible ou case vide ouverte).
+
+- Fichier `.cw.tgz` non suivi à la racine (vu le 2026-10-27), origine non vérifiée : lister son contenu (`tar -tzf .cw.tgz`) avant de l'ignorer ou de le supprimer ; ne pas le commiter.
 
 ## Notes pour la prochaine session
 

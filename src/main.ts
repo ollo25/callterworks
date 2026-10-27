@@ -10,7 +10,8 @@ import {
   type Rotation,
 } from './core/state.ts';
 import { buy } from './core/shop.ts';
-import { createSim, invalidateRoutes, tick, type SimState } from './core/tick.ts';
+import { createSim, dropBall, invalidateRoutes, tick, type SimState } from './core/tick.ts';
+import { Sfx } from './audio/sfx.ts';
 import { bindMouseKeyboard, type Action } from './input/actions.ts';
 import { LAYOUTS } from './sim/layouts.ts';
 import { BallsView } from './render/balls.ts';
@@ -142,7 +143,13 @@ function rebuildTower(): void {
   s.scene.add(tower.group);
 }
 
-const editor = new FloorEditor(s, state, () => tower, rebuildTower);
+const sfx = new Sfx();
+
+function drop(): void {
+  if (dropBall(sim)) sfx.play('drop');
+}
+
+const editor = new FloorEditor(s, state, () => tower, rebuildTower, drop);
 
 /** Étage visé par « Agrandir la grille » : celui en édition, sinon le dernier. */
 function gridFloor(): number {
@@ -150,6 +157,14 @@ function gridFloor(): number {
 }
 
 function onAction(action: Action): void {
+  if (action.type === 'drop') {
+    drop();
+    return;
+  }
+  if (action.type === 'toggleMute') {
+    sfx.toggleMute();
+    return;
+  }
   if (action.type !== 'buy') {
     editor.handle(action);
     return;
@@ -178,6 +193,8 @@ let fpsSince = performance.now();
 
 let acc = 0;
 let last = performance.now();
+/** Compteurs d'événements déjà transmis au son. */
+const heard = { ...sim.events };
 
 function frame(now: number): void {
   acc += Math.min((now - last) / 1000, MAX_FRAME_SECONDS);
@@ -187,7 +204,11 @@ function frame(now: number): void {
     tick(state, sim);
     acc -= DT;
   }
-  balls.update(sim, path, acc / DT, tower.liftBase, tower.liftHeight);
+  sfx.play('hit', sim.events.hits - heard.hits, now);
+  sfx.play('landing', sim.events.landings - heard.landings, now);
+  sfx.play('cash', sim.events.cashed - heard.cashed, now);
+  Object.assign(heard, sim.events);
+  balls.update(sim, path, acc / DT, tower.liftBase, tower.liftHeight, now / 1000);
   editor.update();
   panel.update(state);
   hud.update(state, now);

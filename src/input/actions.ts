@@ -7,6 +7,9 @@ export type Action =
   | { type: 'rotate' }
   | { type: 'remove' }
   | { type: 'exitEdit' }
+  /** Lâche une bille bonus (Espace, ou clic sur le distributeur en vue 3D). */
+  | { type: 'drop' }
+  | { type: 'toggleMute' }
   /** Choix de la pièce à poser (0 = première de la palette). */
   | { type: 'selectPiece'; slot: number }
   /** Achat du HUD (boutons seulement dans le prototype ; manette plus tard). Agrandissement : étage
@@ -29,6 +32,8 @@ const KEYS: Record<string, Action> = {
   Delete: { type: 'remove' },
   Backspace: { type: 'remove' },
   Escape: { type: 'exitEdit' },
+  Space: { type: 'drop' },
+  KeyM: { type: 'toggleMute' },
   Digit1: { type: 'selectPiece', slot: 0 },
   Digit2: { type: 'selectPiece', slot: 1 },
   Digit3: { type: 'selectPiece', slot: 2 },
