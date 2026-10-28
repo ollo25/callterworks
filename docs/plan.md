@@ -134,7 +134,7 @@ Retours n° 2, 4 et 5. Effet de chaque pièce visible sur la bille (chiffre, cou
 Retours n° 5, 6 et 7. Chaque achat explique en une phrase ce qu'il fait ; l'étage visé par « Agrandir » est surligné avant l'achat (ou choisi) ; limite de billes lâchées avec Espace rendue visible, ou supprimée si rien ne la justifie (décision [agent]). Son : variations de hauteur pour réduire la répétition (retour n° 8, si le temps le permet).
 **Vérifier** : captures du HUD ; texte ≥ 12 px à 1280×800.
 
-### 19. Test joueurs (point d'arrêt : fin de la phase 1b)
+### 19. Test joueurs (point d'arrêt : fin de la phase 1b ; préparation faite)
 
 L'agent met à jour docs/test-joueurs.md, puis s'arrête et prévient l'utilisateur : revue rapide, puis test avec 3 personnes, 15 minutes chacune, sans explication.
 **Décision** (utilisateur) : passer à la tranche verticale, ou corriger le cœur du jeu.
