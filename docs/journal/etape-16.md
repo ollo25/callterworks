@@ -26,4 +26,4 @@ Retour n° 1 (docs/retours-phase-1.md) : liaison visible et logique entre la sor
 
 ## Fichiers modifiés
 
-src/render/path.ts, src/render/tower.ts, src/data/graphics.ts, tests/path.test.ts, docs/architecture.md, docs/decisions.md, docs/progress.md.
+src/render/path.ts, src/render/tower.ts, src/data/graphics.ts, tests/path.test.ts, docs/architecture.md, docs/decisions.md, docs/progress.md. Commit : f659574.
