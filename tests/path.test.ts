@@ -133,3 +133,19 @@ describe('worldToCell', () => {
     expect(worldToCell(1, 3, 0, -1.6)).toBeNull();
   });
 });
+
+describe('liens entre étages (tubes)', () => {
+  it('un lien par chute : distributeur, entre étages, collecteur ; extrémités = points du trajet', () => {
+    const floors: Floor[] = [railColumn, { size: 3, pieces: [] }, { size: 4, pieces: [] }];
+    const path = buildTowerPath(floors);
+    expect(path.links.map((l) => l.toFloor)).toEqual([0, 1, 2, 3]);
+    const first = path.links[0];
+    const last = path.links[3];
+    expectNear(first?.from as Vec3, path.dispenser);
+    expectNear(last?.to as Vec3, path.collector);
+    // Le tube de l'étage 1 part de la sortie de l'étage 0 et arrive à l'entrée de l'étage 1.
+    const link = path.links[1] as { from: Vec3; to: Vec3 };
+    expectNear(link.from, cellPoint(0, 3, 1, 0, { dx: 0, dz: -0.5 }));
+    expectNear(link.to, cellPoint(1, 3, 1, 2, { dx: 0, dz: 0.5 }));
+  });
+});

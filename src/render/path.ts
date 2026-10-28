@@ -38,6 +38,16 @@ export interface TowerPath {
   collector: Vec3;
   /** Goulottes de secours des étages cassés (à dessiner). */
   chutes: Chute[];
+  /** Chutes entre deux étages (distributeur → étage 0, sortie → entrée suivante, dernier étage → collecteur) :
+   * le tube de liaison les enveloppe. */
+  links: Link[];
+}
+
+/** Chute libre de p0 à p2 (même courbe que le segment de chute). `toFloor` : étage d'arrivée (floors.length = collecteur). */
+export interface Link {
+  from: Vec3;
+  to: Vec3;
+  toFloor: number;
 }
 
 /** Goulotte de secours : de sous la cassure à sous la sortie de l'étage. */
@@ -141,6 +151,7 @@ export function buildTowerPath(floors: readonly Floor[]): TowerPath {
   /** Point d'où part la prochaine chute (distributeur, puis sortie du dernier étage parcouru). */
   let anchor: Vec3 = dispenser;
   const chutes: Chute[] = [];
+  const links: Link[] = [];
 
   for (const seg of tripSegments(floors)) {
     if (seg.kind === 'drop') {
@@ -157,6 +168,7 @@ export function buildTowerPath(floors: readonly Floor[]): TowerPath {
         }
       }
       segments.push({ kind: 'drop', start, length: 1, p0: anchor, c: anchor, p2 });
+      links.push({ from: anchor, to: p2, toFloor: seg.toFloor });
     } else if (seg.kind === 'roll') {
       const f = seg.floor;
       const floor = floors[f];
@@ -204,7 +216,7 @@ export function buildTowerPath(floors: readonly Floor[]): TowerPath {
     }
     start += 1;
   }
-  return { length: start, segments, dispenser, collector, chutes };
+  return { length: start, segments, dispenser, collector, chutes, links };
 }
 
 /** Écrit dans `out` le point du trajet à la distance d (bornée à [0, length]). */

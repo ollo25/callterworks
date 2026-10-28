@@ -76,3 +76,17 @@ export const ARROW = { color: 0x3a2412, size: 0.11 } as const;
 
 /** Case où le circuit casse : rouge, forte en édition, discrète en vue normale. */
 export const BREAK_MARK = { color: 0xe03a30, opacityEdit: 0.55, opacityView: 0.2 } as const;
+
+/** Tube de liaison entre deux étages (étape 16) : enveloppe la chute de la bille. Rayons et hauteurs en cases. */
+export const LINK_TUBE = {
+  radius: 0.2,
+  /** Le tube dépasse au-dessus du départ (étages) pour recevoir la bille qui roule. */
+  topExtension: 0.25,
+  /** Rayon des tuyaux horizontaux collecteur → ascenseur → distributeur. */
+  pipeRadius: 0.16,
+  opacity: 0.35,
+  color: 0xc9a24a,
+  roughness: 0.3,
+  metalness: 0.8,
+  segments: 16,
+} as const;

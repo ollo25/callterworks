@@ -1,17 +1,25 @@
 // Tour en formes simples : dalles, pièces, distributeur, collecteur, ascenseur.
 // À reconstruire (buildTower) après toute modification d'étage.
 import * as THREE from 'three';
-import { ARROW, BREAK_HOLE_HALF, BREAK_MARK, TOWER_MATERIALS as TM } from '../data/graphics.ts';
+import {
+  ARROW,
+  BREAK_HOLE_HALF,
+  BREAK_MARK,
+  LINK_TUBE,
+  TOWER_MATERIALS as TM,
+} from '../data/graphics.ts';
 import type { PieceId } from '../data/pieces.ts';
 import { fallPoint } from '../core/motion.ts';
 import { compileFloor } from '../core/route.ts';
 import type { Floor, Rotation } from '../core/state.ts';
+import { BALL_RADIUS } from './balls.ts';
 import {
   cellPoint,
   floorFlipped,
   floorLevel,
   slabCenterX,
   type Chute,
+  type Link,
   type TowerPath,
   type Vec3,
 } from './path.ts';
@@ -65,6 +73,15 @@ const mat = {
     transparent: true,
     opacity: TM.lift.shaftOpacity,
     depthWrite: false,
+  }),
+  tube: new THREE.MeshStandardMaterial({
+    color: LINK_TUBE.color,
+    roughness: LINK_TUBE.roughness,
+    metalness: LINK_TUBE.metalness,
+    transparent: true,
+    opacity: LINK_TUBE.opacity,
+    depthWrite: false,
+    side: THREE.DoubleSide,
   }),
   post: new THREE.MeshStandardMaterial({
     color: TM.lift.color,
@@ -150,7 +167,7 @@ function pieceMeshes(id: PieceId, reversed: boolean): THREE.Mesh[] {
 /** Ombres : les pièces et la dalle portent l'ombre de la lumière principale. */
 function shadowed(obj: THREE.Object3D): void {
   obj.traverse((o) => {
-    if (o instanceof THREE.Mesh && o.material !== mat.hit) {
+    if (o instanceof THREE.Mesh && o.material !== mat.hit && o.material !== mat.tube) {
       o.castShadow = true;
       o.receiveShadow = true;
     }
@@ -236,6 +253,48 @@ function chuteMesh(ch: Chute): THREE.Group {
   return group;
 }
 
+/** Tube de liaison autour de la chute de la bille (mêmes x, z linéaires et y ∝ t² que path.ts). */
+function linkTube(link: Link): THREE.Mesh {
+  const points: THREE.Vector3[] = [];
+  if (link.toFloor > 0) {
+    points.push(
+      new THREE.Vector3(
+        link.from.x,
+        link.from.y + BALL_RADIUS + LINK_TUBE.topExtension,
+        link.from.z,
+      ),
+    );
+  }
+  const n = 10;
+  for (let i = 0; i <= n; i++) {
+    const t = i / n;
+    points.push(
+      new THREE.Vector3(
+        link.from.x + (link.to.x - link.from.x) * t,
+        link.from.y + (link.to.y - link.from.y) * t * t + BALL_RADIUS,
+        link.from.z + (link.to.z - link.from.z) * t,
+      ),
+    );
+  }
+  const curve = new THREE.CatmullRomCurve3(points);
+  return new THREE.Mesh(
+    new THREE.TubeGeometry(curve, 24, LINK_TUBE.radius, LINK_TUBE.segments, false),
+    mat.tube,
+  );
+}
+
+/** Tuyau droit entre deux points. */
+function pipe(a: Vec3, b: Vec3): THREE.Mesh {
+  const curve = new THREE.LineCurve3(
+    new THREE.Vector3(a.x, a.y, a.z),
+    new THREE.Vector3(b.x, b.y, b.z),
+  );
+  return new THREE.Mesh(
+    new THREE.TubeGeometry(curve, 1, LINK_TUBE.pipeRadius, LINK_TUBE.segments, false),
+    mat.tube,
+  );
+}
+
 function at(obj: THREE.Object3D, p: Vec3): THREE.Object3D {
   obj.position.set(p.x, p.y, p.z);
   return obj;
@@ -312,6 +371,7 @@ export function buildTower(floors: readonly Floor[], path: TowerPath): TowerView
   });
 
   for (const ch of path.chutes) group.add(chuteMesh(ch));
+  for (const link of path.links) group.add(linkTube(link));
 
   const dispenserAt = { ...path.dispenser, y: path.dispenser.y + 0.2 };
   group.add(at(new THREE.Mesh(geo.dispenser, mat.brass), dispenserAt));
@@ -339,6 +399,20 @@ export function buildTower(floors: readonly Floor[], path: TowerPath): TowerView
       group.add(post);
     }
   }
+  // Tuyaux : collecteur → pied de l'ascenseur, sommet de l'ascenseur → distributeur.
+  const lift = { x: liftX, z: 0 };
+  group.add(
+    pipe(
+      { ...path.collector, y: path.collector.y + BALL_RADIUS },
+      { x: lift.x, y: bottom + BALL_RADIUS, z: lift.z },
+    ),
+  );
+  group.add(
+    pipe(
+      { x: lift.x, y: top - BALL_RADIUS, z: lift.z },
+      { ...path.dispenser, y: path.dispenser.y + 0.2 },
+    ),
+  );
   shadowed(group);
 
   return { group, liftBase: { x: liftX, y: bottom, z: 0 }, liftHeight, width };

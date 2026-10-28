@@ -45,9 +45,9 @@ src/
     simulate.ts    npm run sim : tableau des paliers, puis cible / obtenu / écart
   physics/     Rapier : entonnoir à clous, Effondrement
   render/      Three.js : scène, tour, billes instanciées, vue édition d'étage, caméra, effets
-    path.ts        SimBall.distance (segment + fraction, segments de core/motion.ts) → point 3D (Bézier par case, chute verticale en fraction², étages impairs tournés de 180°) ; worldToCell (inverse de cellPoint), goulottes (`chutes`), testé
+    path.ts        SimBall.distance (segment + fraction, segments de core/motion.ts) → point 3D (Bézier par case, chute verticale en fraction², étages impairs tournés de 180°) ; worldToCell (inverse de cellPoint), goulottes (`chutes`), liens de chute (`links`, enveloppés par les tubes), testé
     scene.ts       renderer, caméra orbitale (OrbitControls), lumières, redimensionnement
-    tower.ts       buildTower(floors, path) : dalles, pièces en formes simples, distributeur, collecteur, ascenseur
+    tower.ts       buildTower(floors, path) : dalles, pièces en formes simples, distributeur, collecteur, ascenseur, tubes de liaison (chutes) et tuyaux collecteur/ascenseur/distributeur
     editor.ts      FloorEditor : clic sur un étage → vue de dessus (caméra non pilotée par OrbitControls, plans near/far qui coupent les autres étages), case survolée via worldToCell, aperçu fantôme ; étage impair : caméra tournée de 180° (nord de la grille toujours en haut)
     balls.ts       BallsView : InstancedMesh plafonné par RENDER_BALL_BUDGET (data/graphics.ts), interpolation via snapshot() avant chaque tick
   audio/       banque de sons, mixage dynamique (limite de voix simultanées)
