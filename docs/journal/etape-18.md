@@ -41,3 +41,4 @@ index.html, src/ui/hud.ts, src/main.ts, src/data/{texts,graphics,audio}.ts, src/
 - Testeur : polices ≥ 12 px, 0 débordement, HUD 18,6 % de l'écran ; surlignage souris et clavier = étage nommé ; compteur 1/5 → 5/5 puis clignotement au 6e appui ; son : variations jamais plus fortes que sans variation (pire cas drop −0,66 dBFS, sans variation −0,38, méthode différente de l'étape 11) ; 60 i/s avec 1 000 billes. Sim inchangée.
 - Après aller-retour 1 : test 183, lint, build, prettier OK (relancés par le chef de projet). Focus clavier sur bouton grisé vérifié par le développeur (capture etape-18-agrandir-clavier.png).
 - Notés dans progress (problèmes connus) : 2 `clear` par image, pas de code manette, sonie non comparable à l'étape 11.
+- Commit : a8396ba.
