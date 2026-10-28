@@ -118,3 +118,9 @@ export const LINK_TUBE = {
   metalness: 0.8,
   segments: 16,
 } as const;
+
+/** Durée du clignotement du compteur de billes bonus quand la limite est atteinte (ms). */
+export const BONUS_FLASH_MS = 600;
+
+/** Surlignage de l'étage visé par « Agrandir » (couleur hex, opacité de la dalle). */
+export const GRID_PREVIEW = { color: 0x4fc3f7, opacity: 0.35, margin: 0.25 } as const;

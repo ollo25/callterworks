@@ -1,6 +1,7 @@
 // Bruitages synthétisés avec Web Audio (aucun fichier). Limite de voix (MAX_VOICES), regroupement des
 // événements trop rapprochés (minIntervalMs), son suspendu quand l'onglet est caché.
 import {
+  GAIN_DIP,
   GROUP_BOOST,
   LIMITER,
   MASTER_VOLUME,
@@ -84,10 +85,12 @@ export class Sfx {
     const t = ctx.currentTime;
     const boost = Math.min(GROUP_BOOST.maxBoost, 1 + Math.log2(grouped) * GROUP_BOOST.step);
     const base = spec.pitches[Math.floor(Math.random() * spec.pitches.length)] ?? 440;
-    const freq = base * (1 + (Math.random() * 2 - 1) * spec.detune);
+    const shift = 2 ** (((Math.random() * 2 - 1) * spec.semitones) / 12);
+    const freq = base * (1 + (Math.random() * 2 - 1) * spec.detune) * shift;
+    const level = spec.gain * boost * (1 - Math.random() * GAIN_DIP);
 
     const env = ctx.createGain();
-    env.gain.setValueAtTime(spec.gain * boost, t);
+    env.gain.setValueAtTime(level, t);
     env.gain.exponentialRampToValueAtTime(0.0001, t + spec.decay);
     env.connect(master);
 

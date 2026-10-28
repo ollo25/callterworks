@@ -18,7 +18,14 @@ import {
 } from './core/state.ts';
 import { catchUp } from './core/offline.ts';
 import { buy } from './core/shop.ts';
-import { createSim, dropBall, invalidateRoutes, tick, type SimBall } from './core/tick.ts';
+import {
+  bonusInPlay,
+  createSim,
+  dropBall,
+  invalidateRoutes,
+  tick,
+  type SimBall,
+} from './core/tick.ts';
 import { Sfx } from './audio/sfx.ts';
 import { bindMouseKeyboard, type Action } from './input/actions.ts';
 import { pace } from './platform/pacing.ts';
@@ -29,6 +36,7 @@ import { ValueEffects } from './render/effects.ts';
 import { buildTowerPath, floorLevel, slabCenterX } from './render/path.ts';
 import { createScene, frameTower, projectToScreen } from './render/scene.ts';
 import { FloorEditor, PANEL_RESERVE_PX } from './render/editor.ts';
+import { FloorPreview } from './render/floorPreview.ts';
 import { buildTower, disposeTower } from './render/tower.ts';
 import { EditPanel } from './ui/editPanel.ts';
 import { Floaters } from './ui/floaters.ts';
@@ -175,6 +183,7 @@ let frameLimit = loadFrameLimit();
 
 function drop(): void {
   if (dropBall(sim)) sfx.play('drop');
+  else hud.flashBonus(performance.now());
 }
 
 const editor = new FloorEditor(s, state, () => tower, rebuildTower, drop);
@@ -221,6 +230,7 @@ function onAction(action: Action): void {
   }
 }
 
+const floorPreview = new FloorPreview(s.scene);
 const panel = new EditPanel(editor, onAction);
 const hud = new Hud(
   onAction,
@@ -295,7 +305,9 @@ function frame(now: number): void {
   balls.update(sim, path, acc / DT, tower.liftBase, tower.liftHeight, now / 1000);
   editor.update();
   panel.update(state);
-  hud.update(state, now);
+  hud.update(state, now, bonusInPlay(sim));
+  const previewed = hud.gridPreview ? gridFloor() : null;
+  floorPreview.update(previewed, previewed === null ? 0 : (state.floors[previewed]?.size ?? 0));
   s.render();
   // Après le rendu : la caméra (amortie) a bougé pendant s.render(), les étiquettes suivent la même image.
   effects.update(sim, path, now / 1000, editor.floor === null);

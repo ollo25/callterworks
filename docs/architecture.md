@@ -53,7 +53,8 @@ src/
   audio/       banque de sons, mixage dynamique (limite de voix simultanées)
     sfx.ts         sons provisoires synthétisés (Web Audio, aucun fichier) : contexte créé au premier geste, MAX_VOICES, regroupement par minIntervalMs, suspendu onglet caché, muet (M), limiteur avant la sortie (LIMITER) ; réglages dans data/audio.ts
   ui/          HUD, menus, infobulles, options (DOM) (floaters.ts : chiffres flottants en pool DOM ; floorLabels.ts : revenu par étage, base, badge « Ascenseur saturé »)
-    hud.ts         barre du haut (pièces, revenu/s, limite active) et colonne d'achats à droite (coût formatCost, effet avant achat, grisé selon core/shop.ts) ; DOM réécrit HUD_REFRESH_PER_SECOND fois/s (data/graphics.ts)
+    floorPreview.ts (render/) surlignage de l'étage visé par « Agrandir » ; data/texts.ts : textes d'interface
+    hud.ts         une phrase par achat, compteur de billes bonus ; barre du haut (pièces, revenu/s, limite active) et colonne d'achats à droite (coût formatCost, effet avant achat, grisé selon core/shop.ts) ; DOM réécrit HUD_REFRESH_PER_SECOND fois/s (data/graphics.ts)
     editPanel.ts   panneau d'édition (pièces, coûts, aide), visible seulement en vue d'édition, sous la colonne d'achats ; boutons → actions
   input/       actions unifiées souris / clavier / manette
     actions.ts     Action (select, rotate, remove, exitEdit, drop, toggleMute, cycleFrameLimit, debugAddBalls, selectPiece, buy) ; touche B (debugAddBalls) : en mode ?debug seulement, ajoute DEBUG_LOAD_BALLS (5 000) vraies billes ; le compteur ?debug affiche i/s, billes en jeu, billes affichées, temps moyen d'un tick (ms) ; souris : clic = select (sur le distributeur en vue 3D : drop), Maj + clic = remove, clic droit = rotate ; clavier : R, Suppr, Échap, Espace (drop), M (son), 1–4

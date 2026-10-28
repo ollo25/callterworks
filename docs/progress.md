@@ -29,6 +29,7 @@ Phase 1 – Prototype (voir `docs/plan.md`).
 - Étape 15 (2026-10-28) : orientation automatique des pièces le long du chemin (`autoOrient`, `previewPlacement` dans core/edit.ts, `RouteStep.reversed`) ; flèche sur chaque pièce orientée (sens de la bille), case de cassure en rouge ; bug de la pièce pré-posée à l'envers corrigé (tests/orient.test.ts). Test (169), lint, build, prettier, sim ; vérifié dans Playwright 1280×800, 60 i/s avec 1 000 billes.
 - Étape 16 (2026-10-28) : tube de laiton translucide sur chaque chute (distributeur, entre étages, collecteur) et tuyaux collecteur → ascenseur → distributeur (`TowerPath.links`, render/tower.ts) ; décoration seule, core/ inchangé. Test (170), lint, build, prettier, sim inchangée ; 154-160 i/s avec 1 000 billes.
 - Étape 17 (2026-10-28) : bille teintée par valeur (`BALL_VALUE_TIERS`), chiffres flottants anneau / diviseur / collecteur (render/effects.ts, ui/floaters.ts), deux voies au diviseur (`SimBall.lane`), « +X/s » par étage et « Base » (`incomeByFloor`, Decimal), badge « Ascenseur saturé » (ui/floorLabels.ts). Test (183), lint, build, prettier, sim inchangée ; 60 i/s avec 1 000 billes.
+- Étape 18 (2026-10-28) : phrase sous chaque achat (src/data/texts.ts), « Agrandir l'étage N » + étage surligné au survol et au focus (render/floorPreview.ts, boutons grisés focalisables via aria-disabled), compteur des billes bonus visible qui clignote au refus, variations de hauteur et de gain des sons. Test (183), lint, build, prettier, sim inchangée ; 60 i/s avec 1 000 billes.
 - Sur 1 étage 3×3, le revenu plafonne à ~35/s à 30 min : 100/s et 1 K/s attendent la grille et les étages.
 
 ## En cours
@@ -36,6 +37,8 @@ Phase 1 – Prototype (voir `docs/plan.md`).
 - Animation de montée de l'ascenseur : non faite. Elle demande que `tick` donne un temps de montée (aujourd'hui instantané) ; côté rendu seul, la bille apparaîtrait en double. À décider plus tard.
 
 ## Problèmes connus
+
+- Étape 18 (testeur) : 2 `clear` WebGL par image avec `?balls=1000` (cause non cherchée). Aucun code manette dans src/ (règle 8 : souris et clavier seulement). Sonie : écart 6,9 dB entre sons mesuré avec une fenêtre fixe de 0,6 s, non comparable au 0,4 dB de l'étape 11 (méthode différente, script de l'étape 11 non retrouvé).
 
 - Depuis 8b, les chutes allongent le cycle et `npm run sim` s'écarte des cibles (anneau +14 %, « ascenseur saturé » non atteint) : corrigé à l'étape 13b.
 

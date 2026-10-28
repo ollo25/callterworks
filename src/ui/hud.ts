@@ -1,8 +1,9 @@
 // HUD (étape 10) : barre du haut (pièces, revenu/s, limite) et colonne d'achats à droite.
 // Chaque bouton envoie une action ; l'état grisé vient de core/shop.ts (comparaison Decimal), jamais
 // du texte affiché. Coûts : formatCost (arrondi au supérieur), argent : formatNum (tronqué).
-import { HUD_REFRESH_PER_SECOND } from '../data/graphics.ts';
-import { RING_CAPACITY_BALLS_PER_SECOND } from '../data/balance.ts';
+import { BONUS_FLASH_MS, HUD_REFRESH_PER_SECOND } from '../data/graphics.ts';
+import { BONUS_BALLS_MAX, RING_CAPACITY_BALLS_PER_SECOND } from '../data/balance.ts';
+import { BONUS_COUNTER, BONUS_RULE, GRID_LABEL, SHOP_HINTS } from '../data/texts.ts';
 import {
   incomePerSecond,
   liftCapacity,
@@ -27,7 +28,7 @@ const LABELS: Record<ShopItem, string> = {
   ball: 'Acheter une bille',
   lift: 'Améliorer l’ascenseur',
   floor: 'Nouvel étage',
-  grid: 'Agrandir la grille',
+  grid: GRID_LABEL,
   ring: 'Capacité de l’anneau',
 };
 
@@ -47,6 +48,11 @@ const DROP_REASON: Partial<Record<ShopItem, string>> = {
   floor: 'tant que l’étage est vide',
   grid: 'tant que le circuit n’est pas reprolongé jusqu’à l’entrée',
 };
+
+/** N'écrit dans le DOM que si le texte change. */
+function setText(el: HTMLElement, text: string): void {
+  if (el.textContent !== text) el.textContent = text;
+}
 
 export function purchaseOf(item: ShopItem, gridFloor: number): Purchase {
   return item === 'grid' ? { kind: 'grid', floor: gridFloor } : { kind: item };
@@ -94,6 +100,8 @@ function detailText(item: ShopItem, state: GameState, gridFloor: number): string
 
 interface Row {
   button: HTMLButtonElement;
+  name: HTMLSpanElement;
+  phrase: HTMLDivElement;
   cost: HTMLSpanElement;
   effect: HTMLDivElement;
   detail: HTMLDivElement;
@@ -108,8 +116,20 @@ export class Hud {
   private readonly fps = document.createElement('button');
   private readonly shop = document.createElement('div');
   private readonly rows = new Map<ShopItem, Row>();
+  private readonly bonus = document.createElement('span');
   private lastRefresh = -Infinity;
   private dirty = true;
+  private bonusText = '';
+  private flashUntil = 0;
+  /** Vrai tant que « Agrandir » est survolé ou a le focus : l'étage visé est surligné. */
+  private gridHover = false;
+  private gridWrap: HTMLElement | null = null;
+  private gridButton: HTMLButtonElement | null = null;
+  get gridPreview(): boolean {
+    return (
+      this.gridHover || (this.gridButton !== null && document.activeElement === this.gridButton)
+    );
+  }
 
   constructor(
     onAction: (a: Action) => void,
@@ -127,15 +147,21 @@ export class Hud {
     this.limit.className = 'hud-limit';
     this.hint.className = 'hud-hint';
     this.hint.textContent =
-      'Cliquez sur un étage pour le modifier · Distributeur ou Espace : lâcher une bille · M : son';
+      'Cliquez sur un étage pour le modifier · Clic sur le distributeur : bille bonus · M : son';
     const line = document.createElement('div');
     line.append(this.coins, this.income, this.limit);
+    const bonusLine = document.createElement('div');
+    bonusLine.className = 'hud-bonus-line';
+    this.bonus.className = 'hud-bonus';
+    const rule = document.createElement('span');
+    rule.textContent = BONUS_RULE.replace('{max}', String(BONUS_BALLS_MAX));
+    bonusLine.append(this.bonus, rule);
     this.fps.className = 'hud-fps';
     this.fps.addEventListener('click', () => {
       onAction({ type: 'cycleFrameLimit' });
       this.dirty = true;
     });
-    this.top.append(line, this.hint, this.fps);
+    this.top.append(line, bonusLine, this.hint, this.fps);
 
     this.shop.className = 'hud-shop';
     for (const item of ITEMS) {
@@ -147,23 +173,52 @@ export class Hud {
       const cost = document.createElement('span');
       cost.className = 'hud-cost';
       head.append(name, cost);
+      const phrase = document.createElement('div');
+      phrase.className = 'hud-phrase';
       const effect = document.createElement('div');
       effect.className = 'hud-effect';
       const detail = document.createElement('div');
       detail.className = 'hud-detail';
-      button.append(head, effect, detail);
+      button.append(head, phrase, effect, detail);
       button.addEventListener('click', () => {
+        if (button.getAttribute('aria-disabled') === 'true') return;
         onAction({ type: 'buy', item });
         this.dirty = true;
       });
-      this.rows.set(item, { button, cost, effect, detail });
-      this.shop.appendChild(button);
+      // Bouton grisé = aria-disabled (et non disabled) : il garde le focus clavier et le survol.
+      const wrap = document.createElement('div');
+      if (item === 'grid') {
+        this.gridWrap = wrap;
+        this.gridButton = button;
+        wrap.addEventListener('pointerenter', () => (this.gridHover = true));
+        wrap.addEventListener('pointerleave', () => (this.gridHover = false));
+      }
+      this.rows.set(item, { button, name, phrase, cost, effect, detail });
+      wrap.appendChild(button);
+      this.shop.appendChild(wrap);
     }
     document.body.append(this.top, this.shop);
   }
 
+  /** Compteur « Billes bonus : n/max » : le DOM n'est touché que si le texte ou le clignotement change. */
+  private updateBonus(n: number, now: number): void {
+    const text = BONUS_COUNTER.replace('{n}', String(n)).replace('{max}', String(BONUS_BALLS_MAX));
+    if (text !== this.bonusText) {
+      this.bonusText = text;
+      this.bonus.textContent = text;
+    }
+    const on = now < this.flashUntil;
+    if (on !== this.bonus.classList.contains('flash')) this.bonus.classList.toggle('flash', on);
+  }
+
+  /** Espace refusé (limite atteinte) : le compteur clignote brièvement. */
+  flashBonus(now: number): void {
+    this.flashUntil = now + BONUS_FLASH_MS;
+  }
+
   /** À appeler à chaque image ; réécrit le DOM HUD_REFRESH_PER_SECOND fois par seconde au plus. */
-  update(state: GameState, now: number): void {
+  update(state: GameState, now: number, bonusInPlay = 0): void {
+    this.updateBonus(bonusInPlay, now);
     if (!this.dirty && now - this.lastRefresh < 1000 / HUD_REFRESH_PER_SECOND) return;
     this.dirty = false;
     this.lastRefresh = now;
@@ -176,28 +231,37 @@ export class Hud {
     this.fps.textContent = `Images : ${frameLimitText(this.frameLimit())} (F)`;
 
     const gridFloor = this.gridFloor();
+    this.gridHover = this.gridWrap?.matches(':hover') ?? false;
     for (const [item, row] of this.rows) {
       const pv = previewPurchase(state, purchaseOf(item, gridFloor), k);
       const maxed = pv.result === 'maxed' || pv.result === 'noFloor';
-      row.button.disabled = pv.result !== 'ok';
+      row.button.setAttribute('aria-disabled', pv.result !== 'ok' ? 'true' : 'false');
       row.button.classList.toggle('maxed', maxed);
-      row.cost.textContent = maxed ? '—' : formatCost(pv.cost);
-      row.detail.textContent = maxed
-        ? `Étage ${gridFloor + 1} : taille maximale`
-        : detailText(item, state, gridFloor);
+      setText(
+        row.name,
+        item === 'grid' ? GRID_LABEL.replace('{n}', String(gridFloor + 1)) : LABELS[item],
+      );
+      setText(row.phrase, SHOP_HINTS[item].replace('{n}', String(gridFloor + 1)));
+      setText(row.cost, maxed ? '—' : formatCost(pv.cost));
+      setText(
+        row.detail,
+        maxed ? `Étage ${gridFloor + 1} : taille maximale` : detailText(item, state, gridFloor),
+      );
       if (maxed) {
-        row.effect.textContent = '';
+        setText(row.effect, '');
         continue;
       }
       const { text, drop } = deltaText(pv);
       const reason = drop ? DROP_REASON[item] : undefined;
       const unchanged = pv.incomeAfter.eq(pv.incomeBefore);
-      row.effect.textContent =
+      setText(
+        row.effect,
         reason !== undefined
           ? `${text} ${reason}`
           : unchanged
             ? `${text} (${pv.limitAfter === 'capacity' ? 'anneau saturé : surplus sans bonus' : `limite : ${LIMITS[pv.limitAfter]}`})`
-            : text;
+            : text,
+      );
       row.effect.classList.toggle('drop', drop);
     }
   }
