@@ -14,3 +14,5 @@ Mettre à jour docs/test-joueurs.md pour la phase 1b, puis s'arrêter : revue ra
 ## Fichiers modifiés
 
 docs/test-joueurs.md, docs/plan.md, docs/progress.md, docs/journal/etape-19.md.
+
+Commit : 7931817.
