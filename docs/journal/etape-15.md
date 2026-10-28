@@ -29,4 +29,4 @@ Retours n° 3 et 4 : sens visible, aperçu fantôme au bon sens, case de cassure
 
 ## Fichiers modifiés
 
-src/core/edit.ts, src/core/route.ts (exports), src/render/tower.ts, src/render/editor.ts, src/data/graphics.ts, tests/orient.test.ts, docs/architecture.md, docs/decisions.md, docs/progress.md.
+src/core/edit.ts, src/core/route.ts (exports), src/render/tower.ts, src/render/editor.ts, src/data/graphics.ts, tests/orient.test.ts, docs/architecture.md, docs/decisions.md, docs/progress.md. Commit : 095f7b8.
