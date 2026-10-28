@@ -70,3 +70,9 @@ export const BALL_MATERIAL = { roughness: 0.15, metalness: 0.95 } as const;
 
 /** Trou ouvert dans la dalle d'un étage cassé : demi-côté autour du point de chute, en cases. */
 export const BREAK_HOLE_HALF = 0.3;
+
+/** Flèche de sens posée sur chaque pièce orientée (vue de dessus). */
+export const ARROW = { color: 0x3a2412, size: 0.11 } as const;
+
+/** Case où le circuit casse : rouge, forte en édition, discrète en vue normale. */
+export const BREAK_MARK = { color: 0xe03a30, opacityEdit: 0.55, opacityView: 0.2 } as const;

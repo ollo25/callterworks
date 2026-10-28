@@ -8,6 +8,7 @@ import {
   isBuyable,
   pieceAt,
   placePiece,
+  previewPlacement,
   removePiece,
   rotatePiece,
   type EditResult,
@@ -17,7 +18,7 @@ import type { GameState, Rotation } from '../core/state.ts';
 import type { Action } from '../input/actions.ts';
 import { cellPoint, floorFlipped, floorLevel, worldToCell } from './path.ts';
 import type { Scene3D } from './scene.ts';
-import { floorOf, isDispenser, pieceObject, type TowerView } from './tower.ts';
+import { floorOf, isDispenser, pieceObject, setBreakMarkEdit, type TowerView } from './tower.ts';
 
 /** Marge autour de la grille dans le cadrage de dessus, en cases. */
 const FRAME_MARGIN = 0.6;
@@ -64,6 +65,14 @@ export class FloorEditor {
   });
   private ghost: THREE.Group | null = null;
   private ghostKey = '';
+  /** Mémo de previewRotation : recalculé seulement si la case, la pièce ou l'étage change. */
+  private previewKey = '';
+  private previewValue: { rotation: Rotation; reversed: boolean } = {
+    rotation: 0,
+    reversed: false,
+  };
+  /** Incrémenté à chaque modification réussie (invalide le mémo). */
+  private editVersion = 0;
 
   constructor(
     private readonly s: Scene3D,
@@ -137,7 +146,10 @@ export class FloorEditor {
     }
     if (result === null) return;
     this.lastResult = result;
-    if (result === 'ok') this.onChange();
+    if (result === 'ok') {
+      this.editVersion++;
+      this.onChange();
+    }
   }
 
   /** À appeler à chaque image : caméra (suit le redimensionnement), case survolée, aperçu. */
@@ -167,7 +179,8 @@ export class FloorEditor {
     this.highlight.position.set(p.x, p.y + HOVER_HEIGHT, p.z);
     this.highlight.visible = true;
 
-    const ghost = id === undefined || occupied ? null : this.ghostFor(id, f);
+    const ghost =
+      id === undefined || occupied ? null : this.ghostFor(id, f, this.previewFor(id, f, cell));
     if (this.ghost !== null) this.ghost.visible = false;
     if (ghost !== null) {
       ghost.position.set(p.x, p.y, p.z);
@@ -175,11 +188,28 @@ export class FloorEditor {
     }
   }
 
-  private ghostFor(id: BuyablePieceId, f: number): THREE.Group {
-    const key = `${id}/${this.rotation}/${floorFlipped(f)}`;
+  private previewFor(
+    id: BuyablePieceId,
+    f: number,
+    cell: { x: number; y: number },
+  ): { rotation: Rotation; reversed: boolean } {
+    const key = `${f}/${cell.x},${cell.y}/${id}/${this.rotation}/${this.editVersion}`;
+    if (key !== this.previewKey) {
+      this.previewKey = key;
+      this.previewValue = previewPlacement(this.state, f, cell.x, cell.y, id, this.rotation);
+    }
+    return this.previewValue;
+  }
+
+  private ghostFor(
+    id: BuyablePieceId,
+    f: number,
+    { rotation, reversed }: { rotation: Rotation; reversed: boolean },
+  ): THREE.Group {
+    const key = `${id}/${rotation}/${reversed}/${floorFlipped(f)}`;
     if (this.ghost === null || this.ghostKey !== key) {
       if (this.ghost !== null) this.s.scene.remove(this.ghost);
-      this.ghost = pieceObject(id, this.rotation, f, this.ghostMat);
+      this.ghost = pieceObject(id, rotation, f, this.ghostMat, reversed);
       this.ghostKey = key;
       this.s.scene.add(this.ghost);
     }
@@ -214,6 +244,7 @@ export class FloorEditor {
     controls.enabled = false;
     this.floor = f;
     this.lastResult = null;
+    setBreakMarkEdit(true);
   }
 
   exit(): void {
@@ -229,6 +260,7 @@ export class FloorEditor {
     }
     this.saved = null;
     this.floor = null;
+    setBreakMarkEdit(false);
     this.hover = null;
     this.lastResult = null;
     controls.enabled = true;

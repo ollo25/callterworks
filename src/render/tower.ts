@@ -1,7 +1,7 @@
 // Tour en formes simples : dalles, pièces, distributeur, collecteur, ascenseur.
 // À reconstruire (buildTower) après toute modification d'étage.
 import * as THREE from 'three';
-import { BREAK_HOLE_HALF, TOWER_MATERIALS as TM } from '../data/graphics.ts';
+import { ARROW, BREAK_HOLE_HALF, BREAK_MARK, TOWER_MATERIALS as TM } from '../data/graphics.ts';
 import type { PieceId } from '../data/pieces.ts';
 import { fallPoint } from '../core/motion.ts';
 import { compileFloor } from '../core/route.ts';
@@ -26,6 +26,14 @@ const DISPENSER_HIT_RADIUS = 0.6;
 const TRACK_WIDTH = 0.3;
 /** Décalage pour que les pistes ne scintillent pas sur la dalle. */
 const LIFT_EPS = 0.003;
+/** Hauteur de la flèche de sens au-dessus du sol de l'étage. */
+const ARROW_LIFT = 0.012;
+/** Hauteur de la marque de cassure. */
+const BREAK_LIFT = 0.008;
+/** Distance de la flèche au centre de la case, côté sortie. */
+const ARROW_OFFSET = 0.34;
+/** Écart latéral des deux flèches du diviseur (ses deux billes). */
+const SPLIT_SPREAD = 0.12;
 
 const mat = {
   slab: new THREE.MeshStandardMaterial(TM.slab),
@@ -42,6 +50,13 @@ const mat = {
   splitter: new THREE.MeshStandardMaterial(TM.splitter),
   brass: new THREE.MeshStandardMaterial(TM.brass),
   chute: new THREE.MeshStandardMaterial(TM.chute),
+  arrow: new THREE.MeshBasicMaterial({ color: ARROW.color, side: THREE.DoubleSide }),
+  breakMark: new THREE.MeshBasicMaterial({
+    color: BREAK_MARK.color,
+    transparent: true,
+    opacity: BREAK_MARK.opacityView,
+    depthWrite: false,
+  }),
   hit: new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }),
   lift: new THREE.MeshStandardMaterial({
     color: TM.lift.color,
@@ -57,6 +72,24 @@ const mat = {
     metalness: TM.lift.metalness,
   }),
 };
+
+function arrowGeometry(): THREE.BufferGeometry {
+  const a = ARROW.size;
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, -a, -a, 0, a, a, 0, a], 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute([0, 1, 0, 0, 1, 0, 0, 1, 0], 3));
+  return g;
+}
+
+/** Flèche de sens : pointe vers la sortie, à la position (x, z) de la pièce, tournée de `angle` (rad,
+ * autour de y). userData.arrow : l'aperçu fantôme la garde opaque. */
+function arrowMesh(x: number, z: number, angle = 0, reversed = false): THREE.Mesh {
+  const m = new THREE.Mesh(geo.arrow, mat.arrow);
+  m.position.set(x, ARROW_LIFT, z);
+  m.rotation.y = angle + (reversed ? Math.PI : 0);
+  m.userData.arrow = true;
+  return m;
+}
 
 // Géométries partagées, orientation de base (entrée S = +z, sortie N = −z), centrées sur la case.
 const flat = (g: THREE.BufferGeometry): THREE.BufferGeometry => g.rotateX(-Math.PI / 2);
@@ -79,21 +112,36 @@ const geo = {
   splitter: new THREE.TorusGeometry(0.28, 0.06, 6, 4, Math.PI * 2)
     .rotateZ(Math.PI / 4)
     .translate(0, 0.2, 0),
+  // Flèche plate pointant vers −z (le nord de la pièce).
+  arrow: arrowGeometry(),
+  breakMark: new THREE.PlaneGeometry(0.96, 0.96).rotateX(-Math.PI / 2),
   dispenser: new THREE.CylinderGeometry(0.25, 0.25, 0.4, 20),
   dispenserHit: new THREE.SphereGeometry(DISPENSER_HIT_RADIUS, 12, 8),
   collector: new THREE.BoxGeometry(1, 0.3, 1),
 };
 
-function pieceMeshes(id: PieceId): THREE.Mesh[] {
+function pieceMeshes(id: PieceId, reversed: boolean): THREE.Mesh[] {
   switch (id) {
     case 'rail':
-      return [new THREE.Mesh(geo.rail, mat.track)];
-    case 'virage':
-      return [new THREE.Mesh(geo.virage, mat.track)];
+      return [new THREE.Mesh(geo.rail, mat.track), arrowMesh(0, 0, 0, reversed)];
+    case 'virage': {
+      // Milieu de l'arc S → E, tangent dirigé vers le nord-est.
+      const mid = 0.5 - 0.5 * Math.SQRT1_2;
+      return [new THREE.Mesh(geo.virage, mat.track), arrowMesh(mid, mid, -Math.PI / 4, reversed)];
+    }
     case 'anneau':
-      return [new THREE.Mesh(geo.rail, mat.track), new THREE.Mesh(geo.ring, mat.gold)];
+      return [
+        new THREE.Mesh(geo.rail, mat.track),
+        new THREE.Mesh(geo.ring, mat.gold),
+        arrowMesh(0, -ARROW_OFFSET),
+      ];
     case 'diviseur':
-      return [new THREE.Mesh(geo.rail, mat.track), new THREE.Mesh(geo.splitter, mat.splitter)];
+      return [
+        new THREE.Mesh(geo.rail, mat.track),
+        new THREE.Mesh(geo.splitter, mat.splitter),
+        arrowMesh(-SPLIT_SPREAD, -ARROW_OFFSET),
+        arrowMesh(SPLIT_SPREAD, -ARROW_OFFSET),
+      ];
     case 'collecteur':
       return [new THREE.Mesh(geo.collector, mat.brass)];
   }
@@ -143,10 +191,12 @@ export function pieceObject(
   rotation: Rotation,
   floorIndex: number,
   material?: THREE.Material,
+  /** Pièce réversible traversée à l'envers : flèche inversée. */
+  reversed = false,
 ): THREE.Group {
   const piece = new THREE.Group();
-  for (const m of pieceMeshes(id)) {
-    if (material !== undefined) m.material = material;
+  for (const m of pieceMeshes(id, reversed)) {
+    if (material !== undefined && m.userData.arrow !== true) m.material = material;
     piece.add(m);
   }
   // Quart de tour horaire vu de dessus = rotation de −π/2 autour de y.
@@ -218,6 +268,20 @@ export function buildTower(floors: readonly Floor[], path: TowerPath): TowerView
       const bp = cellPoint(f, size, fp.x, fp.y);
       hole = { x: bp.x - cx, z: bp.z };
     }
+    if (!route.complete) {
+      // Case de cassure : celle où la bille n'entre pas, ou, si elle sort de la grille, la dernière parcourue.
+      const fall = route.fall;
+      const last = route.steps[route.steps.length - 1];
+      const inside = fall !== null && fall.x >= 0 && fall.y >= 0 && fall.x < size && fall.y < size;
+      const cell = inside ? fall : last;
+      if (cell !== undefined) {
+        const mark = new THREE.Mesh(geo.breakMark, mat.breakMark);
+        const c = cellPoint(f, size, cell.x, cell.y);
+        mark.position.set(c.x, c.y + BREAK_LIFT, c.z);
+        mark.renderOrder = 1;
+        group.add(mark);
+      }
+    }
     const slab = new THREE.Mesh(
       slabGeometry(size, hole),
       hole === null ? mat.slab : mat.slabBroken,
@@ -230,8 +294,17 @@ export function buildTower(floors: readonly Floor[], path: TowerPath): TowerView
     grid.position.set(cx, level + LIFT_EPS / 2, 0);
     group.add(grid);
 
+    const reversedAt = new Set(
+      route.steps.filter((st) => st.reversed).map((st) => `${st.x},${st.y}`),
+    );
     for (const placed of floor.pieces) {
-      const piece = pieceObject(placed.pieceId, placed.rotation, f);
+      const piece = pieceObject(
+        placed.pieceId,
+        placed.rotation,
+        f,
+        undefined,
+        reversedAt.has(`${placed.x},${placed.y}`),
+      );
       at(piece, cellPoint(f, size, placed.x, placed.y));
       piece.userData[FLOOR_KEY] = f;
       group.add(piece);
@@ -292,4 +365,9 @@ export function disposeTower(view: TowerView): void {
       obj.geometry.dispose();
     if (obj instanceof THREE.GridHelper) obj.dispose();
   });
+}
+
+/** Marque de cassure : forte en mode édition, discrète en vue normale. */
+export function setBreakMarkEdit(edit: boolean): void {
+  mat.breakMark.opacity = edit ? BREAK_MARK.opacityEdit : BREAK_MARK.opacityView;
 }

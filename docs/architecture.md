@@ -36,7 +36,7 @@ src/
     save.ts        sérialisation versionnée + migrations
     numbers.ts     enveloppe break_eternity + formatage
     shop.ts        achats hors pièces (bille, ascenseur, étage, agrandissement, capacité de l'anneau) : canBuy (comparaison Decimal), buy, previewPurchase (revenu/s avant/après via economy.ts, sur une copie) ; l'appelant appelle invalidateRoutes après étage, grille, anneau
-    edit.ts        poser / tourner / supprimer une pièce (EditResult) ; coût = pieceCost, remboursement = pieceCost après suppression ; l'appelant appelle invalidateRoutes
+    edit.ts        poser / tourner / supprimer une pièce (EditResult) ; coût = pieceCost, remboursement = pieceCost après suppression ; orientation automatique (autoOrient, previewPlacement pour l'aperçu) ; l'appelant appelle invalidateRoutes
   data/        tout le contenu et l'équilibrage, aucune logique
     pieces.ts  materials.ts  upgrades.ts  eras.ts  orders.ts  balance.ts  graphics.ts  geometry.ts (hauteurs, gravité ; lu par core/ et render/)
   sim/

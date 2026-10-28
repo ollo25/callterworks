@@ -9,6 +9,8 @@ export interface RouteStep {
   y: number;
   pieceId: PieceId;
   effects: readonly PieceEffect[];
+  /** Pièce réversible traversée de sa sortie vers son entrée (la flèche affichée doit être inversée). */
+  reversed: boolean;
 }
 
 export interface Route {
@@ -31,9 +33,9 @@ export interface RouteFall {
 /** Quart de tour horaire : N → E → S → W → N. */
 const CLOCKWISE_NEXT: Record<Dir, Dir> = { N: 'E', E: 'S', S: 'W', W: 'N' };
 
-const OPPOSITE: Record<Dir, Dir> = { N: 'S', E: 'W', S: 'N', W: 'E' };
+export const OPPOSITE: Record<Dir, Dir> = { N: 'S', E: 'W', S: 'N', W: 'E' };
 
-const DELTA: Record<Dir, { dx: number; dy: number }> = {
+export const DELTA: Record<Dir, { dx: number; dy: number }> = {
   N: { dx: 0, dy: -1 },
   E: { dx: 1, dy: 0 },
   S: { dx: 0, dy: 1 },
@@ -47,7 +49,7 @@ export function rotateDir(dir: Dir, rotation: Rotation): Dir {
 }
 
 /** Côté par lequel la bille ressort si elle arrive par `arrival`, ou null si la pièce ne l'accepte pas. */
-function exitSide(placed: PlacedPiece, arrival: Dir): Dir | null {
+export function exitSide(placed: PlacedPiece, arrival: Dir): Dir | null {
   const piece = PIECES[placed.pieceId];
   if (piece.exit === null) return null;
   const entry = rotateDir(piece.entry, placed.rotation);
@@ -57,7 +59,8 @@ function exitSide(placed: PlacedPiece, arrival: Dir): Dir | null {
   return null;
 }
 
-export function compileFloor(floor: Floor): Route {
+/** `start` : départ ailleurs qu'à l'entrée de l'étage (ex. : tester si une pièce mène à la sortie). */
+export function compileFloor(floor: Floor, start?: { x: number; y: number; arrival: Dir }): Route {
   const { size } = floor;
   const mid = Math.floor(size / 2);
   const byCell = new Map<string, PlacedPiece>();
@@ -65,9 +68,9 @@ export function compileFloor(floor: Floor): Route {
 
   const steps: RouteStep[] = [];
   const visited = new Set<string>();
-  let x = mid;
-  let y = size - 1;
-  let arrival: Dir = 'S';
+  let x = start?.x ?? mid;
+  let y = start?.y ?? size - 1;
+  let arrival: Dir = start?.arrival ?? 'S';
 
   for (;;) {
     const key = `${x},${y}`;
@@ -80,7 +83,13 @@ export function compileFloor(floor: Floor): Route {
     if (out === null) return broken();
 
     visited.add(key);
-    steps.push({ x, y, pieceId: placed.pieceId, effects: piece.effects });
+    steps.push({
+      x,
+      y,
+      pieceId: placed.pieceId,
+      effects: piece.effects,
+      reversed: arrival !== rotateDir(piece.entry, placed.rotation),
+    });
 
     if (x === mid && y === 0 && out === 'N') return { complete: true, steps, fall: null };
     const nx = x + DELTA[out].dx;

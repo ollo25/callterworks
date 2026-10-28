@@ -138,4 +138,3 @@ Retours n° 5, 6 et 7. Chaque achat explique en une phrase ce qu'il fait ; l'ét
 
 L'agent met à jour docs/test-joueurs.md, puis s'arrête et prévient l'utilisateur : revue rapide, puis test avec 3 personnes, 15 minutes chacune, sans explication.
 **Décision** (utilisateur) : passer à la tranche verticale, ou corriger le cœur du jeu.
-
