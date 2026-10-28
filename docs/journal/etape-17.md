@@ -51,3 +51,4 @@ src/core/tick.ts, src/core/economy.ts, src/data/graphics.ts, src/render/balls.ts
 - Testeur 2 : contraste sur pastille 10,1 à 12,2 ; badge 5,1 ; polices 13 à 20 px ; 0 flotteur en édition ; somme étages + Base = HUD (4,76 + 2,8 = 7,56/s) ; 60 i/s avec 1 000 billes (limite 60), 129-150 i/s illimité ; 24 flotteurs DOM max. Sim : 8,13 K/s à 30:00, ascenseur saturé 6:23 (inchangés).
 - Après aller-retour 2 (chef de projet) : test 183, lint, build, prettier OK. Développeur : 60 i/s avec 1 000 billes, badge à 893,7 px (panneau 930).
 - Fichiers modifiés en plus : docs/decisions.md, docs/progress.md, src/render/editor.ts (export PANEL_RESERVE_PX).
+- Commit : ba71ab0.
