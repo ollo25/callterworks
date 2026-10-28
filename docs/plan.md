@@ -102,10 +102,40 @@ But : que les testeurs jugent un jeu présentable, pas un rendu de test (pas le 
 - Montée de l'ascenseur : l'animer seulement si `tick` reçoit un temps de montée défini dans `core/motion.ts` (source unique des durées, compté aussi par `economy.ts`) ; sinon laisser tel quel et le noter.
   **Vérifier** : captures 1280×800 avant/après dans le journal de l'étape ; images par seconde toujours ≥ 60 avec 1 000 billes ; test, lint, build, prettier.
 
-### 14. Test joueurs (point d'arrêt : fin de la phase 1)
+### 14. Préparation du test joueurs (fait)
 
 Ce test demande de vrais joueurs : l'agent ne le fait pas.
 
 - L'agent prépare `docs/test-joueurs.md` : comment lancer le jeu, consigne à lire aux testeurs (« 15 minutes, sans explication »), grille d'observation (comprennent-ils la grille ? améliorent-ils l'ascenseur ? veulent-ils continuer ? ce qui les gêne), et la liste des décisions « [agent] » à relire par l'utilisateur.
 - Puis il s'arrête et prévient l'utilisateur : revue de fin de phase (son, vitesse, visuel, décisions [agent]) et test avec 3 personnes.
   **Décision** (utilisateur) : passer à la tranche verticale, ou corriger le cœur du jeu.
+
+## Phase 1b – Lisibilité (d'après docs/retours-phase-1.md)
+
+La revue de fin de phase 1 montre que le joueur ne comprend pas ce qui se passe. Ces étapes passent avant le test avec 3 personnes. Chaque étape vérifie, par captures dans le journal, que le problème visé est visible et compréhensible sans texte d'aide long.
+
+### 15. Sens des pièces et circuit cassé
+
+Retours n° 3 et 4. Sens visible sur chaque pièce orientée ; aperçu fantôme dans le bon sens ; case où le circuit casse surlignée. Corriger le bug (pièce posée à l'avance dans le mauvais sens, circuit visuellement lié mais cassé). Envisager l'orientation automatique des pièces le long du chemin, si elle simplifie la construction sans toucher aux fondations.
+**Vérifier** : test qui reproduit le bug ; captures d'un circuit valide et d'un circuit cassé.
+
+### 16. Passage entre les étages
+
+Retour n° 1. Liaison visible et logique entre la sortie d'un étage et l'entrée du suivant (trou, tube ou goulotte). Plus aucune bille qui sort par le bord sans raison visible.
+**Vérifier** : captures de la tour sous deux angles ; durées toujours issues de `core/motion.ts` (même temps de cycle pour economy et tick).
+
+### 17. Montrer la valeur
+
+Retours n° 2, 4 et 5. Effet de chaque pièce visible sur la bille (chiffre, couleur ou éclat après l'anneau ; séparation visible au diviseur) ; montant qui apparaît au collecteur ; revenu de chaque étage ; file d'attente de l'ascenseur visible quand il est saturé.
+**Vérifier** : captures ; images par seconde toujours ≥ 60 avec 1 000 billes.
+
+### 18. Comprendre les achats
+
+Retours n° 5, 6 et 7. Chaque achat explique en une phrase ce qu'il fait ; l'étage visé par « Agrandir » est surligné avant l'achat (ou choisi) ; limite de billes lâchées avec Espace rendue visible, ou supprimée si rien ne la justifie (décision [agent]). Son : variations de hauteur pour réduire la répétition (retour n° 8, si le temps le permet).
+**Vérifier** : captures du HUD ; texte ≥ 12 px à 1280×800.
+
+### 19. Test joueurs (point d'arrêt : fin de la phase 1b)
+
+L'agent met à jour docs/test-joueurs.md, puis s'arrête et prévient l'utilisateur : revue rapide, puis test avec 3 personnes, 15 minutes chacune, sans explication.
+**Décision** (utilisateur) : passer à la tranche verticale, ou corriger le cœur du jeu.
+
