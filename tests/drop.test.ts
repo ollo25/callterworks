@@ -72,7 +72,7 @@ describe('dropBall (clic = lâcher une bille)', () => {
     const sim = createSim(s);
     dropBall(sim);
     run(s, sim, 120);
-    expect(sim.events).toEqual({ cashed: 1, hits: 1, landings: 1 });
+    expect(sim.events).toMatchObject({ cashed: 1, hits: 1, landings: 1 });
   });
 });
 
@@ -129,6 +129,7 @@ describe('circuit raccourci (ensureTrip)', () => {
       value: createInitialState().coins,
       owned: false,
       bonus: false,
+      lane: 0,
       ...ball,
     });
     s.floors = [railRingRail()];
@@ -175,7 +176,7 @@ describe('événement landing', () => {
     const s = state([railRingRail()], 0);
     const sim = createSim(s);
     run(s, sim, 10);
-    expect(sim.events).toEqual({ cashed: 0, hits: 0, landings: 0 });
+    expect(sim.events).toMatchObject({ cashed: 0, hits: 0, landings: 0 });
   });
 
   it('chute vers une pièce à effet : compté comme passage (hit), pas comme atterrissage', () => {

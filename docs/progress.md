@@ -28,6 +28,7 @@ Phase 1 – Prototype (voir `docs/plan.md`).
 - Étape 14 (2026-10-27) : `docs/test-joueurs.md` prêt. Fin de la phase 1 côté agent : en attente du test avec 3 personnes et de la revue de fin de phase par l'utilisateur.
 - Étape 15 (2026-10-28) : orientation automatique des pièces le long du chemin (`autoOrient`, `previewPlacement` dans core/edit.ts, `RouteStep.reversed`) ; flèche sur chaque pièce orientée (sens de la bille), case de cassure en rouge ; bug de la pièce pré-posée à l'envers corrigé (tests/orient.test.ts). Test (169), lint, build, prettier, sim ; vérifié dans Playwright 1280×800, 60 i/s avec 1 000 billes.
 - Étape 16 (2026-10-28) : tube de laiton translucide sur chaque chute (distributeur, entre étages, collecteur) et tuyaux collecteur → ascenseur → distributeur (`TowerPath.links`, render/tower.ts) ; décoration seule, core/ inchangé. Test (170), lint, build, prettier, sim inchangée ; 154-160 i/s avec 1 000 billes.
+- Étape 17 (2026-10-28) : bille teintée par valeur (`BALL_VALUE_TIERS`), chiffres flottants anneau / diviseur / collecteur (render/effects.ts, ui/floaters.ts), deux voies au diviseur (`SimBall.lane`), « +X/s » par étage et « Base » (`incomeByFloor`, Decimal), badge « Ascenseur saturé » (ui/floorLabels.ts). Test (183), lint, build, prettier, sim inchangée ; 60 i/s avec 1 000 billes.
 - Sur 1 étage 3×3, le revenu plafonne à ~35/s à 30 min : 100/s et 1 K/s attendent la grille et les étages.
 
 ## En cours

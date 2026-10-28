@@ -24,7 +24,7 @@ import { floorOf, isDispenser, pieceObject, setBreakMarkEdit, type TowerView } f
 const FRAME_MARGIN = 0.6;
 /** Largeur réservée à droite pour la colonne du HUD et du panneau d'édition (.hud-shop, .edit-panel,
  * index.html), en px. */
-const PANEL_RESERVE_PX = 350;
+export const PANEL_RESERVE_PX = 350;
 /** Tout ce qui dépasse le sol de l'étage de plus de ceci (étages du dessus, billes) est coupé. */
 const CLIP_ABOVE = 1;
 /** Tout ce qui est sous le sol de plus de ceci (étages du dessous) est coupé. */

@@ -19,6 +19,34 @@ export const BALL_WOBBLE = { amplitude: 0.025, hz: 2.2 } as const;
 /** Couleurs des billes : achetées (bronze) et lâchées au clic. */
 export const BALL_COLORS = { normal: 0xb87333, bonus: 0xffd27a } as const;
 
+// PROVISOIRE – réglé à l'œil (étape 17)
+/** Teinte d'une bille selon sa valeur, en multiple de la valeur de départ : le dernier palier dont
+ * `minRatio` est atteint s'applique. Ordre croissant. */
+export const BALL_VALUE_TIERS: readonly {
+  readonly minRatio: number;
+  readonly color: number;
+  /** Palier de la bille « normale » (valeur de départ) : la bille lâchée au clic y garde sa couleur bonus. */
+  readonly plain?: true;
+}[] = [
+  { minRatio: 0, color: 0x7d5a40 },
+  { minRatio: 0.9, color: 0xb87333, plain: true },
+  { minRatio: 1.3, color: 0xdc9a3c },
+  { minRatio: 2, color: 0xffc83d },
+  { minRatio: 4, color: 0xfff0a0 },
+];
+
+/** Écart latéral (en cases) des deux billes issues d'un diviseur, et vitesse à laquelle elles s'écartent (cases/s). */
+export const SPLIT_LANE = { offset: 0.1, speed: 0.6 } as const;
+
+/** Chiffres flottants (DOM, éléments réutilisés) : nombre maximal affiché en même temps, délai minimal
+ * entre deux chiffres d'une même case (un seul chiffre par intervalle, pas un par bille), durée et montée. */
+export const FLOATERS = {
+  poolSize: 24,
+  minIntervalSeconds: 0.5,
+  durationMs: 1200,
+  risePx: 44,
+} as const;
+
 /** Limites d'images par seconde proposées (0 = illimité), dans l'ordre du cycle. */
 export const FRAME_LIMITS: readonly number[] = [30, 60, 0];
 

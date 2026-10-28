@@ -25,11 +25,14 @@ import { pace } from './platform/pacing.ts';
 import { loadFrameLimit, nextFrameLimit, saveFrameLimit } from './platform/prefs.ts';
 import { LAYOUTS } from './sim/layouts.ts';
 import { BallsView } from './render/balls.ts';
-import { buildTowerPath } from './render/path.ts';
-import { createScene, frameTower } from './render/scene.ts';
-import { FloorEditor } from './render/editor.ts';
+import { ValueEffects } from './render/effects.ts';
+import { buildTowerPath, floorLevel, slabCenterX } from './render/path.ts';
+import { createScene, frameTower, projectToScreen } from './render/scene.ts';
+import { FloorEditor, PANEL_RESERVE_PX } from './render/editor.ts';
 import { buildTower, disposeTower } from './render/tower.ts';
 import { EditPanel } from './ui/editPanel.ts';
+import { Floaters } from './ui/floaters.ts';
+import { FloorLabels, type LabelAnchors } from './ui/floorLabels.ts';
 import { Hud, purchaseOf } from './ui/hud.ts';
 
 const DT = 1 / TICKS_PER_SECOND;
@@ -141,6 +144,20 @@ const balls = new BallsView();
 s.scene.add(balls.mesh);
 frameTower(s, path.dispenser.y, path.collector.y, tower.width);
 
+/** Points où l'interface pose ses étiquettes (revenu de chaque étage, collecteur, haut de l'ascenseur). */
+function labelAnchors(): LabelAnchors {
+  return {
+    floors: state.floors.map((floor, f) => ({
+      x: slabCenterX(f, floor.size) - floor.size / 2 - 0.2,
+      y: floorLevel(f) + 0.2,
+      z: 0,
+    })),
+    collector: { x: path.collector.x, y: path.collector.y - 0.3, z: path.collector.z },
+    liftTop: { x: tower.liftBase.x, y: tower.liftBase.y + tower.liftHeight + 0.3, z: 0 },
+  };
+}
+let anchors = labelAnchors();
+
 /** Après une modification d'étage : trajet recompilé (les billes gardent leur position), tour redessinée. */
 function rebuildTower(): void {
   invalidateRoutes(sim);
@@ -149,6 +166,7 @@ function rebuildTower(): void {
   path = buildTowerPath(state.floors);
   tower = buildTower(state.floors, path);
   s.scene.add(tower.group);
+  anchors = labelAnchors();
 }
 
 const sfx = new Sfx();
@@ -211,6 +229,10 @@ const hud = new Hud(
   () => editor.floor !== null,
   () => frameLimit,
 );
+const project = (x: number, y: number, z: number, out: { x: number; y: number }): boolean =>
+  projectToScreen(s, x, y, z, out);
+const effects = new ValueEffects(new Floaters(), project);
+const labels = new FloorLabels(KINEMATICS, project, () => editor.floor !== null, PANEL_RESERVE_PX);
 bindMouseKeyboard(s.renderer.domElement, { onAction, onPointer: (p) => editor.setPointer(p) });
 
 let fpsEl: HTMLDivElement | null = null;
@@ -275,6 +297,9 @@ function frame(now: number): void {
   panel.update(state);
   hud.update(state, now);
   s.render();
+  // Après le rendu : la caméra (amortie) a bougé pendant s.render(), les étiquettes suivent la même image.
+  effects.update(sim, path, now / 1000, editor.floor === null);
+  labels.update(state, anchors, now);
 
   if (fpsEl !== null) {
     fpsFrames++;

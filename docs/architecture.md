@@ -28,9 +28,9 @@ src/
   core/        logique pure, testable sans écran
     state.ts       état complet du jeu (sérialisable)
     motion.ts      trajet en segments (chute du distributeur, cases, chutes entre étages, chute au collecteur ; étage cassé : cases jusqu'à la cassure, chute 'fall' sur la goulotte, cases 'chute' (chuteCells ≥ size − cases parcourues), chute suivante raccourcie de CHUTE_DEPTH) ; durée d'un segment (case = 1 / vitesse, chute = √(2h/g)) ; Kinematics { rollSpeed, gravity } ; seule source des durées
-    tick.ts        tick(state, sim) : avance d'un pas fixe (1/20 s), au temps, segment par segment ; createSim(state, kinematics?), invalidateRoutes(sim), dropBall(sim) (bille bonus : un trajet, retirée au collecteur, au plus BONUS_BALLS_MAX) ; SimState (billes, file d'ascenseur, crédits, trajet compilé, compteurs `events` cashed/hits/landings lus par le son) non sauvegardé
+    tick.ts        tick(state, sim) : avance d'un pas fixe (1/20 s), au temps, segment par segment ; createSim(state, kinematics?), invalidateRoutes(sim), dropBall(sim) (bille bonus : un trajet, retirée au collecteur, au plus BONUS_BALLS_MAX) ; SimState (billes, file d'ascenseur, crédits, trajet compilé, compteurs `events` cashed/hits/landings lus par le son, `cashedValue` (cumul Decimal encaissé) et `cellHits` (passages par segment, remis à zéro à la recompilation) lus par render/effects.ts ; `SimBall.lane` -1/0/+1 : voie visuelle des billes issues d'un diviseur, sans effet économique) non sauvegardé
     route.ts       compile un étage (grille + pièces) en trajet : segments, longueur, effets ; `fall` = bord de cassure si incomplet
-    economy.ts     débit, valeur par trajet, revenu/s, coûts (formules du concept)
+    economy.ts     débit, valeur par trajet, revenu/s, coûts (formules du concept) ; `incomeByFloor` : gain de chaque étage + base (somme = revenu/s)
     prestige.ts    Effondrement, plans, commandes
     offline.ts     catchUp(state, secondes, k) : crédite revenu/s × secondes (onglet caché, image en retard : sans plafond ni réduction) ; le gain hors ligne plafonné viendra ici
     save.ts        sérialisation versionnée + migrations
@@ -44,15 +44,15 @@ src/
     layouts.ts     `layoutsFor(taille)` : dispositions d'un étage de côté n (rails, k anneaux, diviseur + k anneaux), toutes candidates ; `LAYOUTS` = celles du côté de départ (données de simulation)
     simulate.ts    npm run sim : tableau des paliers, puis cible / obtenu / écart
   physics/     Rapier : entonnoir à clous, Effondrement
-  render/      Three.js : scène, tour, billes instanciées, vue édition d'étage, caméra, effets
+  render/      Three.js : scène, tour, billes instanciées, vue édition d'étage, caméra, effets (effects.ts : chiffres flottants selon sim.events ; billes teintées par valeur)
     path.ts        SimBall.distance (segment + fraction, segments de core/motion.ts) → point 3D (Bézier par case, chute verticale en fraction², étages impairs tournés de 180°) ; worldToCell (inverse de cellPoint), goulottes (`chutes`), liens de chute (`links`, enveloppés par les tubes), testé
-    scene.ts       renderer, caméra orbitale (OrbitControls), lumières, redimensionnement
+    scene.ts       renderer, caméra orbitale (OrbitControls), lumières, redimensionnement ; `projectToScreen` : point monde → pixels (étiquettes et chiffres DOM)
     tower.ts       buildTower(floors, path) : dalles, pièces en formes simples, distributeur, collecteur, ascenseur, tubes de liaison (chutes) et tuyaux collecteur/ascenseur/distributeur
     editor.ts      FloorEditor : clic sur un étage → vue de dessus (caméra non pilotée par OrbitControls, plans near/far qui coupent les autres étages), case survolée via worldToCell, aperçu fantôme ; étage impair : caméra tournée de 180° (nord de la grille toujours en haut)
-    balls.ts       BallsView : InstancedMesh plafonné par RENDER_BALL_BUDGET (data/graphics.ts), interpolation via snapshot() avant chaque tick
+    balls.ts       BallsView : InstancedMesh plafonné par RENDER_BALL_BUDGET (data/graphics.ts), interpolation via snapshot() avant chaque tick ; teinte par palier de valeur (BALL_VALUE_TIERS, couleur d'instance) ; écart latéral des voies SPLIT_LANE
   audio/       banque de sons, mixage dynamique (limite de voix simultanées)
     sfx.ts         sons provisoires synthétisés (Web Audio, aucun fichier) : contexte créé au premier geste, MAX_VOICES, regroupement par minIntervalMs, suspendu onglet caché, muet (M), limiteur avant la sortie (LIMITER) ; réglages dans data/audio.ts
-  ui/          HUD, menus, infobulles, options (DOM)
+  ui/          HUD, menus, infobulles, options (DOM) (floaters.ts : chiffres flottants en pool DOM ; floorLabels.ts : revenu par étage, base, badge « Ascenseur saturé »)
     hud.ts         barre du haut (pièces, revenu/s, limite active) et colonne d'achats à droite (coût formatCost, effet avant achat, grisé selon core/shop.ts) ; DOM réécrit HUD_REFRESH_PER_SECOND fois/s (data/graphics.ts)
     editPanel.ts   panneau d'édition (pièces, coûts, aide), visible seulement en vue d'édition, sous la colonne d'achats ; boutons → actions
   input/       actions unifiées souris / clavier / manette

@@ -34,9 +34,11 @@ interface Trip {
 /** Résultat du suivi d'une bille avec le débit de lâcher connu. */
 interface TripValue {
   /** Valeur moyenne encaissée par bille lâchée, en multiple de la valeur de base. */
-  factor: number;
+  factor: Num;
   /** true si une pièce à capacité reçoit plus de billes/s que sa capacité (le surplus passe sans effet). */
   saturated: boolean;
+  /** Somme s après chaque étage (même unité que `factor` : la dernière valeur = factor). */
+  afterFloor: Num[];
 }
 
 /** Capacité réelle d'une pièce (effet 'capacity') : l'anneau gagne RING_CAPACITY_PER_LEVEL par niveau. */
@@ -67,11 +69,15 @@ function traceTrip(state: GameState): Trip {
  */
 function traceValue(state: GameState, flow: number): TripValue {
   let w = 1;
-  let s = 1;
+  let s = num(1);
   let saturated = false;
+  const afterFloor: Num[] = [];
   for (const floor of state.floors) {
     const route = compileFloor(floor);
-    if (!route.complete) continue;
+    if (!route.complete) {
+      afterFloor.push(s);
+      continue;
+    }
     for (const step of route.steps) {
       let ballFactor = 1;
       let valueFactor = 1;
@@ -99,10 +105,11 @@ function traceValue(state: GameState, flow: number): TripValue {
       const share = arriving > capacity ? capacity / arriving : 1;
       if (share < 1) saturated = true;
       w *= share * ballFactor + (1 - share);
-      s *= share * ballFactor * valueFactor + (1 - share);
+      s = s.mul(share * ballFactor * valueFactor + (1 - share));
     }
+    afterFloor.push(s);
   }
-  return { factor: s, saturated };
+  return { factor: s, saturated, afterFloor };
 }
 
 /** Temps de cycle d'une bille (roulement + chutes, voir motion.ts), en secondes. */
@@ -142,6 +149,28 @@ export function throughput(state: GameState, k: Kinematics = DEFAULT_KINEMATICS)
 export function incomePerSecond(state: GameState, k: Kinematics = DEFAULT_KINEMATICS): Num {
   const { flow } = flowOf(state, k);
   return num(MATERIALS.bronze.value).mul(traceValue(state, flow).factor).mul(flow);
+}
+
+export interface FloorIncomes {
+  /** Gain de revenu apporté par chaque étage (floors[i]) : débit × valeur de base × (s après l'étage −
+   * s avant l'étage). Négatif si l'étage fait perdre de la valeur (diviseur sans anneau derrière). */
+  floors: Num[];
+  /** Revenu des billes sans aucun bonus (débit × valeur de base) : encaissé au collecteur. */
+  base: Num;
+}
+
+/** Revenu par étage, même source que incomePerSecond : somme des étages + base = incomePerSecond. */
+export function incomeByFloor(state: GameState, k: Kinematics = DEFAULT_KINEMATICS): FloorIncomes {
+  const { flow } = flowOf(state, k);
+  const unit = num(MATERIALS.bronze.value).mul(flow);
+  const { afterFloor } = traceValue(state, flow);
+  let before = num(1);
+  const floors = afterFloor.map((after) => {
+    const gain = unit.mul(after.sub(before));
+    before = after;
+    return gain;
+  });
+  return { floors, base: unit };
 }
 
 /** Coût de l'achat n° n (n = achats déjà faits). */

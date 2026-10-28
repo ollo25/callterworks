@@ -93,3 +93,21 @@ export function frameTower(s: Scene3D, topY: number, bottomY: number, width: num
   cam.far = r * 5;
   cam.updateProjectionMatrix();
 }
+
+const projected = new THREE.Vector3();
+
+/** Projette un point monde en pixels de la fenêtre ; false s'il est derrière la caméra. Sans allocation. */
+export function projectToScreen(
+  s: Scene3D,
+  x: number,
+  y: number,
+  z: number,
+  out: { x: number; y: number },
+): boolean {
+  projected.set(x, y, z).project(s.camera);
+  if (projected.z > 1) return false;
+  // Le canvas couvre toute la fenêtre (#app 100vw × 100vh) : pas de lecture de mise en page.
+  out.x = ((projected.x + 1) / 2) * window.innerWidth;
+  out.y = ((1 - projected.y) / 2) * window.innerHeight;
+  return true;
+}

@@ -27,6 +27,9 @@ export interface SimBall {
   /** Bille lâchée au clic (ou copie d'une telle bille) : encaissée puis retirée au collecteur, sans
    * passer par l'ascenseur. */
   bonus: boolean;
+  /** Présentation seulement (aucun effet sur l'économie) : -1 = bille d'origine d'un diviseur, +1 = sa
+   * copie, 0 = jamais séparée. Le rendu écarte les deux billes de part et d'autre du trajet. */
+  lane: -1 | 0 | 1;
 }
 
 /** Compteurs cumulés depuis createSim, lus par le son et le rendu (différence d'une image à l'autre). */
@@ -37,9 +40,14 @@ export interface SimEvents {
   hits: number;
   /** Atterrissages après une chute (entrée d'étage, goulotte). */
   landings: number;
+  /** Valeur cumulée encaissée au collecteur (le rendu en affiche la variation). */
+  cashedValue: Num;
+  /** Passages avec effet par segment du trajet courant (mêmes indices que Trip.cells) ; repart de zéro
+   * quand le trajet est recompilé. */
+  cellHits: number[];
 }
 
-interface Cell {
+export interface Cell {
   valueFactor: number;
   /** Billes en sortie pour une bille entrée (entier). */
   ballFactor: number;
@@ -49,7 +57,7 @@ interface Cell {
   event: 'hit' | 'landing' | null;
 }
 
-interface Trip {
+export interface Trip {
   /** Une entrée par segment de tripSegments (chute = case sans effet), de floors[0] vers le bas. */
   cells: Cell[];
   /** Durée de chaque segment, en secondes. */
@@ -141,6 +149,7 @@ function newBall(): SimBall {
     value: num(MATERIALS.bronze.value),
     owned: true,
     bonus: false,
+    lane: 0,
   };
 }
 
@@ -157,7 +166,7 @@ export function createSim(state: GameState, kinematics: Kinematics = DEFAULT_KIN
     liftCredit: 0,
     trip: null,
     kinematics,
-    events: { cashed: 0, hits: 0, landings: 0 },
+    events: { cashed: 0, hits: 0, landings: 0, cashedValue: num(0), cellHits: [] },
   };
   for (let i = 0; i < state.balls; i++) sim.balls.push(newBall());
   return sim;
@@ -187,6 +196,7 @@ function ensureTrip(state: GameState, sim: SimState): Trip {
   if (sim.trip !== null) return sim.trip;
   const trip = compileTrip(state, sim.kinematics);
   sim.trip = trip;
+  sim.events.cellHits = trip.cells.map(() => 0);
   // Les billes gardent leur distance ; celles au-delà du nouveau trajet passent dans la file.
   const kept: SimBall[] = [];
   for (const ball of sim.balls) {
@@ -241,10 +251,13 @@ function advance(state: GameState, sim: SimState, trip: Trip, job: Work, work: W
         }
         trip.credit[i] = credit - 1;
       }
-      if (cell.event === 'hit') sim.events.hits++;
-      else if (cell.event === 'landing') sim.events.landings++;
+      if (cell.event === 'hit') {
+        sim.events.hits++;
+        sim.events.cellHits[i] = (sim.events.cellHits[i] ?? 0) + 1;
+      } else if (cell.event === 'landing') sim.events.landings++;
       if (cell.valueFactor !== 1) ball.value = ball.value.mul(cell.valueFactor);
       ball.nextCell = i + 1;
+      if (cell.ballFactor > 1) ball.lane = -1;
       for (let k = 1; k < cell.ballFactor; k++) {
         const copy: SimBall = {
           distance: i,
@@ -252,6 +265,7 @@ function advance(state: GameState, sim: SimState, trip: Trip, job: Work, work: W
           value: ball.value,
           owned: false,
           bonus: ball.bonus,
+          lane: 1,
         };
         work.push({ ball: copy, time });
       }
@@ -272,6 +286,7 @@ function advance(state: GameState, sim: SimState, trip: Trip, job: Work, work: W
     // Une bille bonus est retirée ici.
     state.coins = state.coins.add(ball.value);
     sim.events.cashed++;
+    sim.events.cashedValue = sim.events.cashedValue.add(ball.value);
     if (ball.bonus) return false;
     if (sim.liftQueue.length > 0 || !hasCredit(sim.liftCredit)) {
       sim.liftQueue.push(ball);
