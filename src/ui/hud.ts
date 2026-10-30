@@ -23,17 +23,14 @@ import { frameLimitText } from '../platform/prefs.ts';
 const NBSP = ' ';
 const MINUS = '−';
 
+/** Achat sans effet immédiat sur le revenu (étage vide traversé, grille agrandie). */
+const UNCHANGED = 'revenu inchangé : la machine reste reliée';
+
 const ITEMS: readonly ShopItem[] = ['floor', 'grid'];
 
 const LABELS: Record<ShopItem, string> = {
   floor: 'Nouvel étage',
   grid: GRID_LABEL,
-};
-
-/** Ce qui fait baisser le revenu, jusqu'à ce que le joueur construise. */
-const DROP_REASON: Partial<Record<ShopItem, string>> = {
-  floor: 'tant que l’étage est vide',
-  grid: 'tant que la machine n’est pas reprolongée jusqu’à l’entrée',
 };
 
 /** N'écrit dans le DOM que si le texte change. */
@@ -209,8 +206,7 @@ export class Hud {
         continue;
       }
       const { text, drop } = deltaText(pv);
-      const reason = drop ? DROP_REASON[item] : undefined;
-      setText(row.effect, reason !== undefined ? `${text} ${reason}` : text);
+      setText(row.effect, pv.incomeAfter.eq(pv.incomeBefore) ? UNCHANGED : text);
       row.effect.classList.toggle('drop', drop);
     }
   }

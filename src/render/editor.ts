@@ -25,6 +25,8 @@ const FRAME_MARGIN = 0.6;
 /** Largeur réservée à droite pour la colonne du HUD et du panneau d'édition (.hud-shop, .edit-panel,
  * index.html), en px. */
 export const PANEL_RESERVE_PX = 350;
+/** Hauteur réservée en haut pour le HUD (barre du haut ≈ 76 px + 8 px minimum d'écart + marge), en px. */
+export const TOP_RESERVE_PX = 96;
 /** Tout ce qui dépasse le sol de l'étage de plus de ceci (étages du dessus) est coupé. */
 const CLIP_ABOVE = 1;
 /** Tout ce qui est sous le sol de plus de ceci (étages du dessous) est coupé. */
@@ -123,7 +125,7 @@ export class FloorEditor {
       case 'exitEdit':
         this.exit();
         return;
-      case 'selectPiece':
+      case 'selectMechanism':
         if (action.slot < this.palette.length) this.slot = action.slot;
         return;
       case 'select': {
@@ -300,14 +302,17 @@ export class FloorEditor {
     const h = Math.max(1, el.clientHeight);
     // La grille tient dans la hauteur et dans la largeur laissée libre par la colonne de droite.
     const freeW = Math.max(w / 2, w - PANEL_RESERVE_PX);
-    const d = Math.max(half / tan, (half * h) / (tan * freeW));
+    const freeH = Math.max(h / 2, h - TOP_RESERVE_PX);
+    const d = Math.max((half * h) / (tan * freeH), (half * h) / (tan * freeW));
     // Décalage de la caméra vers la droite de l'écran : la grille se centre dans la zone libre.
     const shift = (((w - freeW) / 2) * 2 * d * tan) / h;
+    // Idem vers le bas : la grille laisse la place du HUD en haut.
+    const shiftV = (((h - freeH) / 2) * 2 * d * tan) / h;
     const right = floorFlipped(f) ? -1 : 1;
     // Nord de la grille (−y local) en haut de l'écran : −z monde, ou +z si l'étage est tourné.
     camera.up.set(0, 0, -right);
-    camera.position.set(right * shift, level + d, 0);
-    camera.lookAt(right * shift, level, 0);
+    camera.position.set(right * shift, level + d, -right * shiftV);
+    camera.lookAt(right * shift, level, -right * shiftV);
     const near = d - CLIP_ABOVE;
     const far = d + CLIP_BELOW;
     if (camera.near !== near || camera.far !== far) {

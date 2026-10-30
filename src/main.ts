@@ -7,6 +7,7 @@ import {
   MAX_FRAME_SECONDS,
 } from './data/graphics.ts';
 import { passageOf } from './core/economy.ts';
+import { num } from './core/numbers.ts';
 import { createInitialState } from './core/state.ts';
 import { catchUp } from './core/offline.ts';
 import { buy } from './core/shop.ts';
@@ -21,6 +22,7 @@ import { FloorEditor } from './render/editor.ts';
 import { FloorPreview } from './render/floorPreview.ts';
 import { buildTower, disposeTower } from './render/tower.ts';
 import { applyEvents, poseKey, PoseTracker } from './render/animation.ts';
+import { LinkOverlay } from './render/links.ts';
 import { CameraFollow } from './render/follow.ts';
 import * as THREE from 'three';
 import { TASK } from './data/task.ts';
@@ -52,6 +54,9 @@ if (fixedMachine !== undefined) {
     mechanisms: f.mechanisms.map((m) => ({ ...m })),
   }));
 }
+// ?coins=N : pièces de départ (essais).
+const coins = Number(params.get('coins'));
+if (params.has('coins') && Number.isFinite(coins)) state.coins = num(coins);
 // ?fill : 3 étages 6×6 pleins de mécanismes (mesure des appels de rendu, sans chaîne valide).
 if (params.has('fill')) {
   const ids = (Object.keys(MECHANISMS) as MechanismId[]).filter((id) => MECHANISMS[id].available);
@@ -69,7 +74,9 @@ if (params.has('fill')) {
 const sim = createSim();
 
 const s = createScene(app);
-let tower = buildTower(state.floors, passageOf(state).broken);
+let broken = passageOf(state).broken;
+let towerVersion = 0;
+let tower = buildTower(state.floors, broken);
 s.scene.add(tower.group);
 
 /** Calendrier des animations de la tour courante (durées de core/timing.ts). */
@@ -102,7 +109,9 @@ function rebuildTower(): void {
   invalidateMachine(sim);
   s.scene.remove(tower.group);
   disposeTower(tower);
-  tower = buildTower(state.floors, passageOf(state).broken);
+  broken = passageOf(state).broken;
+  towerVersion++;
+  tower = buildTower(state.floors, broken);
   s.scene.add(tower.group);
   tracker = makeTracker();
 }
@@ -144,7 +153,8 @@ function onAction(action: Action): void {
 }
 
 const floorPreview = new FloorPreview(s.scene);
-const panel = new EditPanel(editor, onAction);
+const links = new LinkOverlay(s.scene);
+const panel = new EditPanel(editor, onAction, () => broken);
 const hud = new Hud(
   onAction,
   gridFloor,
@@ -238,6 +248,7 @@ function frame(now: number): void {
   }
   lastFrame = now;
   editor.update();
+  links.update(state.floors, editor.floor, towerVersion);
   panel.update(state);
   hud.update(state, now);
   const previewed = hud.gridPreview ? gridFloor() : null;

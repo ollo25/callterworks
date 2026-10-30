@@ -134,17 +134,56 @@ describe('chaîne cassée', () => {
     expect(r.broken).toEqual({ floor: 0, x: 1, y: 1, side: 'S' });
   });
 
-  it('étage vide : cassure sur la case d’entrée', () => {
+  it('étage vide : traversé directement par le tube, ce n’est pas une cassure', () => {
     const r = run([floor(3, [])]);
-    expect(r.reached).toBe(false);
-    expect(r.broken).toEqual({ floor: 0, x: 1, y: 2, side: 'S' });
+    expect(r.reached).toBe(true);
+    expect(r.broken).toBeNull();
     expect(r.length).toBe(0);
+    expect(r.taskTick).toBe(TIMING.triggerTicks + TIMING.taskFallTicks);
   });
 
-  it('deuxième étage vide : cassure sur son entrée', () => {
+  it('étage vide sous une chaîne : traversé sans temps de plus', () => {
     const r = run([floor(3, column3()), floor(3, [])]);
+    expect(r.reached).toBe(true);
+    expect(r.taskTick).toBe(TIMING.triggerTicks + 3 * D + TIMING.taskFallTicks);
+  });
+
+  it('étage vide entre deux étages construits : traversé', () => {
+    const r = run([floor(3, column3()), floor(3, []), floor(3, column3())]);
+    expect(r.reached).toBe(true);
+    expect(r.length).toBe(6);
+    expect(r.taskTick).toBe(
+      TIMING.triggerTicks + 3 * D + TIMING.floorFallTicks + 3 * D + TIMING.taskFallTicks,
+    );
+  });
+
+  it('un étage où la chaîne commence mais s’arrête reste une cassure', () => {
+    const r = run([floor(3, column3()), floor(3, [['domino', 1, 2]])]);
     expect(r.reached).toBe(false);
-    expect(r.broken).toEqual({ floor: 1, x: 1, y: 2, side: 'S' });
+    expect(r.broken).toEqual({ floor: 1, x: 1, y: 1, side: 'S' });
+  });
+
+  it('la réaction tombe dans la colonne centrale jusqu’au premier mécanisme', () => {
+    const r = run([
+      floor(3, [
+        ['domino', 1, 1],
+        ['domino', 1, 0],
+      ]),
+    ]);
+    expect(r.reached).toBe(true);
+    expect(r.length).toBe(2);
+  });
+
+  it('un mécanisme hors de la colonne centrale ne reçoit pas l’entrée : cassure sur la case d’entrée', () => {
+    const r = run([floor(3, [['domino', 0, 0]])]);
+    expect(r.reached).toBe(false);
+    expect(r.broken).toEqual({ floor: 0, x: 1, y: 2, side: 'S' });
+  });
+
+  it('aucun étage : la réaction va directement à la tâche', () => {
+    const r = run([]);
+    expect(r.reached).toBe(true);
+    expect(r.length).toBe(0);
   });
 
   it('sortie de la grille ailleurs qu’à la sortie de l’étage : cassure hors grille', () => {
@@ -157,10 +196,6 @@ describe('chaîne cassée', () => {
     ]);
     expect(r.reached).toBe(false);
     expect(r.broken).toEqual({ floor: 0, x: 2, y: 0, side: 'W' });
-  });
-
-  it('aucun étage : pas de plantage', () => {
-    expect(run([]).reached).toBe(false);
   });
 });
 

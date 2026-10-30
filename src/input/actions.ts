@@ -15,7 +15,7 @@ export type Action =
   /** Limite d'images suivante : 30, 60, illimité (touche F, ou bouton du HUD). */
   | { type: 'cycleFrameLimit' }
   /** Choix du mécanisme à poser (0 = premier de la palette). */
-  | { type: 'selectPiece'; slot: number }
+  | { type: 'selectMechanism'; slot: number }
   /** Achat du HUD (boutons seulement dans le prototype ; manette plus tard). Agrandissement : étage
    * en cours d'édition, sinon le dernier. */
   | { type: 'buy'; item: ShopItem };
@@ -40,12 +40,12 @@ const KEYS: Record<string, Action> = {
   KeyM: { type: 'toggleMute' },
   KeyC: { type: 'toggleFollow' },
   KeyF: { type: 'cycleFrameLimit' },
-  Digit1: { type: 'selectPiece', slot: 0 },
-  Digit2: { type: 'selectPiece', slot: 1 },
-  Digit3: { type: 'selectPiece', slot: 2 },
-  Digit4: { type: 'selectPiece', slot: 3 },
-  Digit5: { type: 'selectPiece', slot: 4 },
-  Digit6: { type: 'selectPiece', slot: 5 },
+  Digit1: { type: 'selectMechanism', slot: 0 },
+  Digit2: { type: 'selectMechanism', slot: 1 },
+  Digit3: { type: 'selectMechanism', slot: 2 },
+  Digit4: { type: 'selectMechanism', slot: 3 },
+  Digit5: { type: 'selectMechanism', slot: 4 },
+  Digit6: { type: 'selectMechanism', slot: 5 },
 };
 
 /** Souris : clic gauche = select, Maj + clic gauche = remove, clic droit = rotate. */

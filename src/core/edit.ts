@@ -85,15 +85,28 @@ export function removeMechanism(state: GameState, f: number, x: number, y: numbe
   return 'ok';
 }
 
+function distanceToExit(x: number, y: number, exit: { x: number; y: number }): number {
+  return Math.abs(x - exit.x) + Math.abs(y - exit.y);
+}
+
+/** Vrai si la réaction qui entre dans l'étage arrive à la case (x, y) par le côté S : c'est la colonne
+ * centrale et aucun mécanisme n'est posé plus bas dans cette colonne (voir core/machine.ts). */
+export function fedByEntry(floor: Floor, x: number, y: number): boolean {
+  const entry = entryCell(floor.size);
+  if (x !== entry.x || y > entry.y) return false;
+  for (let yy = y + 1; yy <= entry.y; yy++)
+    if (mechanismAt(floor, x, yy) !== undefined) return false;
+  return true;
+}
+
 /** Combien de liaisons ce mécanisme, avec sa rotation, a avec ses voisins et les bords de l'étage. */
 function linkScore(floor: Floor, m: PlacedMechanism): number {
   const type = MECHANISMS[m.id];
-  const entry = entryCell(floor.size);
   const exit = exitCell(floor.size);
   let score = 0;
   for (const input of type.inputs) {
     const side = orientDir(input, m.rotation, m.mirror);
-    if (m.x === entry.x && m.y === entry.y && side === 'S') {
+    if (side === 'S' && fedByEntry(floor, m.x, m.y)) {
       score += AUTO_ORIENT.linkInput;
       continue;
     }
@@ -117,6 +130,13 @@ function linkScore(floor: Floor, m: PlacedMechanism): number {
       MECHANISMS[n.id].inputs.some((i) => orientDir(i, n.rotation, n.mirror) === OPPOSITE[side])
     ) {
       score += AUTO_ORIENT.linkOutput;
+    } else if (
+      inGrid(floor, m.x + DELTA[side].dx, m.y + DELTA[side].dy) &&
+      distanceToExit(m.x + DELTA[side].dx, m.y + DELTA[side].dy, exit) <
+        distanceToExit(m.x, m.y, exit)
+    ) {
+      // À défaut de liaison : plutôt vers la sortie de l'étage.
+      score += AUTO_ORIENT.towardExit;
     }
   }
   return score;

@@ -1,3 +1,5 @@
+import { DELTA, exitCell, orientDir } from '../src/core/grid.ts';
+import { MECHANISMS } from '../src/data/mechanisms.ts';
 import { describe, expect, it } from 'vitest';
 import {
   canPlace,
@@ -9,6 +11,7 @@ import {
   rotateMechanism,
 } from '../src/core/edit.ts';
 import { mechanismCost } from '../src/core/economy.ts';
+import { passageOf } from '../src/core/economy.ts';
 import { num } from '../src/core/numbers.ts';
 import { floor, stateOf } from './helpers.ts';
 
@@ -57,8 +60,8 @@ describe('édition', () => {
     const s = stateOf([floor(3, [['domino', 1, 2]])], 100);
     // Un levier posé en (1,1) reçoit du domino par le sud (rotation 0, sortie à l’est).
     expect(previewPlacement(s, 0, 1, 1, 'levier', 2).rotation).toBe(0);
-    // Pas de voisin : la rotation demandée est gardée.
-    expect(previewPlacement(s, 0, 0, 0, 'levier', 3).rotation).toBe(3);
+    // Pas de voisin : la sortie se tourne vers la sortie de l’étage (le levier en (0,0) sort à l’est).
+    expect(previewPlacement(s, 0, 0, 0, 'levier', 3)).toEqual({ rotation: 0, mirror: false });
   });
 
   it('le coût du suivant tient compte des exemplaires posés', () => {
@@ -95,4 +98,65 @@ describe('miroir à l’édition', () => {
     placeMechanism(t, 0, 1, 1, 'levier', 0, false);
     expect(mechanismAt(t.floors[0]!, 1, 1)?.mirror).toBe(true);
   });
+});
+
+describe('connexion automatique à la pose', () => {
+  it('amont : le mécanisme prend l’entrée qui reçoit la sortie du voisin ; aval : sa sortie vise un voisin', () => {
+    // Domino (1,2) vers le nord ; un domino posé en (1,1) reste dirigé vers le nord (entrée au sud).
+    const s = stateOf([floor(3, [['domino', 1, 2]])], 100);
+    expect(previewPlacement(s, 0, 1, 1, 'domino', 1)).toEqual({ rotation: 0, mirror: false });
+    // Un levier en (1,1) entre par le sud ; son voisin aval (2,1) accepte par l’ouest : sortie à l’est.
+    const t = stateOf(
+      [
+        floor(3, [
+          ['domino', 1, 2],
+          ['domino', 2, 1, 1],
+        ]),
+      ],
+      100,
+    );
+    expect(previewPlacement(t, 0, 1, 1, 'levier', 2)).toEqual({ rotation: 0, mirror: false });
+  });
+
+  it('la liaison amont l’emporte sur la direction de la sortie de l’étage', () => {
+    // Domino (1,2) sort au nord vers (1,1) ; un levier en (1,1) doit entrer par le sud même si la
+    // sortie de l’étage est au nord.
+    const s = stateOf([floor(3, [['domino', 1, 2]])], 100);
+    const p = previewPlacement(s, 0, 1, 1, 'levier', 1);
+    expect(p.rotation).toBe(0);
+  });
+
+  it('l’entrée de l’étage alimente la colonne centrale jusqu’au premier mécanisme', () => {
+    const s = stateOf([floor(3, [])], 100);
+    // Rien en (1,2) : un domino posé en (1,1) est alimenté par l’entrée (côté sud).
+    expect(previewPlacement(s, 0, 1, 1, 'domino', 3).rotation).toBe(0);
+  });
+
+  it('après la pose, la machine atteint la lampe : chaîne construite case par case', () => {
+    const s = stateOf([floor(3, [])], 1000);
+    placeMechanism(s, 0, 1, 2, 'domino', 2);
+    placeMechanism(s, 0, 1, 1, 'rampe', 1);
+    placeMechanism(s, 0, 1, 0, 'domino', 3);
+    expect(passageOf(s).reached).toBe(true);
+    expect(passageOf(s).length).toBe(3);
+  });
+});
+
+describe('règle towardExit : sans amont ni aval, la sortie rapproche de la sortie de l’étage', () => {
+  it.each([
+    ['domino', 2, false],
+    ['levier', 1, false],
+    ['levier', 3, true],
+  ] as const)(
+    '%s demandé en rotation %i (miroir %s) : la case de sortie est plus proche',
+    (id, rotation, mirror) => {
+      const s = stateOf([floor(5, [])], 100);
+      const { rotation: r, mirror: m } = previewPlacement(s, 0, 3, 3, id, rotation, mirror);
+      const side = orientDir(MECHANISMS[id].outputs[0]!, r, m);
+      const next = { x: 3 + DELTA[side].dx, y: 3 + DELTA[side].dy };
+      const exit = exitCell(5);
+      const dist = (p: { x: number; y: number }) => Math.abs(p.x - exit.x) + Math.abs(p.y - exit.y);
+      expect(dist(next)).toBeLessThan(dist({ x: 3, y: 3 }));
+    },
+  );
 });

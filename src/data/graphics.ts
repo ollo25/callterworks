@@ -124,3 +124,19 @@ export const ANIM = {
     bellCycles: 2.5,
   },
 } as const;
+
+/** Voisinage dans l'éditeur : barres de liaison (vert), flèche d'entrée (laiton) et de sortie (vert) de
+ * l'étage ; tailles en cases. */
+export const LINKS = {
+  linkColor: 0x58c46a,
+  entryColor: 0xe0b84f,
+  exitColor: 0x58c46a,
+  opacity: 0.9,
+  barWidth: 0.12,
+  barLength: 0.36,
+  arrowSize: 0.2,
+  /** Distance de la flèche au bord de la grille, hors de la grille. */
+  markerOffset: 0.18,
+  /** Hauteur au-dessus du sol de l'étage. */
+  lift: 0.06,
+} as const;

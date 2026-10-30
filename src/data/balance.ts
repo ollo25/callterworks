@@ -79,7 +79,9 @@ export const START = {
 /** Orientation automatique de la pose : points gagnés par liaison (à égalité, la rotation demandée est gardée). */
 export const AUTO_ORIENT = {
   /** Une entrée reçoit une sortie voisine (ou l'entrée de l'étage, côté S). */
-  linkInput: 2,
+  linkInput: 10,
   /** Une sortie atteint une entrée voisine (ou la sortie de l'étage, côté N). */
-  linkOutput: 2,
+  linkOutput: 4,
+  /** Sans liaison, la sortie rapproche de la sortie de l'étage. */
+  towardExit: 1,
 } as const;

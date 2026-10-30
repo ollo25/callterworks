@@ -85,20 +85,36 @@ export function compileMachine(floors: readonly Floor[]): Machine {
     return { kind: 'node', node: index, input };
   };
 
+  /** Entrée d'un étage : la réaction entre par le côté S de la case d'entrée et, si cette case est vide,
+   * tombe le long de la colonne centrale jusqu'au premier mécanisme (agrandir la grille ajoute une rangée
+   * vide côté entrée sans casser la machine). */
+  const floorEntry = (f: number): Target => {
+    const entry = entryCell((floors[f] as Floor).size);
+    for (let y = entry.y; y >= 0; y--) {
+      if (byCell[f]?.has(key(entry.x, y)) === true) return enter(f, entry.x, y, 'S');
+    }
+    return { kind: 'dead', at: { floor: f, x: entry.x, y: entry.y, side: 'S' } };
+  };
+
+  /** Où mène la sortie de l'étage `after` (−1 = le déclencheur) : l'entrée du prochain étage qui a des
+   * mécanismes, ou la tâche. Un étage vide est traversé directement par le tube, sans temps de plus. */
+  const route = (after: number): Link => {
+    let g = after + 1;
+    while (g < floors.length && (floors[g] as Floor).mechanisms.length === 0) g++;
+    if (g < floors.length) {
+      return { target: floorEntry(g), delay: after < 0 ? triggerTicks() : floorFallTicks() };
+    }
+    return { target: { kind: 'task' }, delay: (after < 0 ? triggerTicks() : 0) + taskFallTicks() };
+  };
+
   for (const node of nodes) {
     const floor = floors[node.floor] as Floor;
     const exit = exitCell(floor.size);
     for (const edge of node.outputs) {
       if (node.x === exit.x && node.y === exit.y && edge.side === 'N') {
-        const next = floors[node.floor + 1];
-        if (next === undefined) {
-          edge.target = { kind: 'task' };
-          edge.delay = taskFallTicks();
-        } else {
-          const entry = entryCell(next.size);
-          edge.target = enter(node.floor + 1, entry.x, entry.y, 'S');
-          edge.delay = floorFallTicks();
-        }
+        const next = route(node.floor);
+        edge.target = next.target;
+        edge.delay = next.delay;
       } else {
         const d = DELTA[edge.side];
         edge.target = enter(node.floor, node.x + d.dx, node.y + d.dy, OPPOSITE[edge.side]);
@@ -106,9 +122,7 @@ export function compileMachine(floors: readonly Floor[]): Machine {
     }
   }
 
-  const first = floors[0];
-  const entry = first === undefined ? { x: 0, y: 0 } : entryCell(first.size);
-  return { nodes, trigger: { target: enter(0, entry.x, entry.y, 'S'), delay: triggerTicks() } };
+  return { nodes, trigger: route(-1) };
 }
 
 /** Mécanisme démarré à ce tick du passage. */

@@ -29,15 +29,15 @@ src/
     state.ts       état complet (sérialisable) : pièces, étages { size, mechanisms: PlacedMechanism[] } avec PlacedMechanism = { id, x, y, rotation, mirror } ; createInitialState pose START.machine
     grid.ts        directions (rotateDir, mirrorDir, orientDir = miroir puis rotation, OPPOSITE, DELTA), inGrid, case d'entrée (mid, size−1, côté S) et de sortie (mid, 0, côté N)
     timing.ts      source unique des durées, en ticks entiers : mechanismTicks, triggerTicks, floorFallTicks, taskFallTicks, rearmTicks, ticksToSeconds (valeurs dans data/)
-    machine.ts     compileMachine(floors) : graphe de déclenchements (nœud par mécanisme, arêtes par sortie avec délai, déclencheur fixe, tâche fixe) ; propagation d'un passage : startPassage / stepPassage / isFinished (incrémental, utilisé par tick.ts) et runPassage / summarize (utilisés par economy.ts) ; PassageResult { reached, taskTick, fires, length, kinds, comboTicks, scoreFactors, broken } ; broken = case où la chaîne casse
+    machine.ts     compileMachine(floors) : graphe (un étage sans mécanisme est traversé directement par le tube ; l'entrée d'un étage tombe le long de la colonne centrale jusqu'au premier mécanisme) de déclenchements (nœud par mécanisme, arêtes par sortie avec délai, déclencheur fixe, tâche fixe) ; propagation d'un passage : startPassage / stepPassage / isFinished (incrémental, utilisé par tick.ts) et runPassage / summarize (utilisés par economy.ts) ; PassageResult { reached, taskTick, fires, length, kinds, comboTicks, scoreFactors, broken } ; broken = case où la chaîne casse
     economy.ts     passageOf(state), passageScore (BASE × longueur × variété × combos × levelMultiplier), cycleTicks, incomePerSecond / incomeOf (exact), coûts (mechanismCost, floorCost, gridExpandCost)
     tick.ts        tick(state, sim) : joue le passage tick par tick (propagation de machine.ts, crédit du score quand la tâche est déclenchée, réarmement, relance) ; createSim(), invalidateMachine(sim) ; SimState non sauvegardé ; sim.events : fired (FireEvent : étage, case, type, tick) et reached (ticks où la tâche est atteinte), que le rendu vide ; completed, cashedValue
     prestige.ts    (à venir) Grande Démonstration, brevets
     offline.ts     catchUp(state, secondes) : crédite revenu/s × secondes (sans plafond pour l'instant)
     save.ts        sérialisation versionnée (version 4) + migrations (v2 → v3 : état de départ v2 ; v3 → v4 : miroir, levierG → levier en miroir) ; lecture bornée (taille de grille, cases)
     numbers.ts     enveloppe break_eternity + formatage
-    shop.ts        achats : nouvel étage, agrandir la grille (canBuy, buy, previewPurchase : revenu/s avant/après sur une copie) ; poser un mécanisme = edit.ts au prix de economy.mechanismCost ; l'appelant appelle invalidateMachine
-    edit.ts        poser / tourner / supprimer un mécanisme (EditResult) ; orientation automatique de la pose (liaisons avec les voisins et les bords de l'étage) ; previewPlacement ; l'appelant appelle invalidateMachine
+    shop.ts        achats : nouvel étage (vide, traversé par le tube : ni cassure ni pénalité), agrandir la grille (rangée vide côté entrée, mécanismes décalés en x : la machine reste reliée) ; canBuy, buy, previewPurchase ; poser un mécanisme = edit.ts au prix de economy.mechanismCost ; l'appelant appelle invalidateMachine
+    edit.ts        poser / tourner / basculer le miroir / supprimer un mécanisme (EditResult) ; connexion automatique à la pose (bestOrientation sur les 8 orientations : liaison amont ×10, liaison aval ×4, sinon sortie qui rapproche de la sortie de l'étage ×1, à égalité l'orientation demandée ; poids dans data/balance.ts AUTO_ORIENT) ; fedByEntry ; previewPlacement (aperçu fantôme) ; l'appelant appelle invalidateMachine
   data/        tout le contenu et l'équilibrage, aucune logique
     mechanisms.ts  les 6 mécanismes posables (domino, rampe, levier, seau, ballon, cloche) + fourche et porte ET (`available: false`) : durée en ticks, entrées, sorties (orientation de base), coût, `scoreMultiplier` (cloche = 1 + BELL_BONUS ; la logique multiplie le score par ce champ pour chaque exemplaire déclenché)
     task.ts  tâche finale fixe : nom, objet (lampe), durée d'allumage
@@ -55,6 +55,7 @@ src/
     instances.ts   MechanismInstances : tous les mécanismes en InstancedMesh (un appel de rendu par couple géométrie/matériau, ~25 au total) ; matrices recalculées seulement quand p change
     lamp.ts        lampe de bureau (pied, bras, abat-jour, ampoule, halo dégradé généré en code, lumière ponctuelle) ; setLevel(0..1)
     follow.ts      CameraFollow : caméra qui suit le centre des mécanismes actifs (touche C, bouton du HUD) ; toute manipulation OrbitControls la désactive
+    links.ts       LinkOverlay (éditeur) : barres vertes sur les liaisons valides, flèche d'entrée (laiton) et de sortie (verte) de l'étage ; reconstruit seulement quand l'étage édité ou la machine change
     tower.ts       buildTower(floors, broken) : dalles, instances des mécanismes, déclencheur, lampe, tubes, marque de cassure ; ghostObject (aperçu de l'éditeur) ; floorOfHit (clic sur une dalle ou une instance)
     editor.ts      FloorEditor : clic sur un étage → vue de dessus, case survolée, aperçu fantôme
     floorPreview.ts surlignage de l'étage visé par « Agrandir »
@@ -79,7 +80,8 @@ docs/          plan.md, progress.md, decisions
 - Animation d'un mécanisme : p = (T − départ) / durée, T = sim.now + alpha ; elle finit au tick exact où la machine déclenche le suivant. Réarmement : retour à 0 pendant `rearmTicks` à partir du tick où la lampe est atteinte.
 - Tous les mécanismes sont instanciés : environ 75 appels de rendu pour 3 étages 6×6 pleins (`?debug&fill` les affiche) contre 28 pour la machine de départ.
 - Mesure de sonie : `tests/audio/loudness.html` (voir docs/environnement.md) ; critère : écart ≤ 3 dB, crête < 0 dBFS.
-- Essais : `?machine=N` (machine fixe de sim/machines.ts), `?cam=x,y,z,tx,ty,tz`, `?fill`, `?debug`.
+- Éditeur : la cassure (core/machine.ts, `broken`) est marquée en rouge sur la case et décrite dans le panneau ; le HUD du haut et le panneau de droite ne recouvrent jamais la grille (PANEL_RESERVE_PX, TOP_RESERVE_PX dans render/editor.ts).
+- Essais : `?coins=N`, `?machine=N` (machine fixe de sim/machines.ts), `?cam=x,y,z,tx,ty,tz`, `?fill`, `?debug`.
 
 ## Économie (formules, dans core/economy.ts)
 

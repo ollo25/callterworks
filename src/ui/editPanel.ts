@@ -4,7 +4,8 @@ import { formatSeconds } from '../core/timing.ts';
 import type { EditResult } from '../core/edit.ts';
 import { mechanismCost } from '../core/economy.ts';
 import { MECHANISMS } from '../data/mechanisms.ts';
-import { MECHANISM_NAMES } from '../data/texts.ts';
+import type { BreakPoint } from '../core/machine.ts';
+import { EDIT_BROKEN, EDIT_BROKEN_OTHER, EDIT_COMPLETE, MECHANISM_NAMES } from '../data/texts.ts';
 import { formatCost } from '../core/numbers.ts';
 import type { GameState } from '../core/state.ts';
 import type { Action } from '../input/actions.ts';
@@ -29,18 +30,21 @@ export class EditPanel {
   private readonly buttons: HTMLButtonElement[] = [];
   private readonly info = document.createElement('div');
   private readonly message = document.createElement('div');
+  private readonly status = document.createElement('div');
   private last = '';
 
   constructor(
     private readonly editor: FloorEditor,
     onAction: (a: Action) => void,
+    /** Où la chaîne casse (core/machine.ts), null si la lampe est atteinte. */
+    private readonly broken: () => BreakPoint | null,
   ) {
     this.root.className = 'edit-panel';
     const pieces = document.createElement('div');
     pieces.className = 'edit-pieces';
     editor.palette.forEach((_, slot) => {
       const b = document.createElement('button');
-      b.addEventListener('click', () => onAction({ type: 'selectPiece', slot }));
+      b.addEventListener('click', () => onAction({ type: 'selectMechanism', slot }));
       this.buttons.push(b);
       pieces.appendChild(b);
     });
@@ -51,7 +55,8 @@ export class EditPanel {
     help.className = 'edit-help';
     help.textContent = HELP;
     this.message.className = 'edit-message';
-    this.root.append(this.title, pieces, this.info, this.message, help, back);
+    this.status.className = 'edit-status';
+    this.root.append(this.title, pieces, this.info, this.status, this.message, help, back);
     this.root.hidden = true;
     document.body.appendChild(this.root);
   }
@@ -59,6 +64,7 @@ export class EditPanel {
   /** À chaque image ; ne touche au DOM que si le contenu change. */
   update(state: GameState): void {
     const e = this.editor;
+    const brokenAt = this.broken();
     const costs = e.palette.map((id) => formatCost(mechanismCost(state, id)));
     const key = [
       e.floor,
@@ -68,6 +74,9 @@ export class EditPanel {
       e.lastResult,
       e.hovered?.x,
       e.hovered?.y,
+      brokenAt?.floor,
+      brokenAt?.x,
+      brokenAt?.y,
       ...costs,
     ].join('|');
     if (key === this.last) return;
@@ -89,6 +98,13 @@ export class EditPanel {
         ? ''
         : `${MECHANISM_NAMES[selected]} : ${formatSeconds(MECHANISMS[selected].durationTicks)} s · `;
     this.info.textContent = `${chosen}Rotation : ${e.rotation * 90}°${e.mirror ? ' · miroir' : ''} · Case : ${cell}`;
+    const situation =
+      brokenAt === null
+        ? EDIT_COMPLETE
+        : brokenAt.floor === e.floor
+          ? EDIT_BROKEN
+          : EDIT_BROKEN_OTHER.replace('{n}', String(brokenAt.floor + 1));
     this.message.textContent = e.lastResult === null ? '' : MESSAGES[e.lastResult];
+    this.status.textContent = situation;
   }
 }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { GRID_MAX_SIZE, GRID_START_SIZE } from '../src/data/balance.ts';
-import { incomePerSecond } from '../src/core/economy.ts';
+import { incomePerSecond, passageOf } from '../src/core/economy.ts';
 import { buy, canBuy, previewPurchase, purchaseCost } from '../src/core/shop.ts';
 import { createInitialState } from '../src/core/state.ts';
 
@@ -33,9 +33,24 @@ describe('boutique', () => {
     const before = incomePerSecond(s);
     const pv = previewPurchase(s, { kind: 'floor' });
     expect(pv.incomeBefore.eq(before)).toBe(true);
-    // Un étage vide casse la chaîne : le revenu tombe à 0 tant qu’il n’est pas construit.
-    expect(pv.incomeAfter.toNumber()).toBe(0);
+    // Un étage vide est traversé par le tube : ni cassure ni pénalité.
+    expect(pv.incomeAfter.eq(before)).toBe(true);
     expect(s.floors).toHaveLength(1);
     expect(s.coins.toNumber()).toBe(0);
+  });
+
+  it('agrandir la grille garde la chaîne : même passage avant et après, à chaque agrandissement', () => {
+    const s = createInitialState();
+    s.coins = purchaseCost(s, { kind: 'grid', floor: 0 }).mul(1e9);
+    const before = passageOf(s);
+    expect(before.reached).toBe(true);
+    while (canBuy(s, { kind: 'grid', floor: 0 }) === 'ok') {
+      buy(s, { kind: 'grid', floor: 0 });
+      const after = passageOf(s);
+      expect(after.reached).toBe(true);
+      expect(after.taskTick).toBe(before.taskTick);
+      expect(after.length).toBe(before.length);
+    }
+    expect(s.floors[0]?.size).toBe(GRID_MAX_SIZE);
   });
 });
