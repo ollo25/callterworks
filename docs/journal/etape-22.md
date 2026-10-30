@@ -36,3 +36,4 @@ Les 6 mécanismes et la lampe en 3D (jouets en bois et laiton, silhouettes recon
 - Créés : render/easing.ts, animation.ts, models.ts, instances.ts, lamp.ts, follow.ts ; audio/synth.ts ; tests/audio/loudness.html et .ts, tests easing, animation, audio-data.
 - Modifiés : render/tower.ts (réécrit), editor.ts ; audio/sfx.ts (réécrit) ; data/audio, graphics, task, texts ; ui/hud.ts ; input/actions.ts ; main.ts ; core/tick.ts ; index.html ; docs/architecture.md, environnement.md.
 - **Fin** : 2026-10-30 16:23 UTC. Quota à la fin : 5 h 79 %, 7 j 26 %.
+- **Commit** : 4dc81fe.
