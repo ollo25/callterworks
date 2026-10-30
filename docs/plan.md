@@ -168,6 +168,15 @@ Les 6 mécanismes et la tâche en 3D, style « jouets en bois et laiton », silh
 Poser les mécanismes sur la grille, connexion automatique entrée → sortie (comme l'orientation automatique de l'étape 15), case où la chaîne casse surlignée, voisinage visible.
 **Vérifier** : construire une chaîne complète à la souris (Playwright) ; tests de l'éditeur.
 
+### 23b. Choix de la direction artistique (DA)
+
+L'utilisateur n'a pas de compétence en art : il choisit à l'œil entre des options rendues dans le vrai jeu. Rendre la même machine (les 6 mécanismes et la tâche) en 3 styles, accessibles par `?da=a`, `?da=b`, `?da=c`, avec une capture de chaque dans le journal :
+- **a. Jouets en bois peints** : bois clair, couleurs de jouets, formes arrondies, lumière douce (esprit diorama chaleureux).
+- **b. Cartoon à contours** : couleurs franches et plates, contour noir épais (toon shading) ; cohérent avec les packs 3D low-poly libres (Kenney, Quaternius).
+- **c. Plan d'ingénieur vivant** : fond de plan bleu ou papier, mécanismes en traits nets, une seule couleur d'accent qui s'allume quand la réaction passe.
+Contraintes communes : chaque objet reconnaissable sans légende, ≥ 60 i/s, ne pas ressembler aux interfaces bleu foncé des clones idle.
+**Point d'arrêt court** : l'agent montre les 3 captures et demande à l'utilisateur de choisir (une seule question, choix a/b/c). Puis il supprime les styles non retenus et note la DA en haut de docs/decisions.md et dans docs/concept.md.
+
 ### 24. Première couche incrémentale
 
 Achats (nouveaux mécanismes, réarmement plus rapide) et **montée en niveau des mécanismes à l'usage**, visible (bois → laiton → or). Simulateur adapté : un robot « stratégie » et un robot naïf (le moins cher) ; le robot naïf doit perdre nettement.
