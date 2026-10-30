@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import {
   ARROW,
   BREAK_MARK,
+  LAMP,
   LINK_TUBE,
   MECHANISM_BOX,
   MECHANISM_COLORS,
@@ -11,6 +12,9 @@ import {
   TOWER_MATERIALS as TM,
 } from '../data/graphics.ts';
 import { MECHANISMS, type Dir, type MechanismId } from '../data/mechanisms.ts';
+import { TASK } from '../data/task.ts';
+import { TICKS_PER_SECOND } from '../data/balance.ts';
+import { mirrorDir } from '../core/grid.ts';
 import type { BreakPoint } from '../core/machine.ts';
 import type { Floor, Rotation } from '../core/state.ts';
 import {
@@ -94,6 +98,7 @@ export function mechanismObject(
   rotation: Rotation,
   floorIndex: number,
   material?: THREE.Material,
+  mirror = false,
 ): THREE.Group {
   const group = new THREE.Group();
   const box = new THREE.Mesh(
@@ -107,7 +112,8 @@ export function mechanismObject(
   );
   box.userData.box = true;
   group.add(box);
-  for (const out of MECHANISMS[id].outputs) {
+  for (const base of MECHANISMS[id].outputs) {
+    const out = mirror ? mirrorDir(base) : base;
     const a = new THREE.Mesh(geo.arrow, mat.arrow);
     a.position.set(ARROW_POS[out].x, MECHANISM_BOX.height + ARROW_LIFT, ARROW_POS[out].z);
     a.rotation.y = ARROW_ANGLE[out];
@@ -156,6 +162,8 @@ export interface TowerView {
   boxes: Map<string, THREE.Mesh>;
   /** Début (ms) de l'éclairage en cours de chaque mécanisme. */
   flashes: Map<string, number>;
+  /** La lampe de la tâche finale et l'instant (ms) où elle a été allumée ; null = éteinte. */
+  lamp: { mesh: THREE.Mesh; litAt: number | null };
 }
 
 export function boxKey(floor: number, x: number, y: number): string {
@@ -181,7 +189,7 @@ export function buildTower(floors: readonly Floor[], broken: BreakPoint | null):
     group.add(grid);
 
     for (const m of floor.mechanisms) {
-      const obj = mechanismObject(m.id, m.rotation, f);
+      const obj = mechanismObject(m.id, m.rotation, f, undefined, m.mirror);
       at(obj, cellPoint(f, size, m.x, m.y));
       obj.userData[FLOOR_KEY] = f;
       group.add(obj);
@@ -205,7 +213,12 @@ export function buildTower(floors: readonly Floor[], broken: BreakPoint | null):
   group.add(
     at(new THREE.Mesh(geo.trigger, mat.brass), { ...ends.trigger, y: ends.trigger.y + 0.2 }),
   );
-  group.add(at(new THREE.Mesh(geo.task, mat.brass), { ...ends.task, y: ends.task.y - 0.15 }));
+  const lamp = new THREE.Mesh(
+    geo.task,
+    new THREE.MeshStandardMaterial({ color: LAMP.offColor, roughness: 0.5, metalness: 0.2 }),
+  );
+  lamp.userData.lamp = true;
+  group.add(at(lamp, { ...ends.task, y: ends.task.y - 0.15 }));
   // Tubes : déclencheur → entrée du haut, sortie d'un étage → entrée du suivant, sortie du bas → tâche.
   const first = floors[0];
   if (first !== undefined) group.add(pipe(ends.trigger, entryPoint(0, first.size)));
@@ -228,6 +241,7 @@ export function buildTower(floors: readonly Floor[], broken: BreakPoint | null):
     bottom: ends.task.y - 0.3,
     boxes,
     flashes: new Map(),
+    lamp: { mesh: lamp, litAt: null },
   };
 }
 
@@ -236,8 +250,20 @@ export function flashMechanism(view: TowerView, key: string, now: number): void 
   view.flashes.set(key, now);
 }
 
-/** À chaque image : fait décroître l'éclairage des mécanismes déclenchés. */
+/** Allume la lampe (la chaîne vient de l'atteindre) à l'instant `now` (ms). */
+export function lightLamp(view: TowerView, now: number): void {
+  view.lamp.litAt = now;
+}
+
+/** À chaque image : fait décroître l'éclairage des mécanismes déclenchés ; éteint la lampe après TASK.litTicks. */
 export function updateFlashes(view: TowerView, now: number): void {
+  const lampMaterial = view.lamp.mesh.material;
+  if (lampMaterial instanceof THREE.MeshStandardMaterial) {
+    const litMs = (TASK.litTicks * 1000) / TICKS_PER_SECOND;
+    const lit = view.lamp.litAt !== null && now - view.lamp.litAt < litMs;
+    lampMaterial.emissive.setHex(lit ? LAMP.litColor : 0x000000);
+    lampMaterial.emissiveIntensity = lit ? LAMP.litIntensity : 0;
+  }
   for (const [key, start] of view.flashes) {
     const box = view.boxes.get(key);
     const k = 1 - (now - start) / MECHANISM_FLASH.durationMs;
@@ -265,7 +291,10 @@ export function disposeTower(view: TowerView): void {
   view.group.traverse((obj) => {
     if (obj instanceof THREE.Mesh) {
       if (!shared.includes(obj.geometry)) obj.geometry.dispose();
-      if (obj.userData.box === true && obj.material instanceof THREE.Material)
+      if (
+        (obj.userData.box === true || obj.userData.lamp === true) &&
+        obj.material instanceof THREE.Material
+      )
         obj.material.dispose();
     }
     if (obj instanceof THREE.GridHelper) obj.dispose();

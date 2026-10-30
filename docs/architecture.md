@@ -26,20 +26,21 @@ La **logique du jeu ne dépend jamais du rendu**. Le rendu lit l'état et l'affi
 ```
 src/
   core/        logique pure, testable sans écran
-    state.ts       état complet (sérialisable) : pièces, étages { size, mechanisms: PlacedMechanism[] } ; createInitialState pose START.machine
-    grid.ts        directions (rotateDir, OPPOSITE, DELTA), inGrid, case d'entrée (mid, size−1, côté S) et de sortie (mid, 0, côté N)
+    state.ts       état complet (sérialisable) : pièces, étages { size, mechanisms: PlacedMechanism[] } avec PlacedMechanism = { id, x, y, rotation, mirror } ; createInitialState pose START.machine
+    grid.ts        directions (rotateDir, mirrorDir, orientDir = miroir puis rotation, OPPOSITE, DELTA), inGrid, case d'entrée (mid, size−1, côté S) et de sortie (mid, 0, côté N)
     timing.ts      source unique des durées, en ticks entiers : mechanismTicks, triggerTicks, floorFallTicks, taskFallTicks, rearmTicks, ticksToSeconds (valeurs dans data/)
-    machine.ts     compileMachine(floors) : graphe de déclenchements (nœud par mécanisme, arêtes par sortie avec délai, déclencheur fixe, tâche fixe) ; propagation d'un passage : startPassage / stepPassage / isFinished (incrémental, utilisé par tick.ts) et runPassage / summarize (utilisés par economy.ts) ; PassageResult { reached, taskTick, fires, length, kinds, comboTicks, broken } ; broken = case où la chaîne casse
+    machine.ts     compileMachine(floors) : graphe de déclenchements (nœud par mécanisme, arêtes par sortie avec délai, déclencheur fixe, tâche fixe) ; propagation d'un passage : startPassage / stepPassage / isFinished (incrémental, utilisé par tick.ts) et runPassage / summarize (utilisés par economy.ts) ; PassageResult { reached, taskTick, fires, length, kinds, comboTicks, scoreFactors, broken } ; broken = case où la chaîne casse
     economy.ts     passageOf(state), passageScore (BASE × longueur × variété × combos × levelMultiplier), cycleTicks, incomePerSecond / incomeOf (exact), coûts (mechanismCost, floorCost, gridExpandCost)
     tick.ts        tick(state, sim) : joue le passage tick par tick (propagation de machine.ts, crédit du score quand la tâche est déclenchée, réarmement, relance) ; createSim(), invalidateMachine(sim) ; SimState non sauvegardé ; sim.events : fired (FireEvent : étage, case, type, tick ; le rendu vide la liste), completed, cashedValue
     prestige.ts    (à venir) Grande Démonstration, brevets
     offline.ts     catchUp(state, secondes) : crédite revenu/s × secondes (sans plafond pour l'instant)
-    save.ts        sérialisation versionnée (version 3) + migrations (v2 → v3 : état de départ v2)
+    save.ts        sérialisation versionnée (version 4) + migrations (v2 → v3 : état de départ v2 ; v3 → v4 : miroir, levierG → levier en miroir) ; lecture bornée (taille de grille, cases)
     numbers.ts     enveloppe break_eternity + formatage
     shop.ts        achats : nouvel étage, agrandir la grille (canBuy, buy, previewPurchase : revenu/s avant/après sur une copie) ; poser un mécanisme = edit.ts au prix de economy.mechanismCost ; l'appelant appelle invalidateMachine
     edit.ts        poser / tourner / supprimer un mécanisme (EditResult) ; orientation automatique de la pose (liaisons avec les voisins et les bords de l'étage) ; previewPlacement ; l'appelant appelle invalidateMachine
   data/        tout le contenu et l'équilibrage, aucune logique
-    mechanisms.ts  types de mécanismes : durée en ticks, entrées, sorties (orientation de base), coût, `available` (false = modèle et tests seulement : fourche, porte ET, levier gauche)
+    mechanisms.ts  les 6 mécanismes posables (domino, rampe, levier, seau, ballon, cloche) + fourche et porte ET (`available: false`) : durée en ticks, entrées, sorties (orientation de base), coût, `scoreMultiplier` (cloche = 1 + BELL_BONUS ; la logique multiplie le score par ce champ pour chaque exemplaire déclenché)
+    task.ts  tâche finale fixe : nom, objet (lampe), durée d'allumage
     balance.ts  graphics.ts  audio.ts  texts.ts  geometry.ts  (autres données)
   sim/
     machines.ts    machines fixes (courte, longue, avec fourche et porte ET)
@@ -48,7 +49,7 @@ src/
   render/      Three.js : scène, tour, vue édition d'étage, caméra
     path.ts        cases ↔ points 3D (cellPoint, worldToCell, floorLevel, floorFlipped, entryPoint, exitPoint, towerEnds), étages impairs tournés de 180°
     scene.ts       renderer, caméra orbitale (OrbitControls), lumières, redimensionnement
-    tower.ts       buildTower(floors, broken) : dalles, mécanismes en boîtes colorées (provisoire) avec flèches de sortie, déclencheur, tâche, tubes ; flashMechanism / updateFlashes (éclairage bref d'un mécanisme déclenché) ; marque de cassure
+    tower.ts       buildTower(floors, broken) : dalles, mécanismes en boîtes colorées (provisoire) avec flèches de sortie, déclencheur, lampe (tâche finale, s’éclaire via lightLamp), tubes ; miroir des flèches ; flashMechanism / updateFlashes (éclairage bref d'un mécanisme déclenché) ; marque de cassure
     editor.ts      FloorEditor : clic sur un étage → vue de dessus, case survolée, aperçu fantôme
     floorPreview.ts surlignage de l'étage visé par « Agrandir »
   audio/       sfx.ts : sons provisoires synthétisés (Web Audio) : fire (mécanisme déclenché), cash (tâche payée)

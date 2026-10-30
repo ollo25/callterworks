@@ -32,6 +32,7 @@ Phase 2 – Mini-prototype « machine de Rube Goldberg », branche `rube-goldber
 - Étape 18 (2026-10-28) : phrase sous chaque achat (src/data/texts.ts), « Agrandir l'étage N » + étage surligné au survol et au focus (render/floorPreview.ts, boutons grisés focalisables via aria-disabled), compteur des billes bonus visible qui clignote au refus, variations de hauteur et de gain des sons. Test (183), lint, build, prettier, sim inchangée ; 60 i/s avec 1 000 billes.
 - Étape 19 (2026-10-28) : `docs/test-joueurs.md` mis à jour pour la phase 1b. Fin de la phase 1b côté agent : en attente de la revue rapide et du test avec 3 personnes.
 - Étape 20 (2026-10-30) : branche `rube-goldberg` ; modèle des mécanismes (core/grid, timing, machine : graphe, fourche, porte ET, cassure), score longueur × variété × combos, revenu exact = tick (< 1e-9), sauvegarde v3 ; billes, ascenseur, anneau retirés ; rendu provisoire en boîtes. Test (113), lint, build, prettier, sim ; 60 i/s.
+- Étape 21 (2026-10-30) : 6 mécanismes (domino, bille sur rampe, levier avec miroir, seau, ballon, cloche amplificatrice), tâche « allumer une lampe », réarmement automatique ; sauvegarde v4 ; durées affichées. Test (134), lint, build, prettier, sim (six mécanismes 4,72/s) ; 60 i/s.
 - (v1) Sur 1 étage 3×3, le revenu plafonnait à ~35/s à 30 min : 100/s et 1 K/s attendent la grille et les étages.
 
 ## En cours

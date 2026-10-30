@@ -43,11 +43,14 @@ export function comboFactor(comboTicks: number): Num {
 /** Score d'un passage ; 0 si la tâche n'est pas atteinte. */
 export function passageScore(state: GameState, result: PassageResult): Num {
   if (!result.reached) return num(0);
-  return num(SCORE.baseScore)
+  let score = num(SCORE.baseScore)
     .mul(result.length)
     .mul(varietyFactor(result.kinds))
     .mul(comboFactor(result.comboTicks))
     .mul(levelMultiplier(state));
+  // Amplificateurs : champ `scoreMultiplier` des types déclenchés (cloche…).
+  for (const factor of result.scoreFactors) score = score.mul(factor);
+  return score;
 }
 
 /** Ticks entre deux déclenchements du départ : durée de la chaîne + réarmement ; null si non atteinte

@@ -5,6 +5,8 @@ export type Action =
   /** Clic principal : ouvre l'étage visé (vue 3D) ou pose le mécanisme choisi (vue d'édition). */
   | { type: 'select' }
   | { type: 'rotate' }
+  /** Miroir est ↔ ouest (touche T). */
+  | { type: 'mirror' }
   | { type: 'remove' }
   | { type: 'exitEdit' }
   | { type: 'toggleMute' }
@@ -29,6 +31,7 @@ const CLICK_MAX_MOVE_PX = 5;
 
 const KEYS: Record<string, Action> = {
   KeyR: { type: 'rotate' },
+  KeyT: { type: 'mirror' },
   Delete: { type: 'remove' },
   Backspace: { type: 'remove' },
   Escape: { type: 'exitEdit' },
@@ -38,6 +41,8 @@ const KEYS: Record<string, Action> = {
   Digit2: { type: 'selectPiece', slot: 1 },
   Digit3: { type: 'selectPiece', slot: 2 },
   Digit4: { type: 'selectPiece', slot: 3 },
+  Digit5: { type: 'selectPiece', slot: 4 },
+  Digit6: { type: 'selectPiece', slot: 5 },
 };
 
 /** Souris : clic gauche = select, Maj + clic gauche = remove, clic droit = rotate. */

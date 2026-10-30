@@ -1,22 +1,14 @@
 // Panneau de l'édition d'étage (visible seulement en vue d'édition ; pièces et revenu : ui/hud.ts).
 // Chaque bouton envoie une action, comme le clavier et la souris.
+import { formatSeconds } from '../core/timing.ts';
 import type { EditResult } from '../core/edit.ts';
 import { mechanismCost } from '../core/economy.ts';
-import type { MechanismId } from '../data/mechanisms.ts';
+import { MECHANISMS } from '../data/mechanisms.ts';
+import { MECHANISM_NAMES } from '../data/texts.ts';
 import { formatCost } from '../core/numbers.ts';
 import type { GameState } from '../core/state.ts';
 import type { Action } from '../input/actions.ts';
 import type { FloorEditor } from '../render/editor.ts';
-
-// PROVISOIRE – noms des mécanismes génériques de l'étape 20 (les vrais : étape 21).
-const LABELS: Record<MechanismId, string> = {
-  domino: 'Domino',
-  rampe: 'Rampe',
-  levier: 'Levier',
-  levierG: 'Levier gauche',
-  fourche: 'Fourche',
-  porteET: 'Porte ET',
-};
 
 const MESSAGES: Record<EditResult, string> = {
   ok: '',
@@ -29,7 +21,7 @@ const MESSAGES: Record<EditResult, string> = {
 };
 
 const HELP =
-  'Clic : poser · Clic droit ou R : tourner · Maj + clic ou Suppr : supprimer · 1 à 3 : mécanisme · Échap : retour';
+  'Clic : poser · Clic droit ou R : tourner · Maj + clic ou Suppr : supprimer · 1 à 6 : mécanisme · T : miroir · Échap : retour';
 
 export class EditPanel {
   private readonly root = document.createElement('div');
@@ -72,6 +64,7 @@ export class EditPanel {
       e.floor,
       e.slot,
       e.rotation,
+      e.mirror,
       e.lastResult,
       e.hovered?.x,
       e.hovered?.y,
@@ -86,11 +79,16 @@ export class EditPanel {
     e.palette.forEach((id, slot) => {
       const b = this.buttons[slot];
       if (b === undefined) return;
-      b.textContent = `${slot + 1} · ${LABELS[id]} (${costs[slot] ?? ''})`;
+      b.textContent = `${slot + 1} · ${MECHANISM_NAMES[id]} ${formatSeconds(MECHANISMS[id].durationTicks)} s · ${costs[slot] ?? ''}`;
       b.classList.toggle('active', slot === e.slot);
     });
     const cell = e.hovered === null ? '—' : `${e.hovered.x}, ${e.hovered.y}`;
-    this.info.textContent = `Rotation : ${e.rotation * 90}° · Case : ${cell}`;
+    const selected = e.selected;
+    const chosen =
+      selected === undefined
+        ? ''
+        : `${MECHANISM_NAMES[selected]} : ${formatSeconds(MECHANISMS[selected].durationTicks)} s · `;
+    this.info.textContent = `${chosen}Rotation : ${e.rotation * 90}°${e.mirror ? ' · miroir' : ''} · Case : ${cell}`;
     this.message.textContent = e.lastResult === null ? '' : MESSAGES[e.lastResult];
   }
 }

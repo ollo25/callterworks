@@ -5,7 +5,7 @@
 // (mid, size−1) côté S de l'étage suivant, après un temps de chute fixe ; sortie du dernier étage → tâche.
 // Le passage s'arrête quand la tâche est déclenchée : seuls les mécanismes démarrés jusque-là comptent.
 import { MECHANISMS, type Dir, type MechanismId } from '../data/mechanisms.ts';
-import { DELTA, entryCell, exitCell, inGrid, OPPOSITE, rotateDir } from './grid.ts';
+import { DELTA, entryCell, exitCell, inGrid, OPPOSITE, orientDir } from './grid.ts';
 import type { Floor } from './state.ts';
 import { floorFallTicks, mechanismTicks, taskFallTicks, triggerTicks } from './timing.ts';
 
@@ -65,9 +65,9 @@ export function compileMachine(floors: readonly Floor[]): Machine {
         y: m.y,
         id: m.id,
         duration: mechanismTicks(m.id),
-        inputSides: type.inputs.map((d) => rotateDir(d, m.rotation)),
+        inputSides: type.inputs.map((d) => orientDir(d, m.rotation, m.mirror)),
         outputs: type.outputs.map((d) => ({
-          side: rotateDir(d, m.rotation),
+          side: orientDir(d, m.rotation, m.mirror),
           delay: 0,
           target: { kind: 'task' },
         })),
@@ -213,6 +213,8 @@ export interface PassageResult {
   kinds: number;
   /** Nombre de ticks où au moins 2 mécanismes se déclenchent ensemble. */
   comboTicks: number;
+  /** Facteurs de score (≠ 1) des mécanismes déclenchés, un par exemplaire (cloches…). */
+  scoreFactors: number[];
   /** Où la chaîne casse ; null si la tâche est atteinte. */
   broken: BreakPoint | null;
 }
@@ -222,8 +224,11 @@ export function summarize(run: PassageRun): PassageResult {
   const { machine, fires, taskTick } = run;
   const types = new Set<MechanismId>();
   const perTick = new Map<number, number>();
+  const scoreFactors: number[] = [];
   for (const f of fires) {
-    types.add((machine.nodes[f.node] as MachineNode).id);
+    const id = (machine.nodes[f.node] as MachineNode).id;
+    types.add(id);
+    if (MECHANISMS[id].scoreMultiplier !== 1) scoreFactors.push(MECHANISMS[id].scoreMultiplier);
     perTick.set(f.tick, (perTick.get(f.tick) ?? 0) + 1);
   }
   let comboTicks = 0;
@@ -237,6 +242,7 @@ export function summarize(run: PassageRun): PassageResult {
     length: fires.length,
     kinds: types.size,
     comboTicks,
+    scoreFactors,
     broken: reached ? null : findBreak(run),
   };
 }

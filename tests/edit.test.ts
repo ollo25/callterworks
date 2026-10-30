@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   canPlace,
   mechanismAt,
+  mirrorMechanism,
   placeMechanism,
   previewPlacement,
   removeMechanism,
@@ -64,5 +65,34 @@ describe('édition', () => {
     const s = stateOf([floor(3, [])], 100);
     placeMechanism(s, 0, 0, 0, 'domino', 0);
     expect(mechanismCost(s, 'domino').gt(num(2))).toBe(true);
+  });
+});
+
+describe('miroir à l’édition', () => {
+  it('mirrorMechanism bascule le miroir gratuitement', () => {
+    const s = stateOf([floor(3, [['levier', 0, 0]])], 0);
+    expect(mirrorMechanism(s, 0, 0, 0)).toBe('ok');
+    expect(mechanismAt(s.floors[0]!, 0, 0)?.mirror).toBe(true);
+    mirrorMechanism(s, 0, 0, 0);
+    expect(mechanismAt(s.floors[0]!, 0, 0)?.mirror).toBe(false);
+    expect(mirrorMechanism(s, 0, 2, 2)).toBe('empty');
+  });
+
+  it('la pose choisit le miroir qui relie la sortie du levier à un voisin', () => {
+    // Domino en (1,2) vers (1,1) ; domino en (0,1) tourné vers l’est : son entrée (ouest) est à
+    // gauche. Domino en (0,1) rotation 3 : entrée à l’est, donc le levier posé en (1,1) doit sortir
+    // à l’ouest, c’est-à-dire en miroir.
+    const t = stateOf(
+      [
+        floor(3, [
+          ['domino', 1, 2],
+          ['domino', 0, 1, 3],
+        ]),
+      ],
+      100,
+    );
+    expect(previewPlacement(t, 0, 1, 1, 'levier', 0, false)).toEqual({ rotation: 0, mirror: true });
+    placeMechanism(t, 0, 1, 1, 'levier', 0, false);
+    expect(mechanismAt(t.floors[0]!, 1, 1)?.mirror).toBe(true);
   });
 });

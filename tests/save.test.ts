@@ -11,7 +11,7 @@ describe('save', () => {
       floor(5, [
         ['fourche', 2, 2, 1],
         ['porteET', 2, 0, 3],
-        ['levierG', 3, 2, 2],
+        ['levier', 3, 2, 2, true],
       ]),
     ]);
     s.coins = num('1e50');
@@ -35,7 +35,7 @@ describe('save', () => {
   });
 
   it('ignore à la lecture les mécanismes de type inconnu, hors grille ou en double', () => {
-    const m = (id: string, x: number, y: number) => ({ id, x, y, rotation: 0 });
+    const m = (id: string, x: number, y: number) => ({ id, x, y, rotation: 0, mirror: false });
     const text = JSON.stringify({
       version: SAVE_VERSION,
       state: {
@@ -93,5 +93,55 @@ describe('save', () => {
     const out = deserialize('{"version":1,"state":{}}', migrations, 3);
     expect(out?.coins.toNumber()).toBe(9);
     expect(deserialize('{"version":1,"state":{}}', { 2: migrations[2]! }, 3)).toBeNull();
+  });
+});
+
+describe('save v4 : miroir', () => {
+  it('le miroir est sauvegardé et relu', () => {
+    const s = stateOf([
+      floor(3, [
+        ['levier', 1, 1, 2, true],
+        ['levier', 0, 0],
+      ]),
+    ]);
+    const back = deserialize(serialize(s));
+    expect(back?.floors[0]?.mechanisms.map((m) => m.mirror)).toEqual([true, false]);
+  });
+
+  it('refuse un mécanisme sans miroir en version 4', () => {
+    const bad = JSON.stringify({
+      version: SAVE_VERSION,
+      state: {
+        coins: '1',
+        floors: [{ size: 3, mechanisms: [{ id: 'domino', x: 0, y: 0, rotation: 0 }] }],
+      },
+    });
+    expect(deserialize(bad)).toBeNull();
+  });
+
+  it('migration v3 vers v4 : miroir ajouté, levierG devient un levier en miroir', () => {
+    const v3 = JSON.stringify({
+      version: 3,
+      state: {
+        coins: '42',
+        floors: [
+          {
+            size: 3,
+            mechanisms: [
+              { id: 'domino', x: 1, y: 2, rotation: 0 },
+              { id: 'levierG', x: 1, y: 1, rotation: 1 },
+              { id: 'levier', x: 0, y: 0, rotation: 2 },
+            ],
+          },
+        ],
+      },
+    });
+    const out = deserialize(v3);
+    expect(out?.coins.toNumber()).toBe(42);
+    expect(out?.floors[0]?.mechanisms).toEqual([
+      { id: 'domino', x: 1, y: 2, rotation: 0, mirror: false },
+      { id: 'levier', x: 1, y: 1, rotation: 1, mirror: true },
+      { id: 'levier', x: 0, y: 0, rotation: 2, mirror: false },
+    ]);
   });
 });

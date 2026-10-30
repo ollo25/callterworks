@@ -23,10 +23,16 @@ export const MECHANISM_BASE_COST = {
   domino: 2,
   rampe: 3,
   levier: 5,
-  levierG: 5,
+  ballon: 8,
+  seau: 12,
+  cloche: 20,
   fourche: 50,
   porteET: 50,
 } as const;
+
+// PROVISOIRE – réglé à l'étape 24
+/** Chaque cloche déclenchée dans un passage multiplie le score par (1 + BELL_BONUS). */
+export const BELL_BONUS = 0.2;
 
 /** Côté de la grille d'un étage, en cases. */
 export const GRID_START_SIZE = 3;
@@ -64,8 +70,16 @@ export const START = {
   floors: 1,
   /** Machine minimale posée sur l'étage du haut : une colonne de dominos, entrée au sud, sortie au nord. */
   machine: [
-    { id: 'domino', x: 1, y: 2, rotation: 0 },
-    { id: 'domino', x: 1, y: 1, rotation: 0 },
-    { id: 'domino', x: 1, y: 0, rotation: 0 },
+    { id: 'domino', x: 1, y: 2, rotation: 0, mirror: false },
+    { id: 'domino', x: 1, y: 1, rotation: 0, mirror: false },
+    { id: 'domino', x: 1, y: 0, rotation: 0, mirror: false },
   ],
+} as const;
+
+/** Orientation automatique de la pose : points gagnés par liaison (à égalité, la rotation demandée est gardée). */
+export const AUTO_ORIENT = {
+  /** Une entrée reçoit une sortie voisine (ou l'entrée de l'étage, côté S). */
+  linkInput: 2,
+  /** Une sortie atteint une entrée voisine (ou la sortie de l'étage, côté N). */
+  linkOutput: 2,
 } as const;

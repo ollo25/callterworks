@@ -9,7 +9,7 @@ import {
   type Rotation,
 } from './state.ts';
 
-export const SAVE_VERSION = 3;
+export const SAVE_VERSION = 4;
 const STORAGE_KEY = 'clatterworks-save';
 
 /** Transforme l'état brut de la version `from` en état brut de la version `from + 1`. */
@@ -32,6 +32,20 @@ export const MIGRATIONS: Migrations = {
   // v2 → v3 (concept v2, étape 20) : billes, ascenseur et anneaux n'existent plus ; la partie v1
   // repart d'un état de départ v2. Les préférences (limite d'images) sont hors sauvegarde.
   2: () => savedOf(createInitialState()),
+  // v3 → v4 (étape 21) : miroir par mécanisme ; `levierG` devient un levier en miroir (même orientation :
+  // sortie à l'ouest au lieu de l'est).
+  3: (raw) => {
+    if (!isRecord(raw) || !Array.isArray(raw.floors)) return raw;
+    const floors = (raw.floors as unknown[]).map((f) => {
+      if (!isRecord(f) || !Array.isArray(f.mechanisms)) return f;
+      const mechanisms = (f.mechanisms as unknown[]).map((m) => {
+        if (!isRecord(m)) return m;
+        return m.id === 'levierG' ? { ...m, id: 'levier', mirror: true } : { ...m, mirror: false };
+      });
+      return { ...f, mechanisms };
+    });
+    return { ...raw, floors };
+  },
 };
 
 export function serialize(state: GameState): string {
@@ -84,12 +98,20 @@ function toFloor(raw: unknown): Floor | null {
   const mechanisms: PlacedMechanism[] = [];
   const taken = new Set<string>();
   for (const m of raw.mechanisms as unknown[]) {
-    if (!isRecord(m) || !isInt(m.x) || !isInt(m.y) || !isRotation(m.rotation)) return null;
+    if (
+      !isRecord(m) ||
+      !isInt(m.x) ||
+      !isInt(m.y) ||
+      !isRotation(m.rotation) ||
+      typeof m.mirror !== 'boolean'
+    ) {
+      return null;
+    }
     if (!isMechanismId(m.id) || m.x < 0 || m.y < 0 || m.x >= size || m.y >= size) continue;
     const key = `${m.x},${m.y}`;
     if (taken.has(key)) continue;
     taken.add(key);
-    mechanisms.push({ id: m.id, x: m.x, y: m.y, rotation: m.rotation });
+    mechanisms.push({ id: m.id, x: m.x, y: m.y, rotation: m.rotation, mirror: m.mirror });
   }
   return { size, mechanisms };
 }

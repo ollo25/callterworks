@@ -17,7 +17,14 @@ import { loadFrameLimit, nextFrameLimit, saveFrameLimit } from './platform/prefs
 import { createScene, frameTower } from './render/scene.ts';
 import { FloorEditor } from './render/editor.ts';
 import { FloorPreview } from './render/floorPreview.ts';
-import { boxKey, buildTower, disposeTower, flashMechanism, updateFlashes } from './render/tower.ts';
+import {
+  boxKey,
+  buildTower,
+  disposeTower,
+  flashMechanism,
+  lightLamp,
+  updateFlashes,
+} from './render/tower.ts';
 import { EditPanel } from './ui/editPanel.ts';
 import { Hud, purchaseOf } from './ui/hud.ts';
 
@@ -149,6 +156,7 @@ function frame(now: number): void {
   for (const e of fired) flashMechanism(tower, boxKey(e.floor, e.x, e.y), now);
   sfx.play('fire', fired.length, now);
   fired.length = 0;
+  if (sim.events.completed > heardCompleted) lightLamp(tower, now);
   sfx.play('cash', sim.events.completed - heardCompleted, now);
   heardCompleted = sim.events.completed;
   updateFlashes(tower, now);

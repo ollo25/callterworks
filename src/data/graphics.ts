@@ -14,13 +14,17 @@ export const MECHANISM_COLORS = {
   domino: 0xd9c9a3,
   rampe: 0x6fa8dc,
   levier: 0xe07a5f,
-  levierG: 0xc9669a,
+  seau: 0x4f7cac,
+  ballon: 0xd1495b,
+  cloche: 0xedae49,
   fourche: 0x81b29a,
-  porteET: 0xf2cc8f,
+  porteET: 0xb8a1d9,
 } as const satisfies Record<MechanismId, number>;
 
 /** Boîte d'un mécanisme (largeur et hauteur en cases) et éclairage bref quand il se déclenche. */
 export const MECHANISM_BOX = { size: 0.7, height: 0.4 } as const;
+/** Lampe de la tâche finale : éteinte, puis allumée (couleur d'émission). */
+export const LAMP = { offColor: 0x4a4030, litColor: 0xfff2a8, litIntensity: 2 } as const;
 export const MECHANISM_FLASH = { durationMs: 450, intensity: 1.2, color: 0xffffff } as const;
 
 /** Tube de liaison entre deux étages, déclencheur et tâche finale (rayons en cases). */

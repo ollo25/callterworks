@@ -60,8 +60,8 @@ describe('tick', () => {
     const sim = createSim();
     run(s, sim, 50);
     s.floors[0]?.mechanisms.push(
-      { id: 'domino', x: 1, y: 1, rotation: 0 },
-      { id: 'domino', x: 1, y: 0, rotation: 0 },
+      { id: 'domino', x: 1, y: 1, rotation: 0, mirror: false },
+      { id: 'domino', x: 1, y: 0, rotation: 0, mirror: false },
     );
     invalidateMachine(sim);
     run(s, sim, CHAIN + 1);

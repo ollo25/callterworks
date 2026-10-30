@@ -10,6 +10,8 @@ export interface PlacedMechanism {
   x: number;
   y: number;
   rotation: Rotation;
+  /** Symétrie est ↔ ouest, appliquée avant la rotation (levier : virage à gauche). */
+  mirror: boolean;
 }
 
 export interface Floor {

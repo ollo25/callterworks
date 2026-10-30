@@ -7,6 +7,7 @@ import {
   canPlace,
   isBuyable,
   mechanismAt,
+  mirrorMechanism,
   placeMechanism,
   previewPlacement,
   removeMechanism,
@@ -49,6 +50,8 @@ export class FloorEditor {
   floor: number | null = null;
   slot = 0;
   rotation: Rotation = 0;
+  /** Miroir demandé pour la prochaine pose (touche T). */
+  mirror = false;
   /** Résultat de la dernière commande (affiché par l'interface). */
   lastResult: EditResult | null = null;
 
@@ -68,7 +71,10 @@ export class FloorEditor {
   private ghostKey = '';
   /** Mémo de previewRotation : recalculé seulement si la case, la pièce ou l'étage change. */
   private previewKey = '';
-  private previewValue: { rotation: Rotation } = { rotation: 0 };
+  private previewValue: { rotation: Rotation; mirror: boolean } = {
+    rotation: 0,
+    mirror: false,
+  };
   /** Incrémenté à chaque modification réussie (invalide le mémo). */
   private editVersion = 0;
 
@@ -123,7 +129,7 @@ export class FloorEditor {
       case 'select': {
         const id = this.selected;
         if (cell !== null && id !== undefined) {
-          result = placeMechanism(this.state, f, cell.x, cell.y, id, this.rotation);
+          result = placeMechanism(this.state, f, cell.x, cell.y, id, this.rotation, this.mirror);
         }
         break;
       }
@@ -137,6 +143,19 @@ export class FloorEditor {
           result = rotateMechanism(this.state, f, cell.x, cell.y);
         } else {
           this.rotation = ((this.rotation + 1) % 4) as Rotation;
+        }
+        break;
+      }
+      case 'mirror': {
+        const floor = this.state.floors[f];
+        if (
+          cell !== null &&
+          floor !== undefined &&
+          mechanismAt(floor, cell.x, cell.y) !== undefined
+        ) {
+          result = mirrorMechanism(this.state, f, cell.x, cell.y);
+        } else {
+          this.mirror = !this.mirror;
         }
         break;
       }
@@ -192,20 +211,32 @@ export class FloorEditor {
     id: MechanismId,
     f: number,
     cell: { x: number; y: number },
-  ): { rotation: Rotation } {
-    const key = `${f}/${cell.x},${cell.y}/${id}/${this.rotation}/${this.editVersion}`;
+  ): { rotation: Rotation; mirror: boolean } {
+    const key = `${f}/${cell.x},${cell.y}/${id}/${this.rotation}/${this.mirror}/${this.editVersion}`;
     if (key !== this.previewKey) {
       this.previewKey = key;
-      this.previewValue = previewPlacement(this.state, f, cell.x, cell.y, id, this.rotation);
+      this.previewValue = previewPlacement(
+        this.state,
+        f,
+        cell.x,
+        cell.y,
+        id,
+        this.rotation,
+        this.mirror,
+      );
     }
     return this.previewValue;
   }
 
-  private ghostFor(id: MechanismId, f: number, { rotation }: { rotation: Rotation }): THREE.Group {
-    const key = `${id}/${rotation}/${floorFlipped(f)}`;
+  private ghostFor(
+    id: MechanismId,
+    f: number,
+    { rotation, mirror }: { rotation: Rotation; mirror: boolean },
+  ): THREE.Group {
+    const key = `${id}/${rotation}/${mirror}/${floorFlipped(f)}`;
     if (this.ghost === null || this.ghostKey !== key) {
       if (this.ghost !== null) this.s.scene.remove(this.ghost);
-      this.ghost = mechanismObject(id, rotation, f, this.ghostMat);
+      this.ghost = mechanismObject(id, rotation, f, this.ghostMat, mirror);
       this.ghostKey = key;
       this.s.scene.add(this.ghost);
     }

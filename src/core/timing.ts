@@ -30,3 +30,8 @@ export function rearmTicks(): number {
 export function ticksToSeconds(ticks: number): number {
   return ticks / TICKS_PER_SECOND;
 }
+
+/** Durée affichée en secondes : au plus 2 décimales, virgule française (« 0,5 », « 1,35 », « 2 »). */
+export function formatSeconds(ticks: number): string {
+  return String(Number(ticksToSeconds(ticks).toFixed(2))).replace('.', ',');
+}

@@ -2,12 +2,20 @@
 // Chaque bouton envoie une action ; l'état grisé vient de core/shop.ts (comparaison Decimal), jamais
 // du texte affiché. Coûts : formatCost (arrondi au supérieur), argent : formatNum (tronqué).
 import { HUD_REFRESH_PER_SECOND } from '../data/graphics.ts';
-import { BREAK_NOTICE, CHAIN_INFO, GRID_LABEL, HINT, SHOP_HINTS } from '../data/texts.ts';
+import { TASK } from '../data/task.ts';
+import {
+  BREAK_NOTICE,
+  CHAIN_INFO,
+  GRID_LABEL,
+  HINT,
+  SHOP_HINTS,
+  TASK_LINE,
+} from '../data/texts.ts';
 import { cycleTicks, incomeOf, passageOf } from '../core/economy.ts';
 import { formatCost, formatNum } from '../core/numbers.ts';
 import { previewPurchase, type Purchase, type PurchasePreview } from '../core/shop.ts';
 import type { GameState } from '../core/state.ts';
-import { ticksToSeconds } from '../core/timing.ts';
+import { formatSeconds } from '../core/timing.ts';
 import type { Action, ShopItem } from '../input/actions.ts';
 import { frameLimitText } from '../platform/prefs.ts';
 
@@ -102,7 +110,7 @@ export class Hud {
     this.income.className = 'hud-income';
     this.chain.className = 'hud-limit';
     this.hint.className = 'hud-hint';
-    this.hint.textContent = HINT;
+    this.hint.textContent = `${TASK_LINE.replace('{task}', TASK.name.toLowerCase())} · ${HINT}`;
     const line = document.createElement('div');
     line.append(this.coins, this.income, this.chain);
     this.fps.className = 'hud-fps';
@@ -157,14 +165,16 @@ export class Hud {
 
     const passage = passageOf(state);
     const cycle = cycleTicks(passage);
+    const placed = state.floors.reduce((n, f) => n + f.mechanisms.length, 0);
     this.coins.textContent = `Pièces : ${formatNum(state.coins)}`;
     this.income.textContent = `${formatNum(incomeOf(state, passage))}/s`;
     this.chain.textContent =
       passage.broken !== null || cycle === null || passage.taskTick === null
         ? BREAK_NOTICE.replace('{n}', String((passage.broken?.floor ?? 0) + 1))
-        : CHAIN_INFO.replace('{chain}', ticksToSeconds(passage.taskTick).toFixed(1))
-            .replace('{cycle}', ticksToSeconds(cycle).toFixed(1))
-            .replace('{n}', String(passage.length));
+        : CHAIN_INFO.replace('{chain}', formatSeconds(passage.taskTick))
+            .replace('{cycle}', formatSeconds(cycle))
+            .replace('{n}', String(passage.length))
+            .replace('{total}', String(placed));
     this.hint.hidden = this.editing();
     this.fps.textContent = `Images : ${frameLimitText(this.frameLimit())} (F)`;
 

@@ -56,11 +56,11 @@ describe('propagation : fourche et porte ET', () => {
   it('les deux branches avancent en parallèle et la porte ET attend la plus tardive', () => {
     const forkStart = TIMING.triggerTicks + 2 * D;
     const branchStart = forkStart + T.fourche.durationTicks;
-    // Branche ouest : levier, rampe, levier. Branche est : levierG, domino, levierG (plus longue).
+    // Branche ouest : levier, rampe, levier. Branche est : levier miroir, domino, levier miroir (plus longue).
     const west =
       branchStart + T.levier.durationTicks + T.rampe.durationTicks + T.levier.durationTicks;
     const east =
-      branchStart + T.levierG.durationTicks + T.domino.durationTicks + T.levierG.durationTicks;
+      branchStart + T.levier.durationTicks + T.domino.durationTicks + T.levier.durationTicks;
     expect(east).toBeGreaterThan(west);
     const andStart = Math.max(west, east);
     expect(r.reached).toBe(true);
@@ -69,10 +69,10 @@ describe('propagation : fourche et porte ET', () => {
     expect(andFire).toBeDefined();
   });
 
-  it('compte 10 mécanismes, 6 types, et les ticks à déclenchements simultanés', () => {
+  it('compte 10 mécanismes, 5 types, et les ticks à déclenchements simultanés', () => {
     expect(r.length).toBe(10);
-    expect(r.kinds).toBe(6);
-    // Les deux branches démarrent ensemble (levier + levierG), puis rampe + domino ensemble.
+    expect(r.kinds).toBe(5);
+    // Les deux branches démarrent ensemble (levier + levier miroir), puis rampe + domino ensemble.
     expect(r.comboTicks).toBe(2);
   });
 
@@ -86,10 +86,10 @@ describe('propagation : fourche et porte ET', () => {
 
   it('une fourche dont une branche est sans issue atteint la tâche par l’autre', () => {
     // Fourche sur la case de sortie, tournée d’un quart : entrée à l’ouest, sorties au sud (refusée par
-    // le levierG voisin) et au nord (la tâche).
+    // le levier miroir voisin) et au nord (la tâche).
     const f = floor(3, [
       ['domino', 1, 2],
-      ['levierG', 1, 1],
+      ['levier', 1, 1, 0, true],
       ['levier', 0, 1, 3],
       ['levier', 0, 0],
       ['fourche', 1, 0, 1],
@@ -100,7 +100,7 @@ describe('propagation : fourche et porte ET', () => {
     expect(r.taskTick).toBe(
       TIMING.triggerTicks +
         D +
-        MECHANISMS.levierG.durationTicks +
+        MECHANISMS.levier.durationTicks +
         2 * MECHANISMS.levier.durationTicks +
         MECHANISMS.fourche.durationTicks +
         TIMING.taskFallTicks,

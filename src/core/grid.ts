@@ -21,6 +21,18 @@ export function rotateDir(dir: Dir, rotation: Rotation): Dir {
   return d;
 }
 
+/** Symétrie est ↔ ouest (nord et sud ne bougent pas). */
+export function mirrorDir(dir: Dir): Dir {
+  if (dir === 'E') return 'W';
+  if (dir === 'W') return 'E';
+  return dir;
+}
+
+/** Côté réel d'un côté de base : miroir d'abord, puis rotation. */
+export function orientDir(dir: Dir, rotation: Rotation, mirror: boolean): Dir {
+  return rotateDir(mirror ? mirrorDir(dir) : dir, rotation);
+}
+
 /** Colonne de l'entrée et de la sortie. */
 export function midOf(size: number): number {
   return Math.floor(size / 2);

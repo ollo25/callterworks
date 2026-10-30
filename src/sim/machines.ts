@@ -9,12 +9,18 @@ export interface FixedMachine {
   readonly floors: readonly Floor[];
 }
 
-type Spec = readonly [id: MechanismId, x: number, y: number, rotation?: Rotation];
+type Spec = readonly [id: MechanismId, x: number, y: number, rotation?: Rotation, mirror?: boolean];
 
 function floorOf(size: number, specs: readonly Spec[]): Floor {
   return {
     size,
-    mechanisms: specs.map(([id, x, y, rotation]) => ({ id, x, y, rotation: rotation ?? 0 })),
+    mechanisms: specs.map(([id, x, y, rotation, mirror]) => ({
+      id,
+      x,
+      y,
+      rotation: rotation ?? 0,
+      mirror: mirror ?? false,
+    })),
   };
 }
 
@@ -37,7 +43,23 @@ export const FIXED_MACHINES: readonly FixedMachine[] = [
     ],
   },
   {
-    name: 'fourche + porte ET (10 mécanismes, 6 types)',
+    name: 'six mécanismes (9 mécanismes, 6 types)',
+    floors: [
+      floorOf(5, [
+        ['domino', 2, 4],
+        ['levier', 2, 3],
+        ['seau', 3, 3, 1],
+        ['levier', 4, 3, 1, true],
+        ['ballon', 4, 2],
+        ['cloche', 4, 1],
+        ['levier', 4, 0, 0, true],
+        ['rampe', 3, 0, 3],
+        ['levier', 2, 0, 3],
+      ]),
+    ],
+  },
+  {
+    name: 'fourche + porte ET (10 mécanismes, 5 types)',
     floors: [
       floorOf(5, [
         ['domino', 2, 4],
@@ -46,9 +68,9 @@ export const FIXED_MACHINES: readonly FixedMachine[] = [
         ['levier', 1, 2, 3],
         ['rampe', 1, 1],
         ['levier', 1, 0],
-        ['levierG', 3, 2, 1],
+        ['levier', 3, 2, 1, true],
         ['domino', 3, 1],
-        ['levierG', 3, 0],
+        ['levier', 3, 0, 0, true],
         ['porteET', 2, 0],
       ]),
     ],
