@@ -31,7 +31,7 @@ src/
     timing.ts      source unique des durées, en ticks entiers : mechanismTicks, triggerTicks, floorFallTicks, taskFallTicks, rearmTicks, ticksToSeconds (valeurs dans data/)
     machine.ts     compileMachine(floors) : graphe de déclenchements (nœud par mécanisme, arêtes par sortie avec délai, déclencheur fixe, tâche fixe) ; propagation d'un passage : startPassage / stepPassage / isFinished (incrémental, utilisé par tick.ts) et runPassage / summarize (utilisés par economy.ts) ; PassageResult { reached, taskTick, fires, length, kinds, comboTicks, scoreFactors, broken } ; broken = case où la chaîne casse
     economy.ts     passageOf(state), passageScore (BASE × longueur × variété × combos × levelMultiplier), cycleTicks, incomePerSecond / incomeOf (exact), coûts (mechanismCost, floorCost, gridExpandCost)
-    tick.ts        tick(state, sim) : joue le passage tick par tick (propagation de machine.ts, crédit du score quand la tâche est déclenchée, réarmement, relance) ; createSim(), invalidateMachine(sim) ; SimState non sauvegardé ; sim.events : fired (FireEvent : étage, case, type, tick ; le rendu vide la liste), completed, cashedValue
+    tick.ts        tick(state, sim) : joue le passage tick par tick (propagation de machine.ts, crédit du score quand la tâche est déclenchée, réarmement, relance) ; createSim(), invalidateMachine(sim) ; SimState non sauvegardé ; sim.events : fired (FireEvent : étage, case, type, tick) et reached (ticks où la tâche est atteinte), que le rendu vide ; completed, cashedValue
     prestige.ts    (à venir) Grande Démonstration, brevets
     offline.ts     catchUp(state, secondes) : crédite revenu/s × secondes (sans plafond pour l'instant)
     save.ts        sérialisation versionnée (version 4) + migrations (v2 → v3 : état de départ v2 ; v3 → v4 : miroir, levierG → levier en miroir) ; lecture bornée (taille de grille, cases)
@@ -49,10 +49,16 @@ src/
   render/      Three.js : scène, tour, vue édition d'étage, caméra
     path.ts        cases ↔ points 3D (cellPoint, worldToCell, floorLevel, floorFlipped, entryPoint, exitPoint, towerEnds), étages impairs tournés de 180°
     scene.ts       renderer, caméra orbitale (OrbitControls), lumières, redimensionnement
-    tower.ts       buildTower(floors, broken) : dalles, mécanismes en boîtes colorées (provisoire) avec flèches de sortie, déclencheur, lampe (tâche finale, s’éclaire via lightLamp), tubes ; miroir des flèches ; flashMechanism / updateFlashes (éclairage bref d'un mécanisme déclenché) ; marque de cassure
+    easing.ts      easings (quad, cubic, back, bounce), dampedSine, damp (lissage exponentiel) : purs, testés
+    animation.ts   PoseTracker : calendrier des animations à partir des événements de tick (fired, reached) ; pose(clé, T) = avancement 0..1 de départ à départ + durée (durées de core/timing.ts), puis retour à 0 pendant rearmTicks ; lamp(T) ; active(T) ; T = sim.now + alpha (interpolation du rendu)
+    models.ts      modèles 3D faits en code (domino, rampe, levier, seau, ballon, cloche) : liste de pièces {géométrie, matériau, pose(p)} partagées par type ; miroir du levier = pose différente (jamais d'échelle négative) ; staticModel pour l'aperçu fantôme
+    instances.ts   MechanismInstances : tous les mécanismes en InstancedMesh (un appel de rendu par couple géométrie/matériau, ~25 au total) ; matrices recalculées seulement quand p change
+    lamp.ts        lampe de bureau (pied, bras, abat-jour, ampoule, halo dégradé généré en code, lumière ponctuelle) ; setLevel(0..1)
+    follow.ts      CameraFollow : caméra qui suit le centre des mécanismes actifs (touche C, bouton du HUD) ; toute manipulation OrbitControls la désactive
+    tower.ts       buildTower(floors, broken) : dalles, instances des mécanismes, déclencheur, lampe, tubes, marque de cassure ; ghostObject (aperçu de l'éditeur) ; floorOfHit (clic sur une dalle ou une instance)
     editor.ts      FloorEditor : clic sur un étage → vue de dessus, case survolée, aperçu fantôme
     floorPreview.ts surlignage de l'étage visé par « Agrandir »
-  audio/       sfx.ts : sons provisoires synthétisés (Web Audio) : fire (mécanisme déclenché), cash (tâche payée)
+  audio/       sfx.ts : lecture (limite de voix, regroupement, muet) ; synth.ts : synthèse d'un son par mécanisme (clics, roulement, clonk, glouglou, pop, ding) et de la lampe, dans n'importe quel BaseAudioContext (jeu et mesure) ; réglages dans data/audio.ts
   ui/          HUD (hud.ts : pièces, revenu/s, chaîne ou cassure, achats), panneau d'édition (editPanel.ts)
   input/       actions unifiées souris / clavier / manette (actions.ts)
   platform/    prefs.ts (préférences localStorage : limite d'images), pacing.ts ; plus tard Electron, Steam
@@ -66,7 +72,14 @@ docs/          plan.md, progress.md, decisions
 - `compileMachine` transforme les étages en graphe : une sortie déclenche le mécanisme de la case voisine s'il a une entrée de ce côté ; sortie (mid, 0) côté N → entrée (mid, size−1) côté S de l'étage suivant après `floorFallTicks` ; sortie du dernier étage → tâche après `taskFallTicks`.
 - Un mécanisme démarre quand toutes ses entrées sont arrivées (porte ET : la plus tardive) et déclenche ses sorties à début + durée ; fourche = branches parallèles ; une seule fois par passage. Le passage s'arrête au tick où la tâche est déclenchée (les mécanismes démarrés après ne comptent pas).
 - Tâche non atteinte : le passage rapporte 0 et `broken` donne la case où la chaîne casse.
-- Logique à pas fixe (20 ticks/s) ; le rendu lit `sim.events.fired` pour éclairer les mécanismes.
+- Logique à pas fixe (20 ticks/s) ; le rendu lit `sim.events.fired` et `sim.events.reached` pour caler les animations (PoseTracker) et les sons.
+
+## Rendu et sons (étape 22)
+
+- Animation d'un mécanisme : p = (T − départ) / durée, T = sim.now + alpha ; elle finit au tick exact où la machine déclenche le suivant. Réarmement : retour à 0 pendant `rearmTicks` à partir du tick où la lampe est atteinte.
+- Tous les mécanismes sont instanciés : environ 75 appels de rendu pour 3 étages 6×6 pleins (`?debug&fill` les affiche) contre 28 pour la machine de départ.
+- Mesure de sonie : `tests/audio/loudness.html` (voir docs/environnement.md) ; critère : écart ≤ 3 dB, crête < 0 dBFS.
+- Essais : `?machine=N` (machine fixe de sim/machines.ts), `?cam=x,y,z,tx,ty,tz`, `?fill`, `?debug`.
 
 ## Économie (formules, dans core/economy.ts)
 

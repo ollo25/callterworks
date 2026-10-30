@@ -3,5 +3,7 @@
 export const TASK = {
   name: 'Allumer une lampe',
   /** Durée pendant laquelle la lampe reste allumée après son déclenchement, en ticks. */
-  litTicks: 30,
+  litTicks: 16,
+  /** Durée de la montée et de l'extinction de la lampe, en ticks. */
+  rampTicks: 3,
 } as const;

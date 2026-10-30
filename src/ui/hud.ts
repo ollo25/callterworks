@@ -82,6 +82,7 @@ export class Hud {
   private readonly chain = document.createElement('span');
   private readonly hint = document.createElement('div');
   private readonly fps = document.createElement('button');
+  private readonly follow = document.createElement('button');
   private readonly shop = document.createElement('div');
   private readonly rows = new Map<ShopItem, Row>();
   private lastRefresh = -Infinity;
@@ -104,6 +105,8 @@ export class Hud {
     private readonly editing: () => boolean,
     /** Limite d'images courante (0 = illimité). */
     private readonly frameLimit: () => number,
+    /** true = la caméra suit la réaction. */
+    private readonly following: () => boolean,
   ) {
     this.top.className = 'hud-top';
     this.coins.className = 'hud-coins';
@@ -118,7 +121,12 @@ export class Hud {
       onAction({ type: 'cycleFrameLimit' });
       this.dirty = true;
     });
-    this.top.append(line, this.hint, this.fps);
+    this.follow.className = 'hud-fps';
+    this.follow.addEventListener('click', () => {
+      onAction({ type: 'toggleFollow' });
+      this.dirty = true;
+    });
+    this.top.append(line, this.hint, this.fps, this.follow);
 
     this.shop.className = 'hud-shop';
     for (const item of ITEMS) {
@@ -177,6 +185,7 @@ export class Hud {
             .replace('{total}', String(placed));
     this.hint.hidden = this.editing();
     this.fps.textContent = `Images : ${frameLimitText(this.frameLimit())} (F)`;
+    this.follow.textContent = `Caméra : ${this.following() ? 'suit la réaction' : 'libre'} (C)`;
 
     const gridFloor = this.gridFloor();
     this.gridHover = this.gridWrap?.matches(':hover') ?? false;

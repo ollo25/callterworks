@@ -31,6 +31,8 @@ export interface FireEvent {
 export interface SimEvents {
   /** Mécanismes déclenchés depuis le dernier vidage ; le consommateur vide la liste (length = 0). */
   fired: FireEvent[];
+  /** Ticks absolus où la tâche a été déclenchée depuis le dernier vidage ; le consommateur vide la liste. */
+  reached: number[];
   /** Passages dont la tâche a été atteinte (et payée). */
   completed: number;
   /** Valeur cumulée encaissée. */
@@ -61,7 +63,7 @@ export function createSim(): SimState {
     cycleLength: null,
     paid: false,
     now: 0,
-    events: { fired: [], completed: 0, cashedValue: num(0) },
+    events: { fired: [], reached: [], completed: 0, cashedValue: num(0) },
   };
 }
 
@@ -101,6 +103,7 @@ export function tick(state: GameState, sim: SimState): void {
       state.coins = state.coins.add(score);
       sim.events.cashedValue = sim.events.cashedValue.add(score);
       sim.events.completed += 1;
+      sim.events.reached.push(sim.now);
       sim.paid = true;
     }
     if (isFinished(run)) sim.cycleLength = (run.taskTick ?? run.tick) + rearmTicks();

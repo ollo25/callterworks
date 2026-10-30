@@ -1,6 +1,7 @@
 import { TICKS_PER_SECOND } from './data/balance.ts';
 import {
   DEBUG_TICK_AVERAGE_SAMPLES,
+  FOLLOW,
   FRAME_INTERVAL_TOLERANCE_MS,
   INACTIVE_FPS,
   MAX_FRAME_SECONDS,
@@ -10,6 +11,7 @@ import { createInitialState } from './core/state.ts';
 import { catchUp } from './core/offline.ts';
 import { buy } from './core/shop.ts';
 import { createSim, invalidateMachine, tick } from './core/tick.ts';
+import { FIXED_MACHINES } from './sim/machines.ts';
 import { Sfx } from './audio/sfx.ts';
 import { bindMouseKeyboard, type Action } from './input/actions.ts';
 import { pace } from './platform/pacing.ts';
@@ -17,14 +19,15 @@ import { loadFrameLimit, nextFrameLimit, saveFrameLimit } from './platform/prefs
 import { createScene, frameTower } from './render/scene.ts';
 import { FloorEditor } from './render/editor.ts';
 import { FloorPreview } from './render/floorPreview.ts';
-import {
-  boxKey,
-  buildTower,
-  disposeTower,
-  flashMechanism,
-  lightLamp,
-  updateFlashes,
-} from './render/tower.ts';
+import { buildTower, disposeTower } from './render/tower.ts';
+import { applyEvents, poseKey, PoseTracker } from './render/animation.ts';
+import { CameraFollow } from './render/follow.ts';
+import * as THREE from 'three';
+import { TASK } from './data/task.ts';
+import { MECHANISMS, type MechanismId } from './data/mechanisms.ts';
+import { GRID_MAX_SIZE } from './data/balance.ts';
+import { mechanismTicks, rearmTicks } from './core/timing.ts';
+import type { Rotation } from './core/state.ts';
 import { EditPanel } from './ui/editPanel.ts';
 import { Hud, purchaseOf } from './ui/hud.ts';
 
@@ -41,12 +44,58 @@ const app = document.querySelector<HTMLDivElement>('#app');
 if (app === null) throw new Error('#app introuvable');
 
 const state = createInitialState();
+// ?machine=N : machine fixe N de sim/machines.ts (captures, essais).
+const fixedMachine = FIXED_MACHINES[Number(params.get('machine') ?? -1)];
+if (fixedMachine !== undefined) {
+  state.floors = fixedMachine.floors.map((f) => ({
+    size: f.size,
+    mechanisms: f.mechanisms.map((m) => ({ ...m })),
+  }));
+}
+// ?fill : 3 étages 6×6 pleins de mécanismes (mesure des appels de rendu, sans chaîne valide).
+if (params.has('fill')) {
+  const ids = (Object.keys(MECHANISMS) as MechanismId[]).filter((id) => MECHANISMS[id].available);
+  state.floors = Array.from({ length: 3 }, () => ({
+    size: GRID_MAX_SIZE,
+    mechanisms: Array.from({ length: GRID_MAX_SIZE * GRID_MAX_SIZE }, (_, i) => ({
+      id: ids[i % ids.length] as MechanismId,
+      x: i % GRID_MAX_SIZE,
+      y: Math.floor(i / GRID_MAX_SIZE),
+      rotation: (i % 4) as Rotation,
+      mirror: i % 3 === 0,
+    })),
+  }));
+}
 const sim = createSim();
 
 const s = createScene(app);
 let tower = buildTower(state.floors, passageOf(state).broken);
 s.scene.add(tower.group);
+
+/** Calendrier des animations de la tour courante (durées de core/timing.ts). */
+function makeTracker(): PoseTracker {
+  const t = new PoseTracker({
+    rearmTicks: rearmTicks(),
+    lampLitTicks: TASK.litTicks,
+    lampRampTicks: TASK.rampTicks,
+  });
+  state.floors.forEach((floor, f) => {
+    for (const m of floor.mechanisms) t.register(poseKey(f, m.x, m.y), mechanismTicks(m.id));
+  });
+  return t;
+}
+let tracker = makeTracker();
+const follow = new CameraFollow(s);
+const activeKeys: string[] = [];
+const goal = new THREE.Vector3();
 frameTower(s, tower.top, tower.bottom, tower.width);
+// ?cam=x,y,z,tx,ty,tz : place la caméra (captures et essais).
+const cam = (params.get('cam') ?? '').split(',').map(Number);
+if (cam.length === 6 && cam.every(Number.isFinite)) {
+  s.camera.position.set(cam[0] as number, cam[1] as number, cam[2] as number);
+  s.controls.target.set(cam[3] as number, cam[4] as number, cam[5] as number);
+  s.controls.update();
+}
 
 /** Après une modification d'étage : machine recompilée, tour redessinée. */
 function rebuildTower(): void {
@@ -55,6 +104,7 @@ function rebuildTower(): void {
   disposeTower(tower);
   tower = buildTower(state.floors, passageOf(state).broken);
   s.scene.add(tower.group);
+  tracker = makeTracker();
 }
 
 const sfx = new Sfx();
@@ -72,6 +122,10 @@ function onAction(action: Action): void {
   if (action.type === 'cycleFrameLimit') {
     frameLimit = nextFrameLimit(frameLimit);
     saveFrameLimit(frameLimit);
+    return;
+  }
+  if (action.type === 'toggleFollow') {
+    follow.toggle();
     return;
   }
   if (action.type === 'toggleMute') {
@@ -96,6 +150,7 @@ const hud = new Hud(
   gridFloor,
   () => editor.floor !== null,
   () => frameLimit,
+  () => follow.enabled,
 );
 bindMouseKeyboard(s.renderer.domElement, { onAction, onPointer: (p) => editor.setPointer(p) });
 
@@ -111,11 +166,10 @@ let fpsFrames = 0;
 let fpsSince = performance.now();
 
 let acc = 0;
+let lastFrame = performance.now();
 /** Instant du dernier temps pris en compte (ticks ou rattrapage) ; `nextDue` : échéance de la prochaine image (platform/pacing.ts). */
 let last = performance.now();
 let nextDue = 0;
-/** Passages payés déjà transmis au son. */
-let heardCompleted = sim.events.completed;
 
 /** Intervalle minimal entre deux images (ms) : fenêtre sans focus = INACTIVE_FPS, sinon la limite. */
 function minFrameInterval(): number {
@@ -151,15 +205,38 @@ function frame(now: number): void {
     }
     acc -= DT;
   }
-  // Mécanismes déclenchés depuis la dernière image : éclairage et son.
-  const fired = sim.events.fired;
-  for (const e of fired) flashMechanism(tower, boxKey(e.floor, e.x, e.y), now);
-  sfx.play('fire', fired.length, now);
+  // Événements de tick depuis la dernière image : calendrier des animations et sons.
+  const { fired, reached } = sim.events;
+  applyEvents(tracker, fired, reached);
+  for (const e of fired) sfx.play(e.id, 1, now);
+  if (reached.length > 0) sfx.play('lampe', reached.length, now);
   fired.length = 0;
-  if (sim.events.completed > heardCompleted) lightLamp(tower, now);
-  sfx.play('cash', sim.events.completed - heardCompleted, now);
-  heardCompleted = sim.events.completed;
-  updateFlashes(tower, now);
+  reached.length = 0;
+  // Instant continu des animations : ticks simulés + fraction du tick en cours (interpolation).
+  const T = sim.now + acc / DT;
+  const { instances } = tower;
+  for (let i = 0; i < instances.count; i++)
+    instances.setPose(i, tracker.pose(instances.keyAt(i), T));
+  instances.flush();
+  tower.lamp.setLevel(tracker.lamp(T));
+  // Caméra qui suit : centre des mécanismes en mouvement.
+  if (follow.enabled && editor.floor === null) {
+    tracker.active(T, activeKeys);
+    goal.set(0, 0, 0);
+    let n = 0;
+    for (const key of activeKeys) {
+      const p = tower.positions.get(key);
+      if (p !== undefined) {
+        goal.add(p);
+        n++;
+      }
+    }
+    follow.update(
+      Math.min(FOLLOW.maxDt, (now - lastFrame) / 1000),
+      n > 0 ? goal.divideScalar(n) : null,
+    );
+  }
+  lastFrame = now;
   editor.update();
   panel.update(state);
   hud.update(state, now);
@@ -171,7 +248,7 @@ function frame(now: number): void {
     fpsFrames++;
     if (now - fpsSince >= 500) {
       const fps = (fpsFrames * 1000) / (now - fpsSince);
-      fpsEl.textContent = `${fps.toFixed(0)} i/s · tick ${tickMs.toFixed(2)} ms`;
+      fpsEl.textContent = `${fps.toFixed(0)} i/s · tick ${tickMs.toFixed(2)} ms · ${s.renderer.info.render.calls} appels`;
       fpsFrames = 0;
       fpsSince = now;
     }

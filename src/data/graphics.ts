@@ -1,5 +1,3 @@
-import type { MechanismId } from './mechanisms.ts';
-
 // Réglages graphiques (préréglages bas / moyen / haut : étape 12). Données pures : aucune logique.
 
 /** Matériaux de la tour (bois et laiton, sans texture). */
@@ -9,23 +7,39 @@ export const TOWER_MATERIALS = {
   brass: { color: 0xb5893a, roughness: 0.35, metalness: 0.85 },
 } as const;
 
-// PROVISOIRE – boîtes colorées en attendant les vrais modèles (étape 22). Couleurs en 0xRRGGBB.
-export const MECHANISM_COLORS = {
-  domino: 0xd9c9a3,
-  rampe: 0x6fa8dc,
-  levier: 0xe07a5f,
-  seau: 0x4f7cac,
-  ballon: 0xd1495b,
-  cloche: 0xedae49,
-  fourche: 0x81b29a,
-  porteET: 0xb8a1d9,
-} as const satisfies Record<MechanismId, number>;
+// Style « jouets en bois et laiton » (étape 22) : matériaux partagés par type, couleurs en 0xRRGGBB.
+export const TOY_MATERIALS = {
+  woodLight: { color: 0xdcb87e, roughness: 0.8, metalness: 0 },
+  woodMid: { color: 0xa9743f, roughness: 0.8, metalness: 0 },
+  brass: { color: 0xc9a24a, roughness: 0.3, metalness: 0.85 },
+  steel: { color: 0xc8ccd2, roughness: 0.2, metalness: 0.9 },
+  iron: { color: 0x3b3b40, roughness: 0.5, metalness: 0.7 },
+  /** Dominos : noir et points blancs (couleurs de sommets). */
+  vertex: { roughness: 0.5, metalness: 0 },
+  water: { color: 0x4aa3df, roughness: 0.2, metalness: 0, opacity: 0.8 },
+  balloon: { color: 0xd1303a, roughness: 0.3, metalness: 0 },
+  string: { color: 0xf0ead8, roughness: 0.9, metalness: 0 },
+  arrow: { color: 0x3a2412 },
+} as const;
 
-/** Boîte d'un mécanisme (largeur et hauteur en cases) et éclairage bref quand il se déclenche. */
-export const MECHANISM_BOX = { size: 0.7, height: 0.4 } as const;
-/** Lampe de la tâche finale : éteinte, puis allumée (couleur d'émission). */
-export const LAMP = { offColor: 0x4a4030, litColor: 0xfff2a8, litIntensity: 2 } as const;
-export const MECHANISM_FLASH = { durationMs: 450, intensity: 1.2, color: 0xffffff } as const;
+/** Couleurs des sommets des dominos. */
+export const DOMINO_COLORS = { body: 0x1d1d1f, pip: 0xf4f0e6 } as const;
+
+/** Lampe de la tâche finale : matières, ampoule, halo et lumière ponctuelle ; la table est sous le tube. */
+export const LAMP = {
+  shade: { color: 0xe8d9a8, roughness: 0.6, metalness: 0.1 },
+  bulbOff: 0x5a5040,
+  bulbLit: 0xfff2a8,
+  /** Émission de l'ampoule allumée. */
+  bulbIntensity: 3,
+  light: { color: 0xffc777, intensity: 6, distance: 6, decay: 2 },
+  halo: { color: 0xffd9a0, size: 1.6, opacity: 0.85 },
+  /** Hauteur de la table sous le point d'arrivée du tube, en cases. */
+  tableDrop: 0.95,
+} as const;
+
+/** Caméra qui suit la réaction : vitesse de glissement (1/s, plus grand = plus rapide) et pas de temps maximal (s). */
+export const FOLLOW = { rate: 2.5, maxDt: 0.1 } as const;
 
 /** Tube de liaison entre deux étages, déclencheur et tâche finale (rayons en cases). */
 export const LINK_TUBE = {
@@ -83,3 +97,30 @@ export const BREAK_MARK = { color: 0xe03a30, opacityEdit: 0.55, opacityView: 0.2
 
 /** Surlignage de l'étage visé par « Agrandir » (couleur hex, opacité de la dalle). */
 export const GRID_PREVIEW = { color: 0x4fc3f7, opacity: 0.35, margin: 0.25 } as const;
+
+/**
+ * Mouvements des mécanismes (étape 22). Les instants sont des fractions de la durée du mécanisme
+ * (0 = départ, 1 = départ + durationTicks, voir data/mechanisms.ts), les angles sont en radians, les
+ * hauteurs en cases.
+ */
+export const ANIM = {
+  /** Dominos : nombre, angle d'inclinaison final, décalage de départ entre deux dominos, durée d'une chute. */
+  domino: { count: 4, fallAngle: 1.35, cascadeStep: 0.22, fallSpan: 0.34 },
+  /** Levier : inclinaison de part et d'autre du repos et dépassement (inertie, petit rebond). */
+  levier: { tilt: 0.32, overshoot: 1.6 },
+  /** Seau : fin du remplissage (début du basculement), angle de bascule, fin de la vidange, hauteurs d'eau. */
+  seau: { fillEnd: 0.7, tipAngle: 0.95, drainEnd: 0.9, restWater: 0.02, fullWater: 0.2 },
+  /** Ballon : fin de la montée, début de la traction, de combien le poids se soulève, hauteurs. */
+  ballon: { riseEnd: 0.8, tugStart: 0.8, tug: 0.05, restY: 0.3, rise: 0.48 },
+  /** Cloche : instant de la frappe, angles du marteau (repos, frappe, fin), fin du recul, oscillation. */
+  cloche: {
+    strikeAt: 0.3,
+    hammerRest: 0.7,
+    hammerStrike: -1.0,
+    hammerEnd: -0.1,
+    recoilEnd: 0.5,
+    bellAmplitude: 0.55,
+    bellDecay: 3.2,
+    bellCycles: 2.5,
+  },
+} as const;

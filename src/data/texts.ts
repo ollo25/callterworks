@@ -28,4 +28,4 @@ export const MECHANISM_NAMES: Record<MechanismId, string> = {
   porteET: 'Porte ET',
 };
 
-export const HINT = 'Cliquez sur un étage pour le modifier · M : son';
+export const HINT = 'Cliquez sur un étage pour le modifier · M : son · C : caméra qui suit';

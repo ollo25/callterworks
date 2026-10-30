@@ -10,6 +10,8 @@ export type Action =
   | { type: 'remove' }
   | { type: 'exitEdit' }
   | { type: 'toggleMute' }
+  /** Caméra qui suit la réaction, ou caméra libre (touche C, ou bouton du HUD). */
+  | { type: 'toggleFollow' }
   /** Limite d'images suivante : 30, 60, illimité (touche F, ou bouton du HUD). */
   | { type: 'cycleFrameLimit' }
   /** Choix du mécanisme à poser (0 = premier de la palette). */
@@ -36,6 +38,7 @@ const KEYS: Record<string, Action> = {
   Backspace: { type: 'remove' },
   Escape: { type: 'exitEdit' },
   KeyM: { type: 'toggleMute' },
+  KeyC: { type: 'toggleFollow' },
   KeyF: { type: 'cycleFrameLimit' },
   Digit1: { type: 'selectPiece', slot: 0 },
   Digit2: { type: 'selectPiece', slot: 1 },

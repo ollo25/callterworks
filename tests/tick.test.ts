@@ -23,6 +23,7 @@ describe('tick', () => {
     run(s, sim, 1);
     expect(s.coins.toNumber()).toBe(passageScore(s, passageOf(s)).toNumber());
     expect(sim.events.completed).toBe(1);
+    expect(sim.events.reached).toEqual([CHAIN]);
   });
 
   it('publie les déclenchements avec leur tick absolu', () => {
