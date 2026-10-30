@@ -37,3 +37,4 @@ Modèle des mécanismes dans core/ (entrée, sortie, durée exacte ; graphe de d
 - Réécrits : core/state, economy, tick, edit, shop, save, offline ; data/balance, graphics, audio, texts, geometry ; render/path, tower, editor ; ui/hud, editPanel ; main.ts, input/actions.ts, sim/simulate.ts ; tests adaptés ; index.html ; docs architecture, environnement, decisions, progress.
 - Supprimés : core/motion, route ; data/pieces, materials ; render/balls, effects ; ui/floaters, floorLabels ; sim/layouts, run ; tests broken, drop, motion, orient, route, value-display, path.
 - **Fin** : 2026-10-30 15:45 UTC. Quota à la fin : 5 h 39 %, 7 j 19 %.
+- **Commit** : 1b5e632.
