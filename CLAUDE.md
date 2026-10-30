@@ -1,6 +1,6 @@
 # Clatterworks (nom provisoire)
 
-Jeu incrémental 3D pour Steam : une tour-machine à billes. Chaque étage est un circuit construit sur une grille vue de dessus ; les billes descendent, prennent de la valeur, sont encaissées en bas et remontées par un ascenseur. Prestige = l'Effondrement.
+Jeu incrémental 3D pour Steam : une machine de Rube Goldberg (concept v2, docs/concept.md). Des mécanismes posés sur une grille par plateau, dans une tour 3D à caméra libre, se déclenchent en chaîne jusqu'à une tâche absurde ; plus la machine est complexe, plus elle rapporte. Prestige = la Grande Démonstration. Le prototype v1 (billes) reste sur la branche main ; la v2 se développe sur la branche `rube-goldberg`.
 
 Dev solo en vibe coding sur abonnement Pro : sois économe en tokens (lis seulement les fichiers utiles, réponses courtes).
 
@@ -88,7 +88,7 @@ Arrête-toi et préviens l'utilisateur (résumé de 10 lignes maximum) seulement
 - la fin d'une phase de docs/feuille-de-route (ex. fin du prototype), pour qu'il juge le résultat ;
 - une action irréversible : push, suppression de fichiers ou d'historique, achat, dépendance payante ;
 - un blocage après 3 essais ;
-- un changement des fondations du jeu : billes sur rails, construction par grille et par étage, économie calculée à partir de la tour, les 4 piliers, l'Effondrement comme prestige.
+- un changement des fondations du jeu (concept v2) : réaction qui se propage de mécanisme en mécanisme, construction par grille et par plateau, tour 3D à caméra libre, économie déterministe et calculée exactement, les 4 piliers, la Grande Démonstration comme prestige.
 
 Tout le reste, tu le tranches seul, même si cela modifie un chiffre du concept (valeurs, coûts, cibles de rythme) ou une décision existante : choisis l'option qui sert le mieux les 4 piliers, en préférant une option **mesurée** (simulateur, testeur) à une estimation. Mets à jour docs/concept.md et note « [agent] » dans docs/decisions.md avec l'ancienne valeur, la nouvelle et la raison. Ne pose pas de question à l'utilisateur pour ces choix.
 

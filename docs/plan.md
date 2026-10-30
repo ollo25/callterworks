@@ -134,7 +134,47 @@ Retours n° 2, 4 et 5. Effet de chaque pièce visible sur la bille (chiffre, cou
 Retours n° 5, 6 et 7. Chaque achat explique en une phrase ce qu'il fait ; l'étage visé par « Agrandir » est surligné avant l'achat (ou choisi) ; limite de billes lâchées avec Espace rendue visible, ou supprimée si rien ne la justifie (décision [agent]). Son : variations de hauteur pour réduire la répétition (retour n° 8, si le temps le permet).
 **Vérifier** : captures du HUD ; texte ≥ 12 px à 1280×800.
 
-### 19. Test joueurs (point d'arrêt : fin de la phase 1b ; préparation faite)
+### 19. Préparation du test (fait ; test reporté après la phase 1c)
 
 L'agent met à jour docs/test-joueurs.md, puis s'arrête et prévient l'utilisateur : revue rapide, puis test avec 3 personnes, 15 minutes chacune, sans explication.
 **Décision** (utilisateur) : passer à la tranche verticale, ou corriger le cœur du jeu.
+
+## Phase 1c – Réactions en chaîne (annulée)
+
+Remplacée le 2026-10-30 par la phase 2 : l'utilisateur a choisi de faire évoluer le jeu vers une vraie machine de Rube Goldberg (docs/concept.md, concept v2).
+
+## Phase 2 – Mini-prototype « machine de Rube Goldberg » (concept v2)
+
+Travail sur la branche Git `rube-goldberg` (créée depuis main, qui garde le prototype v1). On réutilise la tour, la caméra libre, l'éditeur sur grille, l'interface, la sauvegarde, le simulateur et l'outillage ; on remplace les billes, les rails et les anneaux par des mécanismes.
+Question à laquelle la phase répond : **est-ce satisfaisant de regarder sa machine se déclencher, et reconnaît-on chaque objet ?**
+
+### 20. Branche et modèle des mécanismes
+
+Créer la branche `rube-goldberg`. Dans `core/` : un mécanisme = entrée, sortie, durée exacte ; la machine = un graphe de déclenchements sur les plateaux (fourche et porte ET prévues dans le modèle, pas encore en jeu). Durées issues d'une source unique (comme `core/motion.ts`). Économie d'un passage : longueur × variété × combos ; revenu/s = score ÷ (durée de la chaîne + réarmement). Retirer de la logique ce qui ne sert plus (billes, ascenseur) en gardant les tests verts ; migration de sauvegarde.
+**Vérifier** : tests de propagation, de durée, de score ; revenu exact = tick à ± 5 %.
+
+### 21. Six mécanismes, une tâche, le réarmement
+
+En données et en logique : dominos, bille sur rampe, levier, seau, ballon, cloche ; une tâche finale (ex. allumer une lampe) ; le réarmement automatique.
+**Vérifier** : tests ; une machine de 6 mécanismes se propage du haut vers la tâche et recommence.
+
+### 22. Rendu et animations
+
+Les 6 mécanismes et la tâche en 3D, style « jouets en bois et laiton », silhouettes reconnaissables ; animations scénarisées avec mouvement crédible et durée exacte ; caméra qui suit la réaction (mode activable) en plus de la caméra libre ; un son par mécanisme (pack libre à licence vérifiée, ou synthèse).
+**Vérifier** : captures et courte vidéo ou suite d'images dans le journal ; ≥ 60 i/s ; texte ≥ 12 px.
+
+### 23. Construction
+
+Poser les mécanismes sur la grille, connexion automatique entrée → sortie (comme l'orientation automatique de l'étape 15), case où la chaîne casse surlignée, voisinage visible.
+**Vérifier** : construire une chaîne complète à la souris (Playwright) ; tests de l'éditeur.
+
+### 24. Première couche incrémentale
+
+Achats (nouveaux mécanismes, réarmement plus rapide) et **montée en niveau des mécanismes à l'usage**, visible (bois → laiton → or). Simulateur adapté : un robot « stratégie » et un robot naïf (le moins cher) ; le robot naïf doit perdre nettement.
+**Vérifier** : `npm run sim` ; tests ; rythme des 15 premières minutes réglé (sous-agent `equilibreur`).
+
+### 25. Point d'arrêt : validation (fin de la phase 2)
+
+L'agent met à jour docs/test-joueurs.md : test de reconnaissance (3 personnes nomment chaque objet sans légende), « est-ce satisfaisant à regarder ? », grille d'observation. Il prépare aussi 2 ou 3 captures animées de la machine qui se déclenche, prêtes à être postées par l'utilisateur. Puis il s'arrête et prévient l'utilisateur.
+**Décision** (utilisateur) : continuer (profondeur, clients, page Steam), ajuster, ou changer d'idée.
+
