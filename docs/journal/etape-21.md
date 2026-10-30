@@ -32,3 +32,4 @@ Remplacer les types provisoires par 6 mécanismes en données et en logique (dom
 - Créés : data/task.ts, tests/six.test.ts, tests/grid.test.ts.
 - Modifiés : data/mechanisms, balance, graphics, texts ; core/state, grid, machine, economy, edit, save, timing ; render/tower, editor ; input/actions ; ui/editPanel, hud ; main.ts ; sim/machines.ts ; index.html ; tests adaptés ; docs/architecture.md.
 - **Fin** : 2026-10-30 15:56 UTC. Quota à la fin : 5 h 50 %, 7 j 21 %.
+- **Commit** : 393d6d1.
