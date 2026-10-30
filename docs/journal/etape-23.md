@@ -30,6 +30,7 @@ Poser les mécanismes sur la grille avec connexion automatique entrée → sorti
 
 - Créé : render/links.ts. Modifiés : core/edit.ts, machine.ts ; data/balance.ts, texts.ts ; render/editor.ts, tower.ts ; ui/editPanel.ts, hud.ts ; input/actions.ts ; main.ts ; tests edit, machine ; docs/architecture.md.
 - **Fin** : 2026-10-30 16:35 UTC. Quota à la fin : 5 h 90 %, 7 j 28 %.
+- **Commit** : 490cba1.
 
 ## Reprendre ici
 
