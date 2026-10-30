@@ -2,25 +2,21 @@
 // le jeu ne lit jamais directement les événements.
 
 export type Action =
-  /** Clic principal : ouvre l'étage visé (vue 3D) ou pose la pièce choisie (vue d'édition). */
+  /** Clic principal : ouvre l'étage visé (vue 3D) ou pose le mécanisme choisi (vue d'édition). */
   | { type: 'select' }
   | { type: 'rotate' }
   | { type: 'remove' }
   | { type: 'exitEdit' }
-  /** Lâche une bille bonus (Espace, ou clic sur le distributeur en vue 3D). */
-  | { type: 'drop' }
   | { type: 'toggleMute' }
   /** Limite d'images suivante : 30, 60, illimité (touche F, ou bouton du HUD). */
   | { type: 'cycleFrameLimit' }
-  /** Debug seulement (touche B) : ajoute DEBUG_LOAD_BALLS billes au jeu en cours ; ignorée sinon. */
-  | { type: 'debugAddBalls' }
-  /** Choix de la pièce à poser (0 = première de la palette). */
+  /** Choix du mécanisme à poser (0 = premier de la palette). */
   | { type: 'selectPiece'; slot: number }
   /** Achat du HUD (boutons seulement dans le prototype ; manette plus tard). Agrandissement : étage
    * en cours d'édition, sinon le dernier. */
   | { type: 'buy'; item: ShopItem };
 
-export type ShopItem = 'ball' | 'lift' | 'floor' | 'grid' | 'ring';
+export type ShopItem = 'floor' | 'grid';
 
 export interface InputHandlers {
   onAction(action: Action): void;
@@ -36,10 +32,8 @@ const KEYS: Record<string, Action> = {
   Delete: { type: 'remove' },
   Backspace: { type: 'remove' },
   Escape: { type: 'exitEdit' },
-  Space: { type: 'drop' },
   KeyM: { type: 'toggleMute' },
   KeyF: { type: 'cycleFrameLimit' },
-  KeyB: { type: 'debugAddBalls' },
   Digit1: { type: 'selectPiece', slot: 0 },
   Digit2: { type: 'selectPiece', slot: 1 },
   Digit3: { type: 'selectPiece', slot: 2 },

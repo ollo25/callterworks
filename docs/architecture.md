@@ -3,7 +3,7 @@
 ## Stack
 
 - TypeScript (strict) + Vite
-- Three.js (rendu 3D, InstancedMesh pour les billes)
+- Three.js (rendu 3D)
 - Rapier (physique WebAssembly) : uniquement pour l'entonnoir à clous et l'Effondrement
 - break_eternity.js (grands nombres)
 - Interface en HTML/CSS par-dessus le canvas (texte net, mise à l'échelle simple)
@@ -19,64 +19,58 @@
 
 ## Principe central
 
-La **logique du jeu ne dépend jamais du rendu**. Le rendu lit l'état et l'affiche. L'économie se calcule exactement à partir de la tour ; l'animation des billes l'illustre.
+La **logique du jeu ne dépend jamais du rendu**. Le rendu lit l'état et l'affiche. L'économie se calcule exactement à partir de la machine ; l'animation l'illustre.
 
 ## Arborescence
 
 ```
 src/
   core/        logique pure, testable sans écran
-    state.ts       état complet du jeu (sérialisable)
-    motion.ts      trajet en segments (chute du distributeur, cases, chutes entre étages, chute au collecteur ; étage cassé : cases jusqu'à la cassure, chute 'fall' sur la goulotte, cases 'chute' (chuteCells ≥ size − cases parcourues), chute suivante raccourcie de CHUTE_DEPTH) ; durée d'un segment (case = 1 / vitesse, chute = √(2h/g)) ; Kinematics { rollSpeed, gravity } ; seule source des durées
-    tick.ts        tick(state, sim) : avance d'un pas fixe (1/20 s), au temps, segment par segment ; createSim(state, kinematics?), invalidateRoutes(sim), dropBall(sim) (bille bonus : un trajet, retirée au collecteur, au plus BONUS_BALLS_MAX) ; SimState (billes, file d'ascenseur, crédits, trajet compilé, compteurs `events` cashed/hits/landings lus par le son, `cashedValue` (cumul Decimal encaissé) et `cellHits` (passages par segment, remis à zéro à la recompilation) lus par render/effects.ts ; `SimBall.lane` -1/0/+1 : voie visuelle des billes issues d'un diviseur, sans effet économique) non sauvegardé
-    route.ts       compile un étage (grille + pièces) en trajet : segments, longueur, effets ; `fall` = bord de cassure si incomplet
-    economy.ts     débit, valeur par trajet, revenu/s, coûts (formules du concept) ; `incomeByFloor` : gain de chaque étage + base (somme = revenu/s)
-    prestige.ts    Effondrement, plans, commandes
-    offline.ts     catchUp(state, secondes, k) : crédite revenu/s × secondes (onglet caché, image en retard : sans plafond ni réduction) ; le gain hors ligne plafonné viendra ici
-    save.ts        sérialisation versionnée + migrations
+    state.ts       état complet (sérialisable) : pièces, étages { size, mechanisms: PlacedMechanism[] } ; createInitialState pose START.machine
+    grid.ts        directions (rotateDir, OPPOSITE, DELTA), inGrid, case d'entrée (mid, size−1, côté S) et de sortie (mid, 0, côté N)
+    timing.ts      source unique des durées, en ticks entiers : mechanismTicks, triggerTicks, floorFallTicks, taskFallTicks, rearmTicks, ticksToSeconds (valeurs dans data/)
+    machine.ts     compileMachine(floors) : graphe de déclenchements (nœud par mécanisme, arêtes par sortie avec délai, déclencheur fixe, tâche fixe) ; propagation d'un passage : startPassage / stepPassage / isFinished (incrémental, utilisé par tick.ts) et runPassage / summarize (utilisés par economy.ts) ; PassageResult { reached, taskTick, fires, length, kinds, comboTicks, broken } ; broken = case où la chaîne casse
+    economy.ts     passageOf(state), passageScore (BASE × longueur × variété × combos × levelMultiplier), cycleTicks, incomePerSecond / incomeOf (exact), coûts (mechanismCost, floorCost, gridExpandCost)
+    tick.ts        tick(state, sim) : joue le passage tick par tick (propagation de machine.ts, crédit du score quand la tâche est déclenchée, réarmement, relance) ; createSim(), invalidateMachine(sim) ; SimState non sauvegardé ; sim.events : fired (FireEvent : étage, case, type, tick ; le rendu vide la liste), completed, cashedValue
+    prestige.ts    (à venir) Grande Démonstration, brevets
+    offline.ts     catchUp(state, secondes) : crédite revenu/s × secondes (sans plafond pour l'instant)
+    save.ts        sérialisation versionnée (version 3) + migrations (v2 → v3 : état de départ v2)
     numbers.ts     enveloppe break_eternity + formatage
-    shop.ts        achats hors pièces (bille, ascenseur, étage, agrandissement, capacité de l'anneau) : canBuy (comparaison Decimal), buy, previewPurchase (revenu/s avant/après via economy.ts, sur une copie) ; l'appelant appelle invalidateRoutes après étage, grille, anneau
-    edit.ts        poser / tourner / supprimer une pièce (EditResult) ; coût = pieceCost, remboursement = pieceCost après suppression ; orientation automatique (autoOrient, previewPlacement pour l'aperçu) ; l'appelant appelle invalidateRoutes
+    shop.ts        achats : nouvel étage, agrandir la grille (canBuy, buy, previewPurchase : revenu/s avant/après sur une copie) ; poser un mécanisme = edit.ts au prix de economy.mechanismCost ; l'appelant appelle invalidateMachine
+    edit.ts        poser / tourner / supprimer un mécanisme (EditResult) ; orientation automatique de la pose (liaisons avec les voisins et les bords de l'étage) ; previewPlacement ; l'appelant appelle invalidateMachine
   data/        tout le contenu et l'équilibrage, aucune logique
-    pieces.ts  materials.ts  upgrades.ts  eras.ts  orders.ts  balance.ts  graphics.ts  geometry.ts (hauteurs, gravité ; lu par core/ et render/)
+    mechanisms.ts  types de mécanismes : durée en ticks, entrées, sorties (orientation de base), coût, `available` (false = modèle et tests seulement : fourche, porte ET, levier gauche)
+    balance.ts  graphics.ts  audio.ts  texts.ts  geometry.ts  (autres données)
   sim/
-    run.ts         runSimulation(options) : robot idle analytique (formules d'economy.ts), pur et déterministe ; achète billes, ascenseur, anneau (capacité), et les dispositions, agrandissements de grille et nouveaux étages (avec le circuit posé dessus), au meilleur délai + coût/gain
-    layouts.ts     `layoutsFor(taille)` : dispositions d'un étage de côté n (rails, k anneaux, diviseur + k anneaux), toutes candidates ; `LAYOUTS` = celles du côté de départ (données de simulation)
-    simulate.ts    npm run sim : tableau des paliers, puis cible / obtenu / écart
-  physics/     Rapier : entonnoir à clous, Effondrement
-  render/      Three.js : scène, tour, billes instanciées, vue édition d'étage, caméra, effets (effects.ts : chiffres flottants selon sim.events ; billes teintées par valeur)
-    path.ts        SimBall.distance (segment + fraction, segments de core/motion.ts) → point 3D (Bézier par case, chute verticale en fraction², étages impairs tournés de 180°) ; worldToCell (inverse de cellPoint), goulottes (`chutes`), liens de chute (`links`, enveloppés par les tubes), testé
-    scene.ts       renderer, caméra orbitale (OrbitControls), lumières, redimensionnement ; `projectToScreen` : point monde → pixels (étiquettes et chiffres DOM)
-    tower.ts       buildTower(floors, path) : dalles, pièces en formes simples, distributeur, collecteur, ascenseur, tubes de liaison (chutes) et tuyaux collecteur/ascenseur/distributeur
-    editor.ts      FloorEditor : clic sur un étage → vue de dessus (caméra non pilotée par OrbitControls, plans near/far qui coupent les autres étages), case survolée via worldToCell, aperçu fantôme ; étage impair : caméra tournée de 180° (nord de la grille toujours en haut)
-    balls.ts       BallsView : InstancedMesh plafonné par RENDER_BALL_BUDGET (data/graphics.ts), interpolation via snapshot() avant chaque tick ; teinte par palier de valeur (BALL_VALUE_TIERS, couleur d'instance) ; écart latéral des voies SPLIT_LANE
-  audio/       banque de sons, mixage dynamique (limite de voix simultanées)
-    sfx.ts         sons provisoires synthétisés (Web Audio, aucun fichier) : contexte créé au premier geste, MAX_VOICES, regroupement par minIntervalMs, suspendu onglet caché, muet (M), limiteur avant la sortie (LIMITER) ; réglages dans data/audio.ts
-  ui/          HUD, menus, infobulles, options (DOM) (floaters.ts : chiffres flottants en pool DOM ; floorLabels.ts : revenu par étage, base, badge « Ascenseur saturé »)
-    floorPreview.ts (render/) surlignage de l'étage visé par « Agrandir » ; data/texts.ts : textes d'interface
-    hud.ts         une phrase par achat, compteur de billes bonus ; barre du haut (pièces, revenu/s, limite active) et colonne d'achats à droite (coût formatCost, effet avant achat, grisé selon core/shop.ts) ; DOM réécrit HUD_REFRESH_PER_SECOND fois/s (data/graphics.ts)
-    editPanel.ts   panneau d'édition (pièces, coûts, aide), visible seulement en vue d'édition, sous la colonne d'achats ; boutons → actions
-  input/       actions unifiées souris / clavier / manette
-    actions.ts     Action (select, rotate, remove, exitEdit, drop, toggleMute, cycleFrameLimit, debugAddBalls, selectPiece, buy) ; touche B (debugAddBalls) : en mode ?debug seulement, ajoute DEBUG_LOAD_BALLS (5 000) vraies billes ; le compteur ?debug affiche i/s, billes en jeu, billes affichées, temps moyen d'un tick (ms) ; souris : clic = select (sur le distributeur en vue 3D : drop), Maj + clic = remove, clic droit = rotate ; clavier : R, Suppr, Échap, Espace (drop), M (son), 1–4
-  platform/    prefs.ts (préférences localStorage : limite d'images) ; plus tard Electron (main), Steam, modes de fenêtre, gestion de l'énergie, sauvegarde fichier
-tests/         tests Vitest de core/
+    machines.ts    machines fixes (courte, longue, avec fourche et porte ET)
+    simulate.ts    npm run sim : tableau des machines (mécanismes, types, combos, chaîne, cycle, score, revenu/s) ; le robot de partie complète viendra à l'étape 24
+  physics/     Rapier : entonnoir à clous, Effondrement (à venir)
+  render/      Three.js : scène, tour, vue édition d'étage, caméra
+    path.ts        cases ↔ points 3D (cellPoint, worldToCell, floorLevel, floorFlipped, entryPoint, exitPoint, towerEnds), étages impairs tournés de 180°
+    scene.ts       renderer, caméra orbitale (OrbitControls), lumières, redimensionnement
+    tower.ts       buildTower(floors, broken) : dalles, mécanismes en boîtes colorées (provisoire) avec flèches de sortie, déclencheur, tâche, tubes ; flashMechanism / updateFlashes (éclairage bref d'un mécanisme déclenché) ; marque de cassure
+    editor.ts      FloorEditor : clic sur un étage → vue de dessus, case survolée, aperçu fantôme
+    floorPreview.ts surlignage de l'étage visé par « Agrandir »
+  audio/       sfx.ts : sons provisoires synthétisés (Web Audio) : fire (mécanisme déclenché), cash (tâche payée)
+  ui/          HUD (hud.ts : pièces, revenu/s, chaîne ou cassure, achats), panneau d'édition (editPanel.ts)
+  input/       actions unifiées souris / clavier / manette (actions.ts)
+  platform/    prefs.ts (préférences localStorage : limite d'images), pacing.ts ; plus tard Electron, Steam
+tests/         tests Vitest de core/ et du simulateur (helpers.ts : étages de test)
 docs/          plan.md, progress.md, decisions
 ```
 
-## Simulation des billes
+## Simulation de la machine
 
-- Chaque étage est compilé en **trajet** (route) : une suite de segments avec leur longueur et l'effet de chaque pièce.
-- Une bille = position le long du trajet + matériau + valeur. Elle avance à vitesse donnée ; en franchissant une pièce, l'effet s'applique. Pas de physique.
-- Logique à pas fixe (20 ticks/s) ; le rendu interpole entre deux ticks pour la fluidité.
-- Le rendu affiche au plus un **budget de billes** (ex. 5 000 selon le préréglage) ; au-delà, le revenu est calculé par la formule de débit, sans entités supplémentaires.
-- Petits détails visuels (tangage, rebonds aux virages) ajoutés au rendu seulement, jamais dans la logique.
+- Tout le temps de `core/` est en **ticks entiers** (20 par seconde). Les durées viennent de `data/mechanisms.ts` et `data/balance.ts` (TIMING) par `core/timing.ts`.
+- `compileMachine` transforme les étages en graphe : une sortie déclenche le mécanisme de la case voisine s'il a une entrée de ce côté ; sortie (mid, 0) côté N → entrée (mid, size−1) côté S de l'étage suivant après `floorFallTicks` ; sortie du dernier étage → tâche après `taskFallTicks`.
+- Un mécanisme démarre quand toutes ses entrées sont arrivées (porte ET : la plus tardive) et déclenche ses sorties à début + durée ; fourche = branches parallèles ; une seule fois par passage. Le passage s'arrête au tick où la tâche est déclenchée (les mécanismes démarrés après ne comptent pas).
+- Tâche non atteinte : le passage rapporte 0 et `broken` donne la case où la chaîne casse.
+- Logique à pas fixe (20 ticks/s) ; le rendu lit `sim.events.fired` pour éclairer les mécanismes.
 
 ## Économie (formules, dans core/economy.ts)
 
-- revenu/s = débit × valeur moyenne par trajet
-- débit = min(billes / temps de cycle, capacité ascenseur ÷ charge de l'ascenseur) ; une pièce à capacité (anneau) ne bloque pas : débordement (13b)
-- valeur moyenne par trajet : une pièce à capacité applique ses effets à min(billes/s qui arrivent, capacité) billes/s ; le surplus passe sans effet (`traceValue` dans economy.ts, `tick.ts` : crédit de passage, réserve = capacité × durée du trajet pour absorber les groupes de billes)
-- temps de cycle = somme des durées des segments (core/motion.ts) : cases / vitesse + chutes √(2h/g)
+- score d'un passage = baseScore × longueur (mécanismes déclenchés) × variété (1 + varietyBonus × (types − 1)) × combos (1 + comboBonus × ticks où ≥ 2 mécanismes démarrent ensemble) × niveaux (1 pour l'instant)
+- revenu/s = score ÷ ((durée de la chaîne + réarmement) / 20), calculé exactement ; mesuré par tick = identique (tests/economy.test.ts)
 - coût_n = base × r^n
   Les mêmes fonctions servent au jeu, au simulateur et au calcul hors ligne.
 
@@ -106,5 +100,5 @@ docs/          plan.md, progress.md, decisions
 
 - Ne jamais importer `render/`, `ui/` ou `audio/` depuis `core/`.
 - Aucune valeur d'équilibrage en dur dans la logique : tout vient de `data/`.
-- Toute somme d'argent ou valeur de bille est un Decimal (break_eternity), jamais un `number`.
+- Toute somme d'argent et tout score de passage est un Decimal (break_eternity), jamais un `number`.
 - Toute nouvelle règle de `core/` a un test.

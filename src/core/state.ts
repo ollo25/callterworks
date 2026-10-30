@@ -1,12 +1,12 @@
 import { GRID_START_SIZE, START } from '../data/balance.ts';
-import type { PieceId } from '../data/pieces.ts';
+import type { MechanismId } from '../data/mechanisms.ts';
 import { num, type Num } from './numbers.ts';
 
 /** Quarts de tour horaires depuis l'orientation de base. */
 export type Rotation = 0 | 1 | 2 | 3;
 
-export interface PlacedPiece {
-  pieceId: PieceId;
+export interface PlacedMechanism {
+  id: MechanismId;
   x: number;
   y: number;
   rotation: Rotation;
@@ -15,26 +15,21 @@ export interface PlacedPiece {
 export interface Floor {
   /** Côté de la grille, en cases. */
   size: number;
-  pieces: PlacedPiece[];
+  mechanisms: PlacedMechanism[];
 }
 
 export interface GameState {
   coins: Num;
-  /** Nombre de billes possédées. */
-  balls: number;
-  liftLevel: number;
-  /** Niveaux d'amélioration de capacité de l'anneau (0 = aucun). */
-  ringLevel: number;
-  /** floors[0] = étage du haut, sous le distributeur ; le dernier est au-dessus du collecteur. */
+  /** floors[0] = étage du haut, sous le déclencheur ; le dernier est au-dessus de la tâche finale. */
   floors: Floor[];
 }
 
 export function createInitialState(): GameState {
-  return {
-    coins: num(START.coins),
-    balls: START.balls,
-    liftLevel: START.liftLevel,
-    ringLevel: START.ringLevel,
-    floors: Array.from({ length: START.floors }, () => ({ size: GRID_START_SIZE, pieces: [] })),
-  };
+  const floors: Floor[] = Array.from({ length: START.floors }, () => ({
+    size: GRID_START_SIZE,
+    mechanisms: [],
+  }));
+  const first = floors[0];
+  if (first !== undefined) first.mechanisms = START.machine.map((m) => ({ ...m }));
+  return { coins: num(START.coins), floors };
 }

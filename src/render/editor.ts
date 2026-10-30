@@ -2,37 +2,38 @@
 // supprimer via core/edit.ts. Étage impair (tourné de 180° à l'affichage) : la caméra tourne aussi de
 // 180°, le joueur voit donc sa grille dans le même sens que dans GameState (nord en haut de l'écran).
 import * as THREE from 'three';
-import { PIECES, type PieceId } from '../data/pieces.ts';
+import { MECHANISMS, type MechanismId } from '../data/mechanisms.ts';
 import {
   canPlace,
   isBuyable,
-  pieceAt,
-  placePiece,
+  mechanismAt,
+  placeMechanism,
   previewPlacement,
-  removePiece,
-  rotatePiece,
+  removeMechanism,
+  rotateMechanism,
   type EditResult,
 } from '../core/edit.ts';
-import type { BuyablePieceId } from '../core/economy.ts';
 import type { GameState, Rotation } from '../core/state.ts';
 import type { Action } from '../input/actions.ts';
 import { cellPoint, floorFlipped, floorLevel, worldToCell } from './path.ts';
 import type { Scene3D } from './scene.ts';
-import { floorOf, isDispenser, pieceObject, setBreakMarkEdit, type TowerView } from './tower.ts';
+import { floorOf, mechanismObject, setBreakMarkEdit, type TowerView } from './tower.ts';
 
 /** Marge autour de la grille dans le cadrage de dessus, en cases. */
 const FRAME_MARGIN = 0.6;
 /** Largeur réservée à droite pour la colonne du HUD et du panneau d'édition (.hud-shop, .edit-panel,
  * index.html), en px. */
 export const PANEL_RESERVE_PX = 350;
-/** Tout ce qui dépasse le sol de l'étage de plus de ceci (étages du dessus, billes) est coupé. */
+/** Tout ce qui dépasse le sol de l'étage de plus de ceci (étages du dessus) est coupé. */
 const CLIP_ABOVE = 1;
 /** Tout ce qui est sous le sol de plus de ceci (étages du dessous) est coupé. */
 const CLIP_BELOW = 0.5;
 const HOVER_HEIGHT = 0.01;
 const COLOR = { ok: 0x58c46a, occupied: 0xe0e0e0, refused: 0xd9534f };
 
-const PALETTE: readonly BuyablePieceId[] = (Object.keys(PIECES) as PieceId[]).filter(isBuyable);
+const PALETTE: readonly MechanismId[] = (Object.keys(MECHANISMS) as MechanismId[]).filter(
+  isBuyable,
+);
 
 interface SavedCamera {
   position: THREE.Vector3;
@@ -67,10 +68,7 @@ export class FloorEditor {
   private ghostKey = '';
   /** Mémo de previewRotation : recalculé seulement si la case, la pièce ou l'étage change. */
   private previewKey = '';
-  private previewValue: { rotation: Rotation; reversed: boolean } = {
-    rotation: 0,
-    reversed: false,
-  };
+  private previewValue: { rotation: Rotation } = { rotation: 0 };
   /** Incrémenté à chaque modification réussie (invalide le mémo). */
   private editVersion = 0;
 
@@ -80,8 +78,6 @@ export class FloorEditor {
     private readonly tower: () => TowerView,
     /** Appelé après toute modification réussie d'un étage. */
     private readonly onChange: () => void,
-    /** Clic sur le distributeur en vue 3D. */
-    private readonly onDispenser: () => void,
   ) {
     this.highlightMat = new THREE.MeshBasicMaterial({
       transparent: true,
@@ -96,7 +92,7 @@ export class FloorEditor {
     s.scene.add(this.highlight);
   }
 
-  get selected(): BuyablePieceId | undefined {
+  get selected(): MechanismId | undefined {
     return this.palette[this.slot];
   }
 
@@ -127,21 +123,25 @@ export class FloorEditor {
       case 'select': {
         const id = this.selected;
         if (cell !== null && id !== undefined) {
-          result = placePiece(this.state, f, cell.x, cell.y, id, this.rotation);
+          result = placeMechanism(this.state, f, cell.x, cell.y, id, this.rotation);
         }
         break;
       }
       case 'rotate': {
         const floor = this.state.floors[f];
-        if (cell !== null && floor !== undefined && pieceAt(floor, cell.x, cell.y) !== undefined) {
-          result = rotatePiece(this.state, f, cell.x, cell.y);
+        if (
+          cell !== null &&
+          floor !== undefined &&
+          mechanismAt(floor, cell.x, cell.y) !== undefined
+        ) {
+          result = rotateMechanism(this.state, f, cell.x, cell.y);
         } else {
           this.rotation = ((this.rotation + 1) % 4) as Rotation;
         }
         break;
       }
       case 'remove':
-        if (cell !== null) result = removePiece(this.state, f, cell.x, cell.y);
+        if (cell !== null) result = removeMechanism(this.state, f, cell.x, cell.y);
         break;
     }
     if (result === null) return;
@@ -170,7 +170,7 @@ export class FloorEditor {
       return;
     }
     const p = cellPoint(f, floor.size, cell.x, cell.y);
-    const occupied = pieceAt(floor, cell.x, cell.y) !== undefined;
+    const occupied = mechanismAt(floor, cell.x, cell.y) !== undefined;
     const id = this.selected;
     const can = id === undefined ? 'notPlaceable' : canPlace(this.state, f, cell.x, cell.y, id);
     this.highlightMat.color.setHex(
@@ -189,10 +189,10 @@ export class FloorEditor {
   }
 
   private previewFor(
-    id: BuyablePieceId,
+    id: MechanismId,
     f: number,
     cell: { x: number; y: number },
-  ): { rotation: Rotation; reversed: boolean } {
+  ): { rotation: Rotation } {
     const key = `${f}/${cell.x},${cell.y}/${id}/${this.rotation}/${this.editVersion}`;
     if (key !== this.previewKey) {
       this.previewKey = key;
@@ -201,15 +201,11 @@ export class FloorEditor {
     return this.previewValue;
   }
 
-  private ghostFor(
-    id: BuyablePieceId,
-    f: number,
-    { rotation, reversed }: { rotation: Rotation; reversed: boolean },
-  ): THREE.Group {
-    const key = `${id}/${rotation}/${reversed}/${floorFlipped(f)}`;
+  private ghostFor(id: MechanismId, f: number, { rotation }: { rotation: Rotation }): THREE.Group {
+    const key = `${id}/${rotation}/${floorFlipped(f)}`;
     if (this.ghost === null || this.ghostKey !== key) {
       if (this.ghost !== null) this.s.scene.remove(this.ghost);
-      this.ghost = pieceObject(id, rotation, f, this.ghostMat, reversed);
+      this.ghost = mechanismObject(id, rotation, f, this.ghostMat);
       this.ghostKey = key;
       this.s.scene.add(this.ghost);
     }
@@ -220,10 +216,6 @@ export class FloorEditor {
     if (this.pointer === null) return;
     this.raycaster.setFromCamera(new THREE.Vector2(this.pointer.x, this.pointer.y), this.s.camera);
     for (const hit of this.raycaster.intersectObject(this.tower().group, true)) {
-      if (isDispenser(hit.object)) {
-        this.onDispenser();
-        return;
-      }
       const f = floorOf(hit.object);
       if (f !== null) {
         this.enter(f);

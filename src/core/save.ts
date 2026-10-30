@@ -1,31 +1,41 @@
-import { PIECES, type PieceId } from '../data/pieces.ts';
+import { GRID_MAX_SIZE } from '../data/balance.ts';
+import { MECHANISMS, type MechanismId } from '../data/mechanisms.ts';
 import { numFromString, numToString } from './numbers.ts';
-import type { Floor, GameState, PlacedPiece, Rotation } from './state.ts';
+import {
+  createInitialState,
+  type Floor,
+  type GameState,
+  type PlacedMechanism,
+  type Rotation,
+} from './state.ts';
 
-export const SAVE_VERSION = 2;
+export const SAVE_VERSION = 3;
 const STORAGE_KEY = 'clatterworks-save';
 
 /** Transforme l'état brut de la version `from` en état brut de la version `from + 1`. */
 export type Migration = (state: unknown) => unknown;
 export type Migrations = Readonly<Record<number, Migration>>;
 
-/** fromVersion → migration vers fromVersion + 1. */
-export const MIGRATIONS: Migrations = {
-  // v2 (étape 10) : capacité de l'anneau améliorable.
-  1: (raw) => ({ ...(raw as Record<string, unknown>), ringLevel: 0 }),
-};
-
 interface SavedState {
   coins: string;
-  balls: number;
-  liftLevel: number;
-  ringLevel: number;
   floors: Floor[];
 }
 
+function savedOf(state: GameState): SavedState {
+  return { coins: numToString(state.coins), floors: state.floors };
+}
+
+/** fromVersion → migration vers fromVersion + 1. */
+export const MIGRATIONS: Migrations = {
+  // v1 → v2 (prototype v1, étape 10) : le format v1 est abandonné en v3, rien à convertir ici.
+  1: (raw) => raw,
+  // v2 → v3 (concept v2, étape 20) : billes, ascenseur et anneaux n'existent plus ; la partie v1
+  // repart d'un état de départ v2. Les préférences (limite d'images) sont hors sauvegarde.
+  2: () => savedOf(createInitialState()),
+};
+
 export function serialize(state: GameState): string {
-  const saved: SavedState = { ...state, coins: numToString(state.coins) };
-  return JSON.stringify({ version: SAVE_VERSION, state: saved });
+  return JSON.stringify({ version: SAVE_VERSION, state: savedOf(state) });
 }
 
 export function deserialize(
@@ -55,33 +65,33 @@ export function deserialize(
 function toGameState(raw: unknown): GameState | null {
   if (!isRecord(raw) || typeof raw.coins !== 'string') return null;
   const coins = numFromString(raw.coins);
-  if (!coins || !isInt(raw.balls) || !isInt(raw.liftLevel) || !isInt(raw.ringLevel)) return null;
-  if (!Array.isArray(raw.floors)) return null;
+  if (!coins || !Array.isArray(raw.floors)) return null;
   const floors: Floor[] = [];
   for (const f of raw.floors as unknown[]) {
     const floor = toFloor(f);
     if (!floor) return null;
     floors.push(floor);
   }
-  return { coins, balls: raw.balls, liftLevel: raw.liftLevel, ringLevel: raw.ringLevel, floors };
+  return { coins, floors };
 }
 
+/** Lecture bornée : taille de grille hors 1..GRID_MAX_SIZE = sauvegarde refusée ; mécanisme de type
+ * inconnu, hors grille ou sur une case déjà prise = ignoré. */
 function toFloor(raw: unknown): Floor | null {
-  if (!isRecord(raw) || !isInt(raw.size) || !Array.isArray(raw.pieces)) return null;
-  const pieces: PlacedPiece[] = [];
-  for (const p of raw.pieces as unknown[]) {
-    if (
-      !isRecord(p) ||
-      !isPieceId(p.pieceId) ||
-      !isInt(p.x) ||
-      !isInt(p.y) ||
-      !isRotation(p.rotation)
-    ) {
-      return null;
-    }
-    pieces.push({ pieceId: p.pieceId, x: p.x, y: p.y, rotation: p.rotation });
+  if (!isRecord(raw) || !isInt(raw.size) || !Array.isArray(raw.mechanisms)) return null;
+  const { size } = raw;
+  if (size < 1 || size > GRID_MAX_SIZE) return null;
+  const mechanisms: PlacedMechanism[] = [];
+  const taken = new Set<string>();
+  for (const m of raw.mechanisms as unknown[]) {
+    if (!isRecord(m) || !isInt(m.x) || !isInt(m.y) || !isRotation(m.rotation)) return null;
+    if (!isMechanismId(m.id) || m.x < 0 || m.y < 0 || m.x >= size || m.y >= size) continue;
+    const key = `${m.x},${m.y}`;
+    if (taken.has(key)) continue;
+    taken.add(key);
+    mechanisms.push({ id: m.id, x: m.x, y: m.y, rotation: m.rotation });
   }
-  return { size: raw.size, pieces };
+  return { size, mechanisms };
 }
 
 function isRecord(v: unknown): v is Record<string, unknown> {
@@ -96,8 +106,8 @@ function isRotation(v: unknown): v is Rotation {
   return v === 0 || v === 1 || v === 2 || v === 3;
 }
 
-function isPieceId(v: unknown): v is PieceId {
-  return typeof v === 'string' && Object.hasOwn(PIECES, v);
+function isMechanismId(v: unknown): v is MechanismId {
+  return typeof v === 'string' && Object.hasOwn(MECHANISMS, v);
 }
 
 // Accès navigateur : jamais appelé dans les tests.

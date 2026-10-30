@@ -1,61 +1,97 @@
 import { describe, expect, it } from 'vitest';
+import { GRID_MAX_SIZE } from '../src/data/balance.ts';
 import { num } from '../src/core/numbers.ts';
-import {
-  deserialize,
-  MIGRATIONS,
-  SAVE_VERSION,
-  serialize,
-  type Migrations,
-} from '../src/core/save.ts';
-import { createInitialState, type GameState } from '../src/core/state.ts';
-
-function sample(): GameState {
-  const s = createInitialState();
-  s.coins = num('1e50');
-  s.balls = 7;
-  s.liftLevel = 3;
-  s.ringLevel = 2;
-  s.floors[0]?.pieces.push(
-    { pieceId: 'rail', x: 0, y: 1, rotation: 1 },
-    { pieceId: 'virage', x: 2, y: 2, rotation: 3 },
-  );
-  return s;
-}
+import { deserialize, SAVE_VERSION, serialize, type Migrations } from '../src/core/save.ts';
+import { createInitialState } from '../src/core/state.ts';
+import { floor, stateOf } from './helpers.ts';
 
 describe('save', () => {
-  it('aller-retour identique', () => {
-    const s = sample();
+  it('aller-retour identique, avec un grand nombre et tous les types de mécanismes', () => {
+    const s = stateOf([
+      floor(5, [
+        ['fourche', 2, 2, 1],
+        ['porteET', 2, 0, 3],
+        ['levierG', 3, 2, 2],
+      ]),
+    ]);
+    s.coins = num('1e50');
     const back = deserialize(serialize(s));
     expect(back).not.toBeNull();
-    if (!back) return;
-    expect(back.coins.eq(s.coins)).toBe(true);
-    expect({ ...back, coins: null }).toEqual({ ...s, coins: null });
+    expect(back?.floors).toEqual(s.floors);
+    expect(back?.coins.eq(s.coins)).toBe(true);
   });
 
-  it('migration factice v1 → v2 appliquée', () => {
+  it('rejette un texte illisible, une version inconnue ou une taille de grille absurde', () => {
+    expect(deserialize('pas du json')).toBeNull();
+    expect(deserialize('{"version":99,"state":{}}')).toBeNull();
+    expect(deserialize('{"version":0,"state":{}}')).toBeNull();
+    for (const size of [0, -3, GRID_MAX_SIZE + 1, 1e9]) {
+      const bad = JSON.stringify({
+        version: SAVE_VERSION,
+        state: { coins: '1', floors: [{ size, mechanisms: [] }] },
+      });
+      expect(deserialize(bad)).toBeNull();
+    }
+  });
+
+  it('ignore à la lecture les mécanismes de type inconnu, hors grille ou en double', () => {
+    const m = (id: string, x: number, y: number) => ({ id, x, y, rotation: 0 });
+    const text = JSON.stringify({
+      version: SAVE_VERSION,
+      state: {
+        coins: '1',
+        floors: [
+          {
+            size: 3,
+            mechanisms: [
+              m('domino', 1, 2),
+              m('bille', 1, 1),
+              m('domino', 3, 0),
+              m('domino', -1, 0),
+              m('domino', 0, 7),
+              m('rampe', 1, 2),
+              m('rampe', 0, 0),
+            ],
+          },
+        ],
+      },
+    });
+    expect(deserialize(text)?.floors[0]?.mechanisms).toEqual([m('domino', 1, 2), m('rampe', 0, 0)]);
+  });
+
+  it('migration v2 (prototype v1 : billes, ascenseur, anneau) vers un état de départ v2', () => {
+    const v1 = JSON.stringify({
+      version: 2,
+      state: {
+        coins: '12345',
+        balls: 7,
+        liftLevel: 3,
+        ringLevel: 2,
+        floors: [{ size: 4, pieces: [{ pieceId: 'rail', x: 0, y: 1, rotation: 1 }] }],
+      },
+    });
+    const migrated = deserialize(v1);
+    const start = createInitialState();
+    expect(migrated).not.toBeNull();
+    expect(migrated?.floors).toEqual(start.floors);
+    expect(migrated?.coins.eq(start.coins)).toBe(true);
+  });
+
+  it('migration depuis la toute première version : même résultat', () => {
+    const v1 = JSON.stringify({
+      version: 1,
+      state: { coins: '5', balls: 1, liftLevel: 1, floors: [] },
+    });
+    expect(deserialize(v1)?.floors).toEqual(createInitialState().floors);
+  });
+
+  it('applique les migrations en chaîne', () => {
     const migrations: Migrations = {
-      ...MIGRATIONS,
-      [SAVE_VERSION]: (raw) => ({ ...(raw as Record<string, unknown>), balls: 42 }),
+      1: (raw) => ({ ...(raw as object), floors: [] }),
+      2: (raw) => ({ ...(raw as object), coins: '9' }),
     };
-    const back = deserialize(serialize(sample()), migrations, SAVE_VERSION + 1);
-    expect(back?.balls).toBe(42);
-    // La version finale est la cible : une sauvegarde v2 est refusée par un jeu v1.
-    const v2 = JSON.stringify({ version: SAVE_VERSION + 1, state: {} });
-    expect(deserialize(v2)).toBeNull();
-  });
-
-  it('sauvegarde v1 (avant l’étape 10) : ringLevel = 0', () => {
-    const v1 = JSON.parse(serialize(sample())).state as Record<string, unknown>;
-    delete v1.ringLevel;
-    const back = deserialize(JSON.stringify({ version: 1, state: v1 }));
-    expect(back?.ringLevel).toBe(0);
-    expect(back?.balls).toBe(7);
-  });
-
-  it('JSON invalide ou version inconnue → null', () => {
-    expect(deserialize('{pas du json')).toBeNull();
-    const state = JSON.parse(serialize(sample())).state;
-    expect(deserialize(JSON.stringify({ version: 99, state }))).toBeNull();
-    expect(deserialize(JSON.stringify({ version: 0, state }))).toBeNull();
+    const out = deserialize('{"version":1,"state":{}}', migrations, 3);
+    expect(out?.coins.toNumber()).toBe(9);
+    expect(deserialize('{"version":1,"state":{}}', { 2: migrations[2]! }, 3)).toBeNull();
   });
 });

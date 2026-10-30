@@ -47,6 +47,9 @@ Une information non vérifiée n'a rien à faire ici : elle va dans « À vérif
 
 - 2026-10-27, étape 13b : mesure à l'écran en CDP : `WebGLRenderer.render` est une méthode d'instance (absente du prototype), donc non crochetable ; on crochète `Scene.prototype.updateMatrixWorld` et `PerspectiveCamera.prototype.updateMatrixWorld` via `import()` de l'URL `deps/three.js` de Vite dev (même instance que l'app). Si un autre agent modifie `src/`, Vite recharge la page (HMR) et perd les crochets : il faut détecter et recommencer. `npx vite --port N --strictPort` lance un dev sur un port choisi.
 
+- 2026-10-30, étape 20 (branche rube-goldberg) : sous Windows, dans un script lancé par l'outil Bash (Git Bash), un `python - <<'PY'` ou `cat <<'EOF'` dont le texte contient des apostrophes et des accents peut échouer (« unexpected EOF while looking for matching `'` ») ; l'outil Write n'a pas ce défaut (vérifié en le lançant). `cat > /dev/null` sans entrée attend indéfiniment. `npx vite --port N --strictPort` + Playwright (MCP) : la page charge, seules erreurs console : `favicon.ico` 404 et un avertissement du compilateur de shaders (X4122). Playwright n'écrit les captures que dans le dossier du projet ou `.playwright-mcp`.
+- 2026-10-30, étape 20 : `npx prettier --check .` signale 4 fichiers de docs (concept.md, decisions.md, plan.md, retours-phase-1.md), non modifiés par cette étape.
+
 ## Réglages faits
 
 - 2026-10-26 : `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` exécuté dans PowerShell. Avant, `npm` échouait (« l'exécution de scripts est désactivée »). Après, `npm -v` fonctionne.

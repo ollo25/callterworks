@@ -1,5 +1,5 @@
-// Équilibrage (docs/concept.md, « Économie »). Données pures : aucune logique.
-// Montants en number ici, convertis en Decimal dans core/economy.ts.
+// Équilibrage (docs/concept.md, « Économie d'un passage »). Données pures : aucune logique.
+// Montants en number ici, convertis en Decimal dans core/economy.ts. Durées en ticks entiers.
 
 /** Coût du n-ième achat = base × growth^n. */
 export interface CostCurve {
@@ -9,63 +9,63 @@ export interface CostCurve {
 
 export const TICKS_PER_SECOND = 20;
 
+// PROVISOIRE – réglé à l'étape 24
 export const COSTS = {
-  ball: { base: 10, growth: 1.15 },
-  liftLevel: { base: 100, growth: 1.25 },
   gridExpand: { base: 2000, growth: 4 },
   newFloor: { base: 150, growth: 6 },
-  // PROVISOIRE – réglé à l'étape 13b
-  ringCapacity: { base: 300, growth: 3 },
 } as const satisfies Record<string, CostCurve>;
 
-/** Croissance du coût de chaque exemplaire d'une même pièce (base : PIECE_BASE_COST). */
-export const PIECE_COST_GROWTH = 1.15;
+/** Croissance du coût de chaque exemplaire d'un même mécanisme (base : MECHANISM_BASE_COST). */
+export const MECHANISM_COST_GROWTH = 1.15;
+
+// PROVISOIRE – réglé à l'étape 24
+export const MECHANISM_BASE_COST = {
+  domino: 2,
+  rampe: 3,
+  levier: 5,
+  levierG: 5,
+  fourche: 50,
+  porteET: 50,
+} as const;
 
 /** Côté de la grille d'un étage, en cases. */
 export const GRID_START_SIZE = 3;
 export const GRID_MAX_SIZE = 6;
 
-// Réglé à l'étape 7 (simulateur)
-export const PIECE_BASE_COST = {
-  rail: 2,
-  virage: 2,
-  anneau: 14,
-  diviseur: 1500,
+// PROVISOIRE – réglé à l'étape 24
+/** Délais fixes de la tour, en ticks. */
+export const TIMING = {
+  /** Du déclencheur (en haut) à l'entrée de l'étage du haut. */
+  triggerTicks: 4,
+  /** De la sortie d'un étage à l'entrée de l'étage suivant (chute dans le tube). */
+  floorFallTicks: 6,
+  /** De la sortie du dernier étage à la tâche finale. */
+  taskFallTicks: 6,
+  /** Du déclenchement de la tâche à la relance du déclencheur (réarmement). */
+  rearmTicks: 20,
 } as const;
 
-// Réglage de sensation, pas levier de rythme (choisi à l'œil avec ?speed=X).
-// Il change le temps de cycle, donc l'économie : le rythme se règle avec les coûts, l'ascenseur et START.
-export const BALL_SPEED_CELLS_PER_SECOND = 3;
-
-// Réglé à l'étape 7 (simulateur)
-export const RING_CAPACITY_BALLS_PER_SECOND = 30;
-
-// PROVISOIRE – réglé à l'étape 13b
-/** Billes/s ajoutées à la capacité de chaque anneau par niveau d'amélioration. */
-export const RING_CAPACITY_PER_LEVEL = 10;
-
-// Réglé à l'étape 7 (simulateur)
-/** Débit de l'ascenseur = level1BallsPerSecond + perLevelBallsPerSecond × (niveau − 1). */
-export const LIFT = {
-  level1BallsPerSecond: 14,
-  perLevelBallsPerSecond: 8,
+// PROVISOIRE – réglé à l'étape 24
+/**
+ * Score d'un passage = baseScore × longueur × variété × combos × niveaux.
+ * variété = 1 + varietyBonus × (types différents − 1) ; combos = 1 + comboBonus × (ticks où au moins
+ * 2 mécanismes se déclenchent ensemble).
+ */
+export const SCORE = {
+  baseScore: 1,
+  varietyBonus: 0.5,
+  comboBonus: 0.25,
 } as const;
 
-// PROVISOIRE – réglé à l'étape 13b
-/** Billes lâchées au clic (un seul trajet) en jeu en même temps, copies du diviseur comprises. */
-export const BONUS_BALLS_MAX = 5;
-
-// PROVISOIRE – réglé à l'étape 7
-export const DISPENSER_BALLS_PER_SECOND = 1;
-
-// Réglé à l'étape 7 (simulateur)
-/** État d'une nouvelle partie (pièces de monnaie en number, converties dans core/). */
+/** État d'une nouvelle partie (monnaie en number, convertie dans core/). */
 export const START = {
   coins: 0,
-  balls: 1,
-  liftLevel: 1,
-  /** Niveaux d'amélioration de capacité de l'anneau. */
-  ringLevel: 0,
-  /** Étages vides de taille GRID_START_SIZE. */
+  /** Étages de taille GRID_START_SIZE. */
   floors: 1,
+  /** Machine minimale posée sur l'étage du haut : une colonne de dominos, entrée au sud, sortie au nord. */
+  machine: [
+    { id: 'domino', x: 1, y: 2, rotation: 0 },
+    { id: 'domino', x: 1, y: 1, rotation: 0 },
+    { id: 'domino', x: 1, y: 0, rotation: 0 },
+  ],
 } as const;

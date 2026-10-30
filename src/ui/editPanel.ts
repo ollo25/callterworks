@@ -1,31 +1,35 @@
 // Panneau de l'édition d'étage (visible seulement en vue d'édition ; pièces et revenu : ui/hud.ts).
 // Chaque bouton envoie une action, comme le clavier et la souris.
 import type { EditResult } from '../core/edit.ts';
-import { pieceCost, type BuyablePieceId } from '../core/economy.ts';
+import { mechanismCost } from '../core/economy.ts';
+import type { MechanismId } from '../data/mechanisms.ts';
 import { formatCost } from '../core/numbers.ts';
 import type { GameState } from '../core/state.ts';
 import type { Action } from '../input/actions.ts';
 import type { FloorEditor } from '../render/editor.ts';
 
-const LABELS: Record<BuyablePieceId, string> = {
-  rail: 'Rail',
-  virage: 'Virage',
-  anneau: 'Anneau doré',
-  diviseur: 'Diviseur',
+// PROVISOIRE – noms des mécanismes génériques de l'étape 20 (les vrais : étape 21).
+const LABELS: Record<MechanismId, string> = {
+  domino: 'Domino',
+  rampe: 'Rampe',
+  levier: 'Levier',
+  levierG: 'Levier gauche',
+  fourche: 'Fourche',
+  porteET: 'Porte ET',
 };
 
 const MESSAGES: Record<EditResult, string> = {
   ok: '',
   noFloor: 'Étage introuvable.',
   outOfGrid: 'Hors de la grille.',
-  occupied: 'Case occupée : supprimez la pièce d’abord.',
-  empty: 'Aucune pièce sur cette case.',
-  notPlaceable: 'Cette pièce ne se pose pas.',
+  occupied: 'Case occupée : supprimez le mécanisme d’abord.',
+  empty: 'Aucun mécanisme sur cette case.',
+  notPlaceable: 'Ce mécanisme ne se pose pas encore.',
   tooPoor: 'Pas assez de pièces.',
 };
 
 const HELP =
-  'Clic : poser · Clic droit ou R : tourner · Maj + clic ou Suppr : supprimer · 1 à 4 : pièce · Échap : retour';
+  'Clic : poser · Clic droit ou R : tourner · Maj + clic ou Suppr : supprimer · 1 à 3 : mécanisme · Échap : retour';
 
 export class EditPanel {
   private readonly root = document.createElement('div');
@@ -63,7 +67,7 @@ export class EditPanel {
   /** À chaque image ; ne touche au DOM que si le contenu change. */
   update(state: GameState): void {
     const e = this.editor;
-    const costs = e.palette.map((id) => formatCost(pieceCost(state, id)));
+    const costs = e.palette.map((id) => formatCost(mechanismCost(state, id)));
     const key = [
       e.floor,
       e.slot,

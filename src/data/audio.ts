@@ -9,7 +9,7 @@ export const MASTER_VOLUME = 0.35;
 /** Limiteur (DynamicsCompressorNode) placé avant la sortie : threshold en dB, attack et release en s. */
 export const LIMITER = { threshold: -3, knee: 0, ratio: 20, attack: 0.002, release: 0.1 } as const;
 
-export type SoundId = 'drop' | 'hit' | 'landing' | 'cash';
+export type SoundId = 'fire' | 'cash';
 
 export interface SoundSpec {
   /** Volume d'une voix (0 à 1, avant MASTER_VOLUME). */
@@ -27,21 +27,10 @@ export interface SoundSpec {
 }
 
 export const SOUNDS: Record<SoundId, SoundSpec> = {
-  // Bille lâchée au clic : petit « toc » boisé.
-  drop: { gain: 0.22, minIntervalMs: 40, pitches: [520], detune: 0.05, semitones: 3, decay: 0.08 },
-  // Cliquetis : passage dans une pièce à effet.
-  hit: {
-    gain: 0.15,
-    minIntervalMs: 70,
-    pitches: [2400, 2700, 3000],
-    detune: 0.04,
-    semitones: 2,
-    decay: 0.05,
-  },
-  // Atterrissage après une chute.
-  landing: {
+  // Un mécanisme se déclenche : petit « toc » boisé (provisoire, un son par mécanisme à l'étape 22).
+  fire: {
     gain: 0.22,
-    minIntervalMs: 80,
+    minIntervalMs: 60,
     pitches: [330, 370],
     detune: 0.06,
     semitones: 3,

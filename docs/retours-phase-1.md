@@ -44,4 +44,3 @@ Faire le test avec 3 personnes **maintenant** reproduirait ces mêmes incompréh
 - **Problème de design** : un chemin plus long n'est qu'une pénalité (trajet plus lent, donc moins de revenu). Rien ne récompense un circuit long ou varié, ce qui contredit l'esprit « machine de Rube Goldberg » et le pilier 3 (réactions en chaîne).
 - Le pilier 3 est prévu dans docs/concept.md (cloche, dominos, levier, entonnoir à clous, accélérateur, fusionneur, bonus de chaîne) mais absent du prototype. Le prototype est trop mince pour juger le plaisir du concept.
 - Le bonus de chaîne du concept (+5 % par type de pièce différent) plafonne à +20 % avec 4 pièces : probablement insuffisant face au temps perdu. À vérifier au simulateur.
-

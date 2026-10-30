@@ -177,4 +177,3 @@ Achats (nouveaux mécanismes, réarmement plus rapide) et **montée en niveau de
 
 L'agent met à jour docs/test-joueurs.md : test de reconnaissance (3 personnes nomment chaque objet sans légende), « est-ce satisfaisant à regarder ? », grille d'observation. Il prépare aussi 2 ou 3 captures animées de la machine qui se déclenche, prêtes à être postées par l'utilisateur. Puis il s'arrête et prévient l'utilisateur.
 **Décision** (utilisateur) : continuer (profondeur, clients, page Steam), ajuster, ou changer d'idée.
-

@@ -1,58 +1,30 @@
-// npm run sim : joue une partie idle de 30 min et affiche les paliers, puis l'écart aux cibles de docs/concept.md.
-import { incomePerSecond } from '../core/economy.ts';
+// npm run sim : revenu/s de quelques machines fixes (formules exactes de core/economy.ts).
+// Le robot qui joue une partie complète viendra à l'étape 24.
+import { TICKS_PER_SECOND } from '../data/balance.ts';
+import { cycleTicks, incomeOf, passageOf, passageScore } from '../core/economy.ts';
 import { formatNum } from '../core/numbers.ts';
-import { MILESTONE_LABELS, runSimulation, type MilestoneId } from './run.ts';
+import { createInitialState } from '../core/state.ts';
+import { FIXED_MACHINES } from './machines.ts';
 
-/** Cibles de docs/concept.md, « Première heure », en secondes. */
-const TARGETS: Partial<Record<MilestoneId, number>> = {
-  secondBall: 30,
-  firstRing: 90,
-  liftSaturated: 300,
-  firstSplitter: 480,
-};
-
-function mmss(seconds: number): string {
-  const s = Math.round(seconds);
-  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
-}
-
-const start = performance.now();
-const result = runSimulation({ maxMinutes: 30 });
-const elapsed = performance.now() - start;
+const machines = [
+  { name: 'départ', floors: createInitialState().floors },
+  ...FIXED_MACHINES.map((m) => ({ name: m.name, floors: [...m.floors] })),
+];
 
 console.table(
-  result.milestones.map((m) => ({
-    palier: MILESTONE_LABELS[m.id],
-    temps: mmss(m.time),
-    'revenu/s': formatNum(m.income),
-    limite: m.limit,
-  })),
-);
-
-console.table(
-  (Object.keys(TARGETS) as MilestoneId[]).map((id) => {
-    const target = TARGETS[id]!;
-    const m = result.milestones.find((x) => x.id === id);
+  machines.map((m) => {
+    const state = { ...createInitialState(), floors: m.floors };
+    const result = passageOf(state);
+    const cycle = cycleTicks(result);
     return {
-      palier: MILESTONE_LABELS[id],
-      cible: mmss(target),
-      obtenu: m ? mmss(m.time) : 'non atteint',
-      écart: m
-        ? `${m.time >= target ? '+' : ''}${Math.round(((m.time - target) / target) * 100)} %`
-        : '—',
+      machine: m.name,
+      mécanismes: result.length,
+      types: result.kinds,
+      combos: result.comboTicks,
+      'chaîne (s)': result.taskTick === null ? 'non atteinte' : result.taskTick / TICKS_PER_SECOND,
+      'cycle (s)': cycle === null ? '—' : cycle / TICKS_PER_SECOND,
+      score: formatNum(passageScore(state, result)),
+      'revenu/s': formatNum(incomeOf(state, result)),
     };
   }),
-);
-
-console.log(
-  'ascenseur saturé : une bille de plus ne rapporterait rien (débit des billes ≥ ascenseur, égalité comprise).',
-);
-
-const final = result.finalState;
-const stalled =
-  result.stalledAt === null
-    ? ''
-    : ` Robot bloqué à ${mmss(result.stalledAt)} : plus aucun achat ne rapporte.`;
-console.log(
-  `Fin ${mmss(result.endTime)} : ${result.purchases.length} achats, ${final.balls} billes, ascenseur niveau ${final.liftLevel}, revenu ${formatNum(incomePerSecond(final))}/s.${stalled} Calcul : ${elapsed.toFixed(0)} ms.`,
 );
