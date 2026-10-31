@@ -167,3 +167,6 @@ export const LOOK = {
   /** Rayon d'arrondi des arêtes des planches et boîtes. */
   roundRadius: 0.012,
 } as const;
+
+/** Teinte (couleur multipliée) des pièces peintes et en laiton selon le niveau du mécanisme : bois, laiton, or. */
+export const LEVEL_TINTS = [0xffffff, 0xffe1a0, 0xffc233] as const;

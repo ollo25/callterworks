@@ -8,14 +8,20 @@ import {
   CHAIN_INFO,
   GRID_LABEL,
   HINT,
+  MECHANISM_NAMES,
+  REARM_LABEL,
   SHOP_HINTS,
   TASK_LINE,
+  UNLOCK_EFFECT,
+  UNLOCK_HINTS,
+  UNLOCK_LABEL,
 } from '../data/texts.ts';
-import { cycleTicks, incomeOf, passageOf } from '../core/economy.ts';
+import { cycleTicks, incomeOf, nextUnlock, passageOf } from '../core/economy.ts';
 import { formatCost, formatNum } from '../core/numbers.ts';
 import { previewPurchase, type Purchase, type PurchasePreview } from '../core/shop.ts';
 import type { GameState } from '../core/state.ts';
-import { formatSeconds } from '../core/timing.ts';
+import { formatSeconds, rearmTicks } from '../core/timing.ts';
+import { UNLOCKS } from '../data/balance.ts';
 import type { Action, ShopItem } from '../input/actions.ts';
 import { frameLimitText } from '../platform/prefs.ts';
 
@@ -26,9 +32,11 @@ const MINUS = '−';
 /** Achat sans effet immédiat sur le revenu (étage vide traversé, grille agrandie). */
 const UNCHANGED = 'revenu inchangé : la machine reste reliée';
 
-const ITEMS: readonly ShopItem[] = ['floor', 'grid'];
+const ITEMS: readonly ShopItem[] = ['unlock', 'rearm', 'floor', 'grid'];
 
 const LABELS: Record<ShopItem, string> = {
+  unlock: UNLOCK_LABEL,
+  rearm: REARM_LABEL,
   floor: 'Nouvel étage',
   grid: GRID_LABEL,
 };
@@ -40,6 +48,12 @@ function setText(el: HTMLElement, text: string): void {
 
 export function purchaseOf(item: ShopItem, gridFloor: number): Purchase {
   return item === 'grid' ? { kind: 'grid', floor: gridFloor } : { kind: item };
+}
+
+/** Nom du prochain déblocage (« Débloquer : Levier »). */
+function unlockName(state: GameState): string {
+  const id = nextUnlock(state);
+  return UNLOCK_LABEL.replace('{name}', id === null ? '—' : MECHANISM_NAMES[id]);
 }
 
 /** « +12 %/s », « −35 %/s », ou un montant si le revenu de départ est nul. */
@@ -56,6 +70,12 @@ function deltaText(pv: PurchasePreview): { text: string; drop: boolean } {
 }
 
 function detailText(item: ShopItem, state: GameState, gridFloor: number): string {
+  if (item === 'unlock') return `Mécanismes débloqués : ${state.unlocks}/${UNLOCKS.order.length}`;
+  if (item === 'rearm') {
+    const a = formatSeconds(rearmTicks(state.rearmLevel));
+    const b = formatSeconds(rearmTicks(state.rearmLevel + 1));
+    return `Réarmement : ${a} s → ${b} s`;
+  }
   if (item === 'floor') {
     return `Étages : ${state.floors.length} → ${state.floors.length + 1} (ajouté en bas)`;
   }
@@ -169,7 +189,7 @@ export class Hud {
     this.lastRefresh = now;
 
     const passage = passageOf(state);
-    const cycle = cycleTicks(passage);
+    const cycle = cycleTicks(passage, rearmTicks(state.rearmLevel));
     const placed = state.floors.reduce((n, f) => n + f.mechanisms.length, 0);
     this.coins.textContent = `Pièces : ${formatNum(state.coins)}`;
     this.income.textContent = `${formatNum(incomeOf(state, passage))}/s`;
@@ -191,22 +211,39 @@ export class Hud {
       const maxed = pv.result === 'maxed' || pv.result === 'noFloor';
       row.button.setAttribute('aria-disabled', pv.result !== 'ok' ? 'true' : 'false');
       row.button.classList.toggle('maxed', maxed);
+      const unlockId = nextUnlock(state);
       setText(
         row.name,
-        item === 'grid' ? GRID_LABEL.replace('{n}', String(gridFloor + 1)) : LABELS[item],
+        item === 'grid'
+          ? GRID_LABEL.replace('{n}', String(gridFloor + 1))
+          : item === 'unlock'
+            ? unlockName(state)
+            : LABELS[item],
       );
-      setText(row.phrase, SHOP_HINTS[item].replace('{n}', String(gridFloor + 1)));
+      setText(
+        row.phrase,
+        item === 'unlock'
+          ? ((unlockId !== null ? UNLOCK_HINTS[unlockId] : undefined) ?? 'Tout est débloqué')
+          : SHOP_HINTS[item].replace('{n}', String(gridFloor + 1)),
+      );
       setText(row.cost, maxed ? '—' : formatCost(pv.cost));
       setText(
         row.detail,
-        maxed ? `Étage ${gridFloor + 1} : taille maximale` : detailText(item, state, gridFloor),
+        maxed
+          ? item === 'grid' || item === 'floor'
+            ? `Étage ${gridFloor + 1} : taille maximale`
+            : 'Maximum atteint'
+          : detailText(item, state, gridFloor),
       );
       if (maxed) {
         setText(row.effect, '');
         continue;
       }
       const { text, drop } = deltaText(pv);
-      setText(row.effect, pv.incomeAfter.eq(pv.incomeBefore) ? UNCHANGED : text);
+      setText(
+        row.effect,
+        item === 'unlock' ? UNLOCK_EFFECT : pv.incomeAfter.eq(pv.incomeBefore) ? UNCHANGED : text,
+      );
       row.effect.classList.toggle('drop', drop);
     }
   }

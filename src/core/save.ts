@@ -1,4 +1,4 @@
-import { GRID_MAX_SIZE } from '../data/balance.ts';
+import { GRID_MAX_SIZE, SAVE_LIMITS, UNLOCKS } from '../data/balance.ts';
 import { MECHANISMS, type MechanismId } from '../data/mechanisms.ts';
 import { numFromString, numToString } from './numbers.ts';
 import {
@@ -9,7 +9,7 @@ import {
   type Rotation,
 } from './state.ts';
 
-export const SAVE_VERSION = 4;
+export const SAVE_VERSION = 5;
 const STORAGE_KEY = 'clatterworks-save';
 
 /** Transforme l'état brut de la version `from` en état brut de la version `from + 1`. */
@@ -18,11 +18,18 @@ export type Migrations = Readonly<Record<number, Migration>>;
 
 interface SavedState {
   coins: string;
+  unlocks: number;
+  rearmLevel: number;
   floors: Floor[];
 }
 
 function savedOf(state: GameState): SavedState {
-  return { coins: numToString(state.coins), floors: state.floors };
+  return {
+    coins: numToString(state.coins),
+    unlocks: state.unlocks,
+    rearmLevel: state.rearmLevel,
+    floors: state.floors,
+  };
 }
 
 /** fromVersion → migration vers fromVersion + 1. */
@@ -45,6 +52,24 @@ export const MIGRATIONS: Migrations = {
       return { ...f, mechanisms };
     });
     return { ...raw, floors };
+  },
+  // v4 → v5 (étape 24) : usage par mécanisme, déblocages, niveau de réarmement. Les types déjà posés
+  // restent posables : on débloque jusqu'au dernier type de UNLOCKS.order présent dans la machine.
+  4: (raw) => {
+    if (!isRecord(raw) || !Array.isArray(raw.floors)) return raw;
+    let unlocks = 0;
+    const floors = (raw.floors as unknown[]).map((f) => {
+      if (!isRecord(f) || !Array.isArray(f.mechanisms)) return f;
+      const mechanisms = (f.mechanisms as unknown[]).map((m) => {
+        if (isRecord(m)) {
+          const index = (UNLOCKS.order as readonly unknown[]).indexOf(m.id);
+          if (index >= 0) unlocks = Math.max(unlocks, index + 1);
+        }
+        return isRecord(m) ? { ...m, uses: 0 } : m;
+      });
+      return { ...f, mechanisms };
+    });
+    return { ...raw, floors, unlocks, rearmLevel: 0 };
   },
 };
 
@@ -80,13 +105,16 @@ function toGameState(raw: unknown): GameState | null {
   if (!isRecord(raw) || typeof raw.coins !== 'string') return null;
   const coins = numFromString(raw.coins);
   if (!coins || !Array.isArray(raw.floors)) return null;
+  const { unlocks, rearmLevel } = raw;
+  if (!isInt(unlocks) || unlocks < 0 || unlocks > UNLOCKS.order.length) return null;
+  if (!isInt(rearmLevel) || rearmLevel < 0 || rearmLevel > SAVE_LIMITS.maxRearmLevel) return null;
   const floors: Floor[] = [];
   for (const f of raw.floors as unknown[]) {
     const floor = toFloor(f);
     if (!floor) return null;
     floors.push(floor);
   }
-  return { coins, floors };
+  return { coins, unlocks, rearmLevel, floors };
 }
 
 /** Lecture bornée : taille de grille hors 1..GRID_MAX_SIZE = sauvegarde refusée ; mécanisme de type
@@ -103,7 +131,10 @@ function toFloor(raw: unknown): Floor | null {
       !isInt(m.x) ||
       !isInt(m.y) ||
       !isRotation(m.rotation) ||
-      typeof m.mirror !== 'boolean'
+      typeof m.mirror !== 'boolean' ||
+      !isInt(m.uses) ||
+      m.uses < 0 ||
+      m.uses > SAVE_LIMITS.maxUses
     ) {
       return null;
     }
@@ -111,7 +142,14 @@ function toFloor(raw: unknown): Floor | null {
     const key = `${m.x},${m.y}`;
     if (taken.has(key)) continue;
     taken.add(key);
-    mechanisms.push({ id: m.id, x: m.x, y: m.y, rotation: m.rotation, mirror: m.mirror });
+    mechanisms.push({
+      id: m.id,
+      x: m.x,
+      y: m.y,
+      rotation: m.rotation,
+      mirror: m.mirror,
+      uses: m.uses,
+    });
   }
   return { size, mechanisms };
 }

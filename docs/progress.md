@@ -36,6 +36,7 @@ Phase 2 – Mini-prototype « machine de Rube Goldberg », branche `rube-goldber
 - Étape 22 (2026-10-30) : mécanismes et lampe en 3D faits en code (InstancedMesh), animations scénarisées calées sur les ticks, réarmement visuel, caméra qui suit (C), un son synthétisé par mécanisme (sonie à 2,85 dB). Test (158), lint, build, prettier, sim ; 60 i/s grille pleine (75 appels de rendu). Sons non écoutés par un humain.
 - Étape 23 (2026-10-30) : connexion automatique à la pose, cassure en rouge, liaisons visibles, étage vide traversé, agrandissement qui garde la chaîne. Test (173), lint, build, prettier, sim ; chaîne de 6 types construite à la souris (1/s → 4,72/s).
 - Étape 23b (2026-10-31) : 3 DA comparées dans le jeu ; l'utilisateur garde « jouets en bois peints » comme base provisoire, b et c retirés ; DA définitive en phase 3. Test (173), lint, build, prettier ; 60 i/s.
+- Étape 24 (2026-10-31) : déblocages, réarmement à niveaux, niveaux à l'usage (bois/laiton/or), score superlinéaire en longueur (exposant 1,4), economy par morceaux, sauvegarde v5 ; sim avec robots naïf et stratégie (rapport 2,79 à 15 min). Test (210), lint, build, prettier ; 60 i/s.
 - (v1) Sur 1 étage 3×3, le revenu plafonnait à ~35/s à 30 min : 100/s et 1 K/s attendent la grille et les étages.
 
 ## En cours
@@ -43,6 +44,9 @@ Phase 2 – Mini-prototype « machine de Rube Goldberg », branche `rube-goldber
 - Animation de montée de l'ascenseur : non faite. Elle demande que `tick` donne un temps de montée (aujourd'hui instantané) ; côté rendu seul, la bille apparaîtrait en double. À décider plus tard.
 
 ## Problèmes connus
+
+- Règle 10 : les phrases d'interface (src/data/texts.ts) sont rédigées par l'agent ; à confirmer par l'utilisateur (texte d'interface accepté, ou à réécrire à la main).
+- Sauvegarde non branchée dans main.ts : au branchement, ne pas écraser une sauvegarde refusée par `deserialize`.
 
 - Étape 18 (testeur) : 2 `clear` WebGL par image avec `?balls=1000` (cause non cherchée). Aucun code manette dans src/ (règle 8 : souris et clavier seulement). Sonie : écart 6,9 dB entre sons mesuré avec une fenêtre fixe de 0,6 s, non comparable au 0,4 dB de l'étape 11 (méthode différente, script de l'étape 11 non retrouvé).
 

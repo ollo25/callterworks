@@ -48,6 +48,17 @@ export const toyMaterials = {
   arrow: new THREE.MeshBasicMaterial({ color: LOOK.arrow, side: THREE.DoubleSide }),
 };
 
+/** Matériaux dont la teinte suit le niveau du mécanisme (bois, laiton, or) : voir instances.ts. */
+export const levelTinted: ReadonlySet<THREE.Material> = new Set([
+  toyMaterials.woodLight,
+  toyMaterials.woodMid,
+  toyMaterials.paintRed,
+  toyMaterials.paintYellow,
+  toyMaterials.paintBlue,
+  toyMaterials.paintGreen,
+  toyMaterials.brass,
+]);
+
 /** Boîte aux arêtes arrondies si le style le demande (planches, bras, marteau…), sinon boîte simple. */
 function box(w: number, h: number, d: number): THREE.BufferGeometry {
   const r = LOOK.roundRadius;

@@ -223,6 +223,8 @@ export interface PassageResult {
   fires: Fire[];
   /** Nombre de mécanismes déclenchés. */
   length: number;
+  /** Mécanismes déclenchés (dans l'ordre), pour leur niveau et leur compteur d'usage. */
+  cells: { floor: number; x: number; y: number }[];
   /** Nombre de types de mécanismes différents. */
   kinds: number;
   /** Nombre de ticks où au moins 2 mécanismes se déclenchent ensemble. */
@@ -254,6 +256,10 @@ export function summarize(run: PassageRun): PassageResult {
     endTick: taskTick ?? run.tick,
     fires: [...fires],
     length: fires.length,
+    cells: fires.map((f) => {
+      const n = machine.nodes[f.node] as MachineNode;
+      return { floor: n.floor, x: n.x, y: n.y };
+    }),
     kinds: types.size,
     comboTicks,
     scoreFactors,

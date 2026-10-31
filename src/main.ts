@@ -6,7 +6,7 @@ import {
   INACTIVE_FPS,
   MAX_FRAME_SECONDS,
 } from './data/graphics.ts';
-import { passageOf } from './core/economy.ts';
+import { levelOfUses, passageOf } from './core/economy.ts';
 import { num } from './core/numbers.ts';
 import { createInitialState } from './core/state.ts';
 import { catchUp } from './core/offline.ts';
@@ -29,7 +29,7 @@ import { TASK } from './data/task.ts';
 import { MECHANISMS, type MechanismId } from './data/mechanisms.ts';
 import { GRID_MAX_SIZE } from './data/balance.ts';
 import { mechanismTicks, rearmTicks } from './core/timing.ts';
-import type { Rotation } from './core/state.ts';
+import type { PlacedMechanism, Rotation } from './core/state.ts';
 import { EditPanel } from './ui/editPanel.ts';
 import { Hud, purchaseOf } from './ui/hud.ts';
 
@@ -51,7 +51,7 @@ const fixedMachine = FIXED_MACHINES[Number(params.get('machine') ?? -1)];
 if (fixedMachine !== undefined) {
   state.floors = fixedMachine.floors.map((f) => ({
     size: f.size,
-    mechanisms: f.mechanisms.map((m) => ({ ...m })),
+    mechanisms: f.mechanisms.map((m) => ({ ...m, uses: 0 })),
   }));
 }
 // ?coins=N : pièces de départ (essais).
@@ -68,6 +68,7 @@ if (params.has('fill')) {
       y: Math.floor(i / GRID_MAX_SIZE),
       rotation: (i % 4) as Rotation,
       mirror: i % 3 === 0,
+      uses: 0,
     })),
   }));
 }
@@ -80,9 +81,19 @@ let tower = buildTower(state.floors, broken);
 s.scene.add(tower.group);
 
 /** Calendrier des animations de la tour courante (durées de core/timing.ts). */
+/** Mécanismes posés par clé (pour le niveau affiché), reconstruits avec la tour. */
+let mechanisms = new Map<string, PlacedMechanism>();
+function indexMechanisms(): void {
+  mechanisms = new Map();
+  state.floors.forEach((floor, f) => {
+    for (const m of floor.mechanisms) mechanisms.set(poseKey(f, m.x, m.y), m);
+  });
+}
+
 function makeTracker(): PoseTracker {
+  indexMechanisms();
   const t = new PoseTracker({
-    rearmTicks: rearmTicks(),
+    rearmTicks: rearmTicks(state.rearmLevel),
     lampLitTicks: TASK.litTicks,
     lampRampTicks: TASK.rampTicks,
   });
@@ -227,6 +238,10 @@ function frame(now: number): void {
   const { instances } = tower;
   for (let i = 0; i < instances.count; i++)
     instances.setPose(i, tracker.pose(instances.keyAt(i), T));
+  for (let i = 0; i < instances.count; i++) {
+    const m = mechanisms.get(instances.keyAt(i));
+    if (m !== undefined) instances.setLevel(i, levelOfUses(m.uses));
+  }
   instances.flush();
   tower.lamp.setLevel(tracker.lamp(T));
   // Caméra qui suit : centre des mécanismes en mouvement.

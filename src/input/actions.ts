@@ -20,7 +20,7 @@ export type Action =
    * en cours d'édition, sinon le dernier. */
   | { type: 'buy'; item: ShopItem };
 
-export type ShopItem = 'floor' | 'grid';
+export type ShopItem = 'unlock' | 'rearm' | 'floor' | 'grid';
 
 export interface InputHandlers {
   onAction(action: Action): void;

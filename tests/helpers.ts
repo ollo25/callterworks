@@ -14,12 +14,13 @@ export function floor(size: number, specs: Spec[]): Floor {
       y,
       rotation: rotation ?? 0,
       mirror: mirror ?? false,
+      uses: 0,
     })),
   };
 }
 
 export function stateOf(floors: Floor[], coins = 0): GameState {
-  return { coins: num(coins), floors };
+  return { coins: num(coins), unlocks: 4, rearmLevel: 0, floors };
 }
 
 /** Colonne de n mécanismes `id` du bas (entrée) au haut (sortie) d'un étage de côté 3. */

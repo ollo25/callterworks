@@ -3,7 +3,8 @@
 // recalculées seulement quand l'avancement d'un mécanisme change.
 import * as THREE from 'three';
 import type { MechanismId } from '../data/mechanisms.ts';
-import { modelParts, type PartDef } from './models.ts';
+import { LEVEL_TINTS } from '../data/graphics.ts';
+import { levelTinted, modelParts, type PartDef } from './models.ts';
 
 export interface PlacedItem {
   /** Clé « étage,x,y ». */
@@ -19,12 +20,16 @@ interface Slot {
   mesh: THREE.InstancedMesh;
   index: number;
   part: PartDef;
+  /** La teinte de cette instance suit le niveau du mécanisme. */
+  tinted: boolean;
 }
 
 export class MechanismInstances {
   readonly group = new THREE.Group();
   private readonly slots: Slot[][] = [];
   private readonly lastPose: number[] = [];
+  private readonly lastLevel: number[] = [];
+  private readonly tint = new THREE.Color();
   private readonly dirty = new Set<THREE.InstancedMesh>();
   private readonly local = new THREE.Matrix4();
   private readonly world = new THREE.Matrix4();
@@ -53,6 +58,7 @@ export class MechanismInstances {
     items.forEach(() => {
       this.slots.push([]);
       this.lastPose.push(Number.NaN);
+      this.lastLevel.push(-1);
     });
     for (const g of groups.values()) {
       const mesh = new THREE.InstancedMesh(g.geometry, g.material, g.entries.length);
@@ -63,8 +69,17 @@ export class MechanismInstances {
       // Étage de chaque instance (clic sur un étage, voir floorOfHit dans tower.ts).
       mesh.userData.instanceFloors = g.entries.map((e) => (items[e.item] as PlacedItem).floor);
       g.entries.forEach((e, index) =>
-        (this.slots[e.item] as Slot[]).push({ mesh, index, part: e.part }),
+        (this.slots[e.item] as Slot[]).push({
+          mesh,
+          index,
+          part: e.part,
+          tinted: levelTinted.has(g.material),
+        }),
       );
+      if (levelTinted.has(g.material)) {
+        this.tint.set(LEVEL_TINTS[0]);
+        for (let i = 0; i < mesh.count; i++) mesh.setColorAt(i, this.tint);
+      }
       this.group.add(mesh);
     }
     items.forEach((_, i) => this.setPose(i, 0));
@@ -90,6 +105,18 @@ export class MechanismInstances {
       this.world.multiplyMatrices(item.base, this.local);
       slot.mesh.setMatrixAt(slot.index, this.world);
       this.dirty.add(slot.mesh);
+    }
+  }
+
+  /** Niveau du mécanisme i (0 bois, 1 laiton, 2 or) : teinte les pièces peintes et en laiton. */
+  setLevel(i: number, level: number): void {
+    if (this.lastLevel[i] === level) return;
+    this.lastLevel[i] = level;
+    this.tint.set(LEVEL_TINTS[Math.min(level, LEVEL_TINTS.length - 1)] ?? LEVEL_TINTS[0]);
+    for (const slot of this.slots[i] as Slot[]) {
+      if (!slot.tinted) continue;
+      slot.mesh.setColorAt(slot.index, this.tint);
+      if (slot.mesh.instanceColor !== null) slot.mesh.instanceColor.needsUpdate = true;
     }
   }
 

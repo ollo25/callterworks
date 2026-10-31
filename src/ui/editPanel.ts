@@ -2,10 +2,21 @@
 // Chaque bouton envoie une action, comme le clavier et la souris.
 import { formatSeconds } from '../core/timing.ts';
 import type { EditResult } from '../core/edit.ts';
-import { mechanismCost } from '../core/economy.ts';
+import { isUnlocked, levelOfUses, mechanismCost, usesToNextLevel } from '../core/economy.ts';
+import { LEVELS, UNLOCKS } from '../data/balance.ts';
+import { mechanismAt } from '../core/edit.ts';
 import { MECHANISMS } from '../data/mechanisms.ts';
 import type { BreakPoint } from '../core/machine.ts';
-import { EDIT_BROKEN, EDIT_BROKEN_OTHER, EDIT_COMPLETE, MECHANISM_NAMES } from '../data/texts.ts';
+import {
+  EDIT_BROKEN,
+  EDIT_BROKEN_OTHER,
+  EDIT_COMPLETE,
+  LEVEL_INFO,
+  LEVEL_MAX,
+  LEVEL_NAMES,
+  LOCKED_NOTICE,
+  MECHANISM_NAMES,
+} from '../data/texts.ts';
 import { formatCost } from '../core/numbers.ts';
 import type { GameState } from '../core/state.ts';
 import type { Action } from '../input/actions.ts';
@@ -18,6 +29,7 @@ const MESSAGES: Record<EditResult, string> = {
   occupied: 'Case occupée : supprimez le mécanisme d’abord.',
   empty: 'Aucun mécanisme sur cette case.',
   notPlaceable: 'Ce mécanisme ne se pose pas encore.',
+  locked: LOCKED_NOTICE,
   tooPoor: 'Pas assez de pièces.',
 };
 
@@ -65,6 +77,15 @@ export class EditPanel {
   update(state: GameState): void {
     const e = this.editor;
     const brokenAt = this.broken();
+    const hoveredMechanism =
+      e.floor === null || e.hovered === null
+        ? undefined
+        : mechanismAt(
+            state.floors[e.floor] ?? { size: 0, mechanisms: [] },
+            e.hovered.x,
+            e.hovered.y,
+          );
+    const hoveredUses = hoveredMechanism?.uses;
     const costs = e.palette.map((id) => formatCost(mechanismCost(state, id)));
     const key = [
       e.floor,
@@ -77,6 +98,8 @@ export class EditPanel {
       brokenAt?.floor,
       brokenAt?.x,
       brokenAt?.y,
+      state.unlocks,
+      hoveredUses,
       ...costs,
     ].join('|');
     if (key === this.last) return;
@@ -88,7 +111,12 @@ export class EditPanel {
     e.palette.forEach((id, slot) => {
       const b = this.buttons[slot];
       if (b === undefined) return;
-      b.textContent = `${slot + 1} · ${MECHANISM_NAMES[id]} ${formatSeconds(MECHANISMS[id].durationTicks)} s · ${costs[slot] ?? ''}`;
+      const locked = !isUnlocked(state, id);
+      const unlockPrice = UNLOCKS.costs[UNLOCKS.order.indexOf(id)];
+      const price =
+        locked && unlockPrice !== undefined ? `verrouillé · ${unlockPrice}` : (costs[slot] ?? '');
+      b.textContent = `${slot + 1} · ${MECHANISM_NAMES[id]} ${formatSeconds(MECHANISMS[id].durationTicks)} s · ${price}`;
+      b.classList.toggle('locked', locked);
       b.classList.toggle('active', slot === e.slot);
     });
     const cell = e.hovered === null ? '—' : `${e.hovered.x}, ${e.hovered.y}`;
@@ -97,7 +125,17 @@ export class EditPanel {
       selected === undefined
         ? ''
         : `${MECHANISM_NAMES[selected]} : ${formatSeconds(MECHANISMS[selected].durationTicks)} s · `;
-    this.info.textContent = `${chosen}Rotation : ${e.rotation * 90}°${e.mirror ? ' · miroir' : ''} · Case : ${cell}`;
+    const level =
+      hoveredMechanism === undefined
+        ? ''
+        : ` · ${(usesToNextLevel(hoveredMechanism.uses) === Infinity ? LEVEL_MAX : LEVEL_INFO)
+            .replace('{level}', LEVEL_NAMES[levelOfUses(hoveredMechanism.uses)] ?? '')
+            .replace('{uses}', String(hoveredMechanism.uses))
+            .replace(
+              '{next}',
+              String(LEVELS.thresholds[levelOfUses(hoveredMechanism.uses)] ?? ''),
+            )}`;
+    this.info.textContent = `${chosen}Rotation : ${e.rotation * 90}°${e.mirror ? ' · miroir' : ''} · Case : ${cell}${level}`;
     const situation =
       brokenAt === null
         ? EDIT_COMPLETE

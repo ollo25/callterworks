@@ -4,12 +4,12 @@
 // Après toute modification réussie, l'appelant doit appeler invalidateMachine(sim).
 import { AUTO_ORIENT } from '../data/balance.ts';
 import { MECHANISMS, type MechanismId } from '../data/mechanisms.ts';
-import { mechanismCost } from './economy.ts';
+import { isUnlocked, mechanismCost } from './economy.ts';
 import { DELTA, entryCell, exitCell, inGrid, OPPOSITE, orientDir } from './grid.ts';
 import type { Floor, GameState, PlacedMechanism, Rotation } from './state.ts';
 
 export type EditResult =
-  'ok' | 'noFloor' | 'outOfGrid' | 'occupied' | 'empty' | 'notPlaceable' | 'tooPoor';
+  'ok' | 'noFloor' | 'outOfGrid' | 'occupied' | 'empty' | 'notPlaceable' | 'locked' | 'tooPoor';
 
 /** Mécanisme que le joueur peut poser (les autres existent dans le modèle seulement). */
 export function isBuyable(id: MechanismId): boolean {
@@ -33,6 +33,7 @@ export function canPlace(
   if (!inGrid(floor, x, y)) return 'outOfGrid';
   if (mechanismAt(floor, x, y) !== undefined) return 'occupied';
   if (!isBuyable(id)) return 'notPlaceable';
+  if (!isUnlocked(state, id)) return 'locked';
   if (state.coins.lt(mechanismCost(state, id))) return 'tooPoor';
   return 'ok';
 }
@@ -50,7 +51,7 @@ export function placeMechanism(
   const floor = state.floors[f];
   if (result !== 'ok' || floor === undefined) return result;
   state.coins = state.coins.sub(mechanismCost(state, id));
-  floor.mechanisms.push(bestOrientation(floor, { id, x, y, rotation, mirror }));
+  floor.mechanisms.push(bestOrientation(floor, { id, x, y, rotation, mirror, uses: 0 }));
   return 'ok';
 }
 
@@ -172,6 +173,13 @@ export function previewPlacement(
 ): { rotation: Rotation; mirror: boolean } {
   const floor = state.floors[f];
   if (floor === undefined) return { rotation, mirror };
-  const { rotation: r, mirror: m } = bestOrientation(floor, { id, x, y, rotation, mirror });
+  const { rotation: r, mirror: m } = bestOrientation(floor, {
+    id,
+    x,
+    y,
+    rotation,
+    mirror,
+    uses: 0,
+  });
   return { rotation: r, mirror: m };
 }

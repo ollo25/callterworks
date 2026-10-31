@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { BELL_BONUS, SCORE, TIMING } from '../src/data/balance.ts';
 import { MECHANISMS } from '../src/data/mechanisms.ts';
 import { compileMachine, runPassage } from '../src/core/machine.ts';
-import { passageOf, passageScore } from '../src/core/economy.ts';
+import { lengthFactor, passageOf, passageScore } from '../src/core/economy.ts';
 import { createSim, tick } from '../src/core/tick.ts';
 import { column3, floor, sixFloor, stateOf } from './helpers.ts';
 
@@ -56,7 +56,7 @@ describe('cloche (amplificateur)', () => {
       ]),
     ]);
     // Longueur 3 dans les trois cas ; la variété ajoute varietyBonus quand un 2e type apparaît.
-    const base = SCORE.baseScore * 3;
+    const base = SCORE.baseScore * lengthFactor(3).toNumber();
     const score = (s: typeof plain) => passageScore(s, passageOf(s)).toNumber();
     expect(score(plain)).toBeCloseTo(base);
     expect(score(one)).toBeCloseTo(base * (1 + SCORE.varietyBonus) * (1 + BELL_BONUS));

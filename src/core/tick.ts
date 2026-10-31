@@ -2,7 +2,7 @@
 // core/machine.ts est jouée tick par tick (déclenche, crédite le score quand la tâche est atteinte,
 // réarme, relance). SimState n'est pas sauvegardé : au chargement, un nouveau passage démarre.
 import type { MechanismId } from '../data/mechanisms.ts';
-import { passageScore } from './economy.ts';
+import { boundedUses, passageScore } from './economy.ts';
 import {
   compileMachine,
   isFinished,
@@ -99,14 +99,23 @@ export function tick(state: GameState, sim: SimState): void {
       });
     }
     if (run.taskTick !== null && !sim.paid) {
-      const score = passageScore(state, summarize(run));
+      const summary = summarize(run);
+      const score = passageScore(state, summary);
       state.coins = state.coins.add(score);
+      // Chaque mécanisme déclenché gagne un usage (niveau à l'usage), après le paiement de ce passage.
+      for (const cell of summary.cells) {
+        const m = state.floors[cell.floor]?.mechanisms.find(
+          (p) => p.x === cell.x && p.y === cell.y,
+        );
+        if (m !== undefined) m.uses = boundedUses(m.uses + 1);
+      }
       sim.events.cashedValue = sim.events.cashedValue.add(score);
       sim.events.completed += 1;
       sim.events.reached.push(sim.now);
       sim.paid = true;
     }
-    if (isFinished(run)) sim.cycleLength = (run.taskTick ?? run.tick) + rearmTicks();
+    if (isFinished(run))
+      sim.cycleLength = (run.taskTick ?? run.tick) + rearmTicks(state.rearmLevel);
   }
 
   sim.cycleTick += 1;

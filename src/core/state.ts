@@ -12,6 +12,8 @@ export interface PlacedMechanism {
   rotation: Rotation;
   /** Symétrie est ↔ ouest, appliquée avant la rotation (levier : virage à gauche). */
   mirror: boolean;
+  /** Déclenchements comptés (passages payés) : donnent le niveau du mécanisme. Perdus si on le retire. */
+  uses: number;
 }
 
 export interface Floor {
@@ -22,6 +24,10 @@ export interface Floor {
 
 export interface GameState {
   coins: Num;
+  /** Déblocages achetés (UNLOCKS.order[0 .. unlocks − 1] sont posables). */
+  unlocks: number;
+  /** Niveau d'amélioration du réarmement (voir core/timing.ts rearmTicks). */
+  rearmLevel: number;
   /** floors[0] = étage du haut, sous le déclencheur ; le dernier est au-dessus de la tâche finale. */
   floors: Floor[];
 }
@@ -32,6 +38,6 @@ export function createInitialState(): GameState {
     mechanisms: [],
   }));
   const first = floors[0];
-  if (first !== undefined) first.mechanisms = START.machine.map((m) => ({ ...m }));
-  return { coins: num(START.coins), floors };
+  if (first !== undefined) first.mechanisms = START.machine.map((m) => ({ ...m, uses: 0 }));
+  return { coins: num(START.coins), unlocks: 0, rearmLevel: 0, floors };
 }

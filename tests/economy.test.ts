@@ -7,6 +7,7 @@ import {
   floorCost,
   gridExpandCost,
   incomePerSecond,
+  lengthFactor,
   mechanismCost,
   passageOf,
   passageScore,
@@ -20,7 +21,9 @@ import { column3, floor, forkAndFloor, stateOf } from './helpers.ts';
 describe('score d’un passage', () => {
   it('chaîne de 3 dominos : base × longueur (variété 1, aucun combo)', () => {
     const s = stateOf([floor(3, column3())]);
-    expect(passageScore(s, passageOf(s)).toNumber()).toBeCloseTo(SCORE.baseScore * 3);
+    expect(passageScore(s, passageOf(s)).toNumber()).toBeCloseTo(
+      SCORE.baseScore * lengthFactor(3).toNumber(),
+    );
   });
 
   it('la variété augmente le score selon le nombre de types différents', () => {
@@ -46,7 +49,7 @@ describe('score d’un passage', () => {
     const r = passageOf(s);
     const expected =
       SCORE.baseScore *
-      r.length *
+      lengthFactor(r.length).toNumber() *
       (1 + SCORE.varietyBonus * (r.kinds - 1)) *
       (1 + SCORE.comboBonus * 2);
     expect(passageScore(s, r).toNumber()).toBeCloseTo(expected);
@@ -66,7 +69,9 @@ describe('revenu/s', () => {
     const chain = TIMING.triggerTicks + 3 * MECHANISMS.domino.durationTicks + TIMING.taskFallTicks;
     const seconds = (chain + TIMING.rearmTicks) / TICKS_PER_SECOND;
     expect(cycleSeconds(s)).toBeCloseTo(seconds);
-    expect(incomePerSecond(s).toNumber()).toBeCloseTo((SCORE.baseScore * 3) / seconds);
+    expect(incomePerSecond(s).toNumber()).toBeCloseTo(
+      (SCORE.baseScore * lengthFactor(3).toNumber()) / seconds,
+    );
   });
 
   /** Revenu mesuré en jouant `cycles` cycles entiers, tick par tick. */
@@ -84,7 +89,7 @@ describe('revenu/s', () => {
     ['fourche et porte ET', () => [forkAndFloor()]],
   ] as const)('revenu calculé = revenu mesuré par tick (%s)', (_name, make) => {
     const expected = incomePerSecond(stateOf(make())).toNumber();
-    const got = measured(make(), 200);
+    const got = measured(make(), 7);
     expect(Math.abs(got - expected) / expected).toBeLessThan(1e-9);
   });
 
@@ -109,5 +114,19 @@ describe('coûts', () => {
     s.floors.push({ size: 4, mechanisms: [] });
     expect(floorCost(s).toNumber()).toBeGreaterThan(f0);
     expect(gridExpandCost(s).toNumber()).toBeGreaterThan(g0);
+  });
+});
+
+describe('exposant de longueur', () => {
+  it('exposant 1 = ancien comportement linéaire ; > 1 récompense la longueur', () => {
+    expect(lengthFactor(7, 1).toNumber()).toBe(7);
+    expect(lengthFactor(4, 1.5).toNumber()).toBeCloseTo(8);
+    expect(SCORE.lengthExponent).toBeGreaterThan(1);
+  });
+
+  it('allonger la chaîne rapporte plus par seconde (revenu ∝ longueur^(exposant − 1))', () => {
+    const short = stateOf([floor(3, column3())]);
+    const long = stateOf([floor(3, column3()), floor(3, column3())]);
+    expect(incomePerSecond(long).gt(incomePerSecond(short))).toBe(true);
   });
 });

@@ -28,18 +28,27 @@ describe('save', () => {
     for (const size of [0, -3, GRID_MAX_SIZE + 1, 1e9]) {
       const bad = JSON.stringify({
         version: SAVE_VERSION,
-        state: { coins: '1', floors: [{ size, mechanisms: [] }] },
+        state: { coins: '1', unlocks: 0, rearmLevel: 0, floors: [{ size, mechanisms: [] }] },
       });
       expect(deserialize(bad)).toBeNull();
     }
   });
 
   it('ignore à la lecture les mécanismes de type inconnu, hors grille ou en double', () => {
-    const m = (id: string, x: number, y: number) => ({ id, x, y, rotation: 0, mirror: false });
+    const m = (id: string, x: number, y: number) => ({
+      id,
+      x,
+      y,
+      rotation: 0,
+      mirror: false,
+      uses: 0,
+    });
     const text = JSON.stringify({
       version: SAVE_VERSION,
       state: {
         coins: '1',
+        unlocks: 0,
+        rearmLevel: 0,
         floors: [
           {
             size: 3,
@@ -88,7 +97,7 @@ describe('save', () => {
   it('applique les migrations en chaîne', () => {
     const migrations: Migrations = {
       1: (raw) => ({ ...(raw as object), floors: [] }),
-      2: (raw) => ({ ...(raw as object), coins: '9' }),
+      2: (raw) => ({ ...(raw as object), coins: '9', unlocks: 0, rearmLevel: 0 }),
     };
     const out = deserialize('{"version":1,"state":{}}', migrations, 3);
     expect(out?.coins.toNumber()).toBe(9);
@@ -139,9 +148,9 @@ describe('save v4 : miroir', () => {
     const out = deserialize(v3);
     expect(out?.coins.toNumber()).toBe(42);
     expect(out?.floors[0]?.mechanisms).toEqual([
-      { id: 'domino', x: 1, y: 2, rotation: 0, mirror: false },
-      { id: 'levier', x: 1, y: 1, rotation: 1, mirror: true },
-      { id: 'levier', x: 0, y: 0, rotation: 2, mirror: false },
+      { id: 'domino', x: 1, y: 2, rotation: 0, mirror: false, uses: 0 },
+      { id: 'levier', x: 1, y: 1, rotation: 1, mirror: true, uses: 0 },
+      { id: 'levier', x: 0, y: 0, rotation: 2, mirror: false, uses: 0 },
     ]);
   });
 });

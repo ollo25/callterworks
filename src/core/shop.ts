@@ -2,20 +2,40 @@
 // prix de economy.mechanismCost). Pur, testé (tests/shop.test.ts). « Achetable » = comparaison Decimal
 // ici, jamais le texte affiché. Après un achat réussi, l'appelant doit appeler invalidateMachine(sim).
 import { GRID_MAX_SIZE, GRID_START_SIZE } from '../data/balance.ts';
-import { floorCost, gridExpandCost, incomePerSecond } from './economy.ts';
-import type { Num } from './numbers.ts';
+import {
+  floorCost,
+  gridExpandCost,
+  incomePerSecond,
+  rearmCost,
+  rearmUpgradeUseful,
+  unlockCost,
+} from './economy.ts';
+import { num, type Num } from './numbers.ts';
 import type { GameState } from './state.ts';
 
 export type Purchase =
   /** Étage vide ajouté sous la tour (au-dessus de la tâche finale). */
   | { kind: 'floor' }
   /** +1 de côté pour l'étage `floor`. */
-  | { kind: 'grid'; floor: number };
+  | { kind: 'grid'; floor: number }
+  /** Débloque le prochain mécanisme (UNLOCKS.order). */
+  | { kind: 'unlock' }
+  /** +1 niveau de réarmement (réarmement plus rapide). */
+  | { kind: 'rearm' };
 
 export type BuyResult = 'ok' | 'tooPoor' | 'maxed' | 'noFloor';
 
 export function purchaseCost(state: GameState, p: Purchase): Num {
-  return p.kind === 'floor' ? floorCost(state) : gridExpandCost(state);
+  switch (p.kind) {
+    case 'floor':
+      return floorCost(state);
+    case 'grid':
+      return gridExpandCost(state);
+    case 'unlock':
+      return unlockCost(state) ?? num(0);
+    case 'rearm':
+      return rearmCost(state);
+  }
 }
 
 /** Raison pour laquelle l'achat échouerait, ou 'ok'. Ne modifie rien. */
@@ -25,6 +45,8 @@ export function canBuy(state: GameState, p: Purchase): BuyResult {
     if (floor === undefined) return 'noFloor';
     if (floor.size >= GRID_MAX_SIZE) return 'maxed';
   }
+  if (p.kind === 'unlock' && unlockCost(state) === null) return 'maxed';
+  if (p.kind === 'rearm' && !rearmUpgradeUseful(state)) return 'maxed';
   return state.coins.gte(purchaseCost(state, p)) ? 'ok' : 'tooPoor';
 }
 
@@ -43,8 +65,20 @@ function expandGrid(state: GameState, f: number): void {
 
 /** Applique l'effet sans payer. */
 function apply(state: GameState, p: Purchase): void {
-  if (p.kind === 'floor') state.floors.push({ size: GRID_START_SIZE, mechanisms: [] });
-  else expandGrid(state, p.floor);
+  switch (p.kind) {
+    case 'floor':
+      state.floors.push({ size: GRID_START_SIZE, mechanisms: [] });
+      return;
+    case 'grid':
+      expandGrid(state, p.floor);
+      return;
+    case 'unlock':
+      state.unlocks += 1;
+      return;
+    case 'rearm':
+      state.rearmLevel += 1;
+      return;
+  }
 }
 
 export function buy(state: GameState, p: Purchase): BuyResult {
@@ -56,7 +90,7 @@ export function buy(state: GameState, p: Purchase): BuyResult {
 }
 
 /** Copie indépendante (étages et mécanismes copiés ; les Decimal sont immuables). */
-function cloneState(state: GameState): GameState {
+export function cloneState(state: GameState): GameState {
   return {
     ...state,
     floors: state.floors.map((f) => ({

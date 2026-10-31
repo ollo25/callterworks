@@ -26,17 +26,17 @@ La **logique du jeu ne dépend jamais du rendu**. Le rendu lit l'état et l'affi
 ```
 src/
   core/        logique pure, testable sans écran
-    state.ts       état complet (sérialisable) : pièces, étages { size, mechanisms: PlacedMechanism[] } avec PlacedMechanism = { id, x, y, rotation, mirror } ; createInitialState pose START.machine
+    state.ts       état complet (sérialisable) : pièces, `unlocks` (déblocages achetés), `rearmLevel`, étages { size, mechanisms: PlacedMechanism[] } avec PlacedMechanism = { id, x, y, rotation, mirror, uses } (`uses` = déclenchements comptés, perdus si on retire le mécanisme) ; createInitialState pose START.machine
     grid.ts        directions (rotateDir, mirrorDir, orientDir = miroir puis rotation, OPPOSITE, DELTA), inGrid, case d'entrée (mid, size−1, côté S) et de sortie (mid, 0, côté N)
     timing.ts      source unique des durées, en ticks entiers : mechanismTicks, triggerTicks, floorFallTicks, taskFallTicks, rearmTicks, ticksToSeconds (valeurs dans data/)
     machine.ts     compileMachine(floors) : graphe (un étage sans mécanisme est traversé directement par le tube ; l'entrée d'un étage tombe le long de la colonne centrale jusqu'au premier mécanisme) de déclenchements (nœud par mécanisme, arêtes par sortie avec délai, déclencheur fixe, tâche fixe) ; propagation d'un passage : startPassage / stepPassage / isFinished (incrémental, utilisé par tick.ts) et runPassage / summarize (utilisés par economy.ts) ; PassageResult { reached, taskTick, fires, length, kinds, comboTicks, scoreFactors, broken } ; broken = case où la chaîne casse
-    economy.ts     passageOf(state), passageScore (BASE × longueur × variété × combos × levelMultiplier), cycleTicks, incomePerSecond / incomeOf (exact), coûts (mechanismCost, floorCost, gridExpandCost)
+    economy.ts     passageOf(state), passageScore (BASE × poids^LENGTH_EXP (SCORE.lengthExponent, 1 = linéaire) × variété × combos × cloches ; poids = somme des multiplicateurs de niveau des mécanismes déclenchés, LEVELS dans data/balance.ts), levelOfUses / usesToNextLevel, cycleTicks, incomePerSecond / incomeOf (instantané, exact), `advance(state, secondes)` (gain exact par morceaux jusqu'au prochain franchissement de seuil de niveau ; avance les compteurs d'usage ; utilisé par offline et le simulateur), isUnlocked / nextUnlock / unlockCost, rearmCost, coûts (mechanismCost, floorCost, gridExpandCost)
     tick.ts        tick(state, sim) : joue le passage tick par tick (propagation de machine.ts, crédit du score quand la tâche est déclenchée, réarmement, relance) ; createSim(), invalidateMachine(sim) ; SimState non sauvegardé ; sim.events : fired (FireEvent : étage, case, type, tick) et reached (ticks où la tâche est atteinte), que le rendu vide ; completed, cashedValue
     prestige.ts    (à venir) Grande Démonstration, brevets
-    offline.ts     catchUp(state, secondes) : crédite revenu/s × secondes (sans plafond pour l'instant)
-    save.ts        sérialisation versionnée (version 4) + migrations (v2 → v3 : état de départ v2 ; v3 → v4 : miroir, levierG → levier en miroir) ; lecture bornée (taille de grille, cases)
+    offline.ts     catchUp(state, secondes) : crédite economy.advance (niveaux à l'usage compris, compteurs d'usage avancés), sans plafond pour l'instant
+    save.ts        sérialisation versionnée (version 5 : déblocages, niveau de réarmement, usage par mécanisme) + migrations (v2 → v3 état de départ ; v3 → v4 miroir ; v4 → v5 usage 0, déblocages déduits des types posés) ; lecture bornée (taille de grille, cases, niveaux, usages)
     numbers.ts     enveloppe break_eternity + formatage
-    shop.ts        achats : nouvel étage (vide, traversé par le tube : ni cassure ni pénalité), agrandir la grille (rangée vide côté entrée, mécanismes décalés en x : la machine reste reliée) ; canBuy, buy, previewPurchase ; poser un mécanisme = edit.ts au prix de economy.mechanismCost ; l'appelant appelle invalidateMachine
+    shop.ts        achats : déblocage du prochain mécanisme (UNLOCKS), niveau de réarmement (rearmTicks(niveau) = max(min, round(base × facteur^niveau))), nouvel étage (vide, traversé par le tube), agrandir la grille ; canBuy, buy, previewPurchase (revenu/s avant/après sur une copie), cloneState ; poser un mécanisme = edit.ts (refusé s'il est verrouillé : 'locked') ; l'appelant appelle invalidateMachine
     edit.ts        poser / tourner / basculer le miroir / supprimer un mécanisme (EditResult) ; connexion automatique à la pose (bestOrientation sur les 8 orientations : liaison amont ×10, liaison aval ×4, sinon sortie qui rapproche de la sortie de l'étage ×1, à égalité l'orientation demandée ; poids dans data/balance.ts AUTO_ORIENT) ; fedByEntry ; previewPlacement (aperçu fantôme) ; l'appelant appelle invalidateMachine
   data/        tout le contenu et l'équilibrage, aucune logique
     mechanisms.ts  les 6 mécanismes posables (domino, rampe, levier, seau, ballon, cloche) + fourche et porte ET (`available: false`) : durée en ticks, entrées, sorties (orientation de base), coût, `scoreMultiplier` (cloche = 1 + BELL_BONUS ; la logique multiplie le score par ce champ pour chaque exemplaire déclenché)
@@ -44,7 +44,9 @@ src/
     balance.ts  graphics.ts  audio.ts  texts.ts  geometry.ts  (autres données)
   sim/
     machines.ts    machines fixes (courte, longue, avec fourche et porte ET)
-    simulate.ts    npm run sim : tableau des machines (mécanismes, types, combos, chaîne, cycle, score, revenu/s) ; le robot de partie complète viendra à l'étape 24
+    builder.ts     constructeur commun des robots : chemin par étage = colonne centrale tant que le levier est verrouillé, serpentin sur toute la grille avec un levier (et son miroir) à chaque virage ensuite ; actions (débloquer, poser le type X sur le prochain étage incomplet, remplacer la case k, réarmement, grille, étage) ; débloquer le levier et agrandir la grille reconstruisent l'étage d'un coup ; coût net et revenu/s calculés sur une copie
+    run.ts         deux robots idle sur 15 min de jeu : naïf (action la moins chère, sans remplacement) et stratégie (meilleur gain de revenu/s par coût, anticipation pour déblocages, grilles et étages) ; rapport à 1, 5, 10, 15 min
+    simulate.ts    npm run sim : tableau des machines fixes, puis rapport des deux robots (revenu/s, déblocages, réarmement, étages, grille, mécanismes, achats à 1, 5, 10, 15 min) et rapport stratégie / naïf à 15 min
   physics/     Rapier : entonnoir à clous, Effondrement (à venir)
   render/      Three.js : scène, tour, vue édition d'étage, caméra
     path.ts        cases ↔ points 3D (cellPoint, worldToCell, floorLevel, floorFlipped, entryPoint, exitPoint, towerEnds), étages impairs tournés de 180°
@@ -86,7 +88,7 @@ docs/          plan.md, progress.md, decisions
 
 ## Économie (formules, dans core/economy.ts)
 
-- score d'un passage = baseScore × longueur (mécanismes déclenchés) × variété (1 + varietyBonus × (types − 1)) × combos (1 + comboBonus × ticks où ≥ 2 mécanismes démarrent ensemble) × niveaux (1 pour l'instant)
+- score d'un passage = baseScore × (poids des mécanismes déclenchés)^lengthExponent × variété (1 + varietyBonus × (types − 1)) × combos (1 + comboBonus × ticks où ≥ 2 mécanismes démarrent ensemble) × niveaux (1 pour l'instant)
 - revenu/s = score ÷ ((durée de la chaîne + réarmement) / 20), calculé exactement ; mesuré par tick = identique (tests/economy.test.ts)
 - coût_n = base × r^n
   Les mêmes fonctions servent au jeu, au simulateur et au calcul hors ligne.

@@ -1,6 +1,6 @@
 // Source unique des durées. Tout est en ticks entiers (TICKS_PER_SECOND par seconde) : tick, economy,
 // simulateur, hors ligne et (plus tard) rendu lisent les durées ici et nulle part ailleurs.
-import { TICKS_PER_SECOND, TIMING } from '../data/balance.ts';
+import { REARM, TICKS_PER_SECOND, TIMING } from '../data/balance.ts';
 import { MECHANISMS, type MechanismId } from '../data/mechanisms.ts';
 
 export function mechanismTicks(id: MechanismId): number {
@@ -22,9 +22,9 @@ export function taskFallTicks(): number {
   return TIMING.taskFallTicks;
 }
 
-/** Du déclenchement de la tâche à la relance du déclencheur. */
-export function rearmTicks(): number {
-  return TIMING.rearmTicks;
+/** Du déclenchement de la tâche à la relance du déclencheur, au niveau de réarmement `level` : entier. */
+export function rearmTicks(level = 0): number {
+  return Math.max(REARM.min, Math.round(TIMING.rearmTicks * REARM.factor ** level));
 }
 
 export function ticksToSeconds(ticks: number): number {

@@ -20,6 +20,7 @@ function floorOf(size: number, specs: readonly Spec[]): Floor {
       y,
       rotation: rotation ?? 0,
       mirror: mirror ?? false,
+      uses: 0,
     })),
   };
 }
