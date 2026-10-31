@@ -26,3 +26,4 @@ Mettre à jour docs/test-joueurs.md (test de reconnaissance des objets, « est-c
 
 - docs/test-joueurs.md, docs/marketing/ (2 GIF), src/main.ts, src/sim/machines.ts, index.html, docs/architecture.md, docs/environnement.md.
 - **Fin** : 2026-10-31 19:40 UTC. Fin de la phase 2 côté agent : en attente du test joueurs et de la décision de l'utilisateur.
+- **Commit** : 8730f7d.
