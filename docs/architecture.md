@@ -84,7 +84,7 @@ docs/          plan.md, progress.md, decisions
 - Tous les mécanismes sont instanciés : environ 75 appels de rendu pour 3 étages 6×6 pleins (`?debug&fill` les affiche) contre 28 pour la machine de départ.
 - Mesure de sonie : `tests/audio/loudness.html` (voir docs/environnement.md) ; critère : écart ≤ 3 dB, crête < 0 dBFS.
 - Éditeur : la cassure (core/machine.ts, `broken`) est marquée en rouge sur la case et décrite dans le panneau ; le HUD du haut et le panneau de droite ne recouvrent jamais la grille (PANEL_RESERVE_PX, TOP_RESERVE_PX dans render/editor.ts).
-- Essais : `?coins=N`, `?machine=N` (machine fixe de sim/machines.ts), `?cam=x,y,z,tx,ty,tz`, `?fill`, `?debug`.
+- Essais : `?clean` (cache l'interface), `?follow` (caméra qui suit), `?coins=N`, `?machine=N` (machine fixe de sim/machines.ts), `?cam=x,y,z,tx,ty,tz`, `?fill`, `?debug`.
 
 ## Économie (formules, dans core/economy.ts)
 

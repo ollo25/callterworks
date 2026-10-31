@@ -76,4 +76,12 @@ export const FIXED_MACHINES: readonly FixedMachine[] = [
       ]),
     ],
   },
+  {
+    name: 'grande (3 étages, 15 mécanismes rapides)',
+    floors: [
+      column(5, ['rampe', 'cloche', 'domino', 'rampe', 'cloche']),
+      column(5, ['cloche', 'rampe', 'domino', 'cloche', 'rampe']),
+      column(5, ['domino', 'rampe', 'cloche', 'rampe', 'domino']),
+    ],
+  },
 ];

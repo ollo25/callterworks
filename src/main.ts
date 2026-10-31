@@ -42,6 +42,8 @@ const DEBUG = params.has('debug');
 
 // ---------- Démarrage ----------
 
+// ?clean : cache l'interface (captures animées) ; ?follow : la caméra suit la réaction dès le départ.
+if (params.has('clean')) document.body.classList.add('clean');
 const app = document.querySelector<HTMLDivElement>('#app');
 if (app === null) throw new Error('#app introuvable');
 
@@ -104,6 +106,7 @@ function makeTracker(): PoseTracker {
 }
 let tracker = makeTracker();
 const follow = new CameraFollow(s);
+if (params.has('follow')) follow.enabled = true;
 const activeKeys: string[] = [];
 const goal = new THREE.Vector3();
 frameTower(s, tower.top, tower.bottom, tower.width);

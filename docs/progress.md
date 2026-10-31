@@ -37,6 +37,7 @@ Phase 2 – Mini-prototype « machine de Rube Goldberg », branche `rube-goldber
 - Étape 23 (2026-10-30) : connexion automatique à la pose, cassure en rouge, liaisons visibles, étage vide traversé, agrandissement qui garde la chaîne. Test (173), lint, build, prettier, sim ; chaîne de 6 types construite à la souris (1/s → 4,72/s).
 - Étape 23b (2026-10-31) : 3 DA comparées dans le jeu ; l'utilisateur garde « jouets en bois peints » comme base provisoire, b et c retirés ; DA définitive en phase 3. Test (173), lint, build, prettier ; 60 i/s.
 - Étape 24 (2026-10-31) : déblocages, réarmement à niveaux, niveaux à l'usage (bois/laiton/or), score superlinéaire en longueur (exposant 1,4), economy par morceaux, sauvegarde v5 ; sim avec robots naïf et stratégie (rapport 2,79 à 15 min). Test (210), lint, build, prettier ; 60 i/s.
+- Étape 25 (2026-10-31) : docs/test-joueurs.md pour la phase 2, 2 GIF dans docs/marketing/. Fin de la phase 2 côté agent : en attente du test avec 3 personnes et de la décision de l'utilisateur.
 - (v1) Sur 1 étage 3×3, le revenu plafonnait à ~35/s à 30 min : 100/s et 1 K/s attendent la grille et les étages.
 
 ## En cours
