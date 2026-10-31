@@ -27,3 +27,4 @@ Rendre la même machine en 3 styles (`?da=a` jouets en bois peints, `?da=b` cart
 
 - Créé : render/materials.ts. Modifiés : data/graphics.ts (LOOK), render/models, instances, animation, lamp, scene, tower ; main.ts ; index.html ; docs/architecture.md. (styles.ts, style.ts, tests/style.test.ts créés puis supprimés.)
 - **Fin** : 2026-10-31 18:52 UTC. Quota à la fin : 5 h 12 %, 7 j 42 %.
+- **Commit** : 0dc8286.
