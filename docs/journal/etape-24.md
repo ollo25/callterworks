@@ -33,3 +33,4 @@ Achats (déblocage des mécanismes, réarmement plus rapide), montée en niveau 
 
 - core/economy, shop, edit, save, tick, timing, offline, state, machine ; data/balance, texts, graphics ; sim/builder.ts, run.ts (créés), simulate.ts ; ui/hud, editPanel ; render/instances, models ; main.ts ; tests (progression, robots…) ; docs/architecture.md.
 - **Fin** : 2026-10-31 19:24 UTC. Quota à la fin : 5 h 51 %, 7 j 49 %.
+- **Commit** : d008682.
