@@ -35,11 +35,10 @@ Phase 2 – Mini-prototype « machine de Rube Goldberg », branche `rube-goldber
 - Étape 21 (2026-10-30) : 6 mécanismes (domino, bille sur rampe, levier avec miroir, seau, ballon, cloche amplificatrice), tâche « allumer une lampe », réarmement automatique ; sauvegarde v4 ; durées affichées. Test (134), lint, build, prettier, sim (six mécanismes 4,72/s) ; 60 i/s.
 - Étape 22 (2026-10-30) : mécanismes et lampe en 3D faits en code (InstancedMesh), animations scénarisées calées sur les ticks, réarmement visuel, caméra qui suit (C), un son synthétisé par mécanisme (sonie à 2,85 dB). Test (158), lint, build, prettier, sim ; 60 i/s grille pleine (75 appels de rendu). Sons non écoutés par un humain.
 - Étape 23 (2026-10-30) : connexion automatique à la pose, cassure en rouge, liaisons visibles, étage vide traversé, agrandissement qui garde la chaîne. Test (173), lint, build, prettier, sim ; chaîne de 6 types construite à la souris (1/s → 4,72/s).
+- Étape 23b (2026-10-31) : 3 DA comparées dans le jeu ; l'utilisateur garde « jouets en bois peints » comme base provisoire, b et c retirés ; DA définitive en phase 3. Test (173), lint, build, prettier ; 60 i/s.
 - (v1) Sur 1 étage 3×3, le revenu plafonnait à ~35/s à 30 min : 100/s et 1 K/s attendent la grille et les étages.
 
 ## En cours
-
-- **Reprendre ici** (2026-10-30 16:35 UTC, arrêt quota 5 h à 90 %) : commencer l'étape 24 (première couche incrémentale).
 
 - Animation de montée de l'ascenseur : non faite. Elle demande que `tick` donne un temps de montée (aujourd'hui instantané) ; côté rendu seul, la bille apparaîtrait en double. À décider plus tard.
 

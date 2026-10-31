@@ -5,10 +5,12 @@
 // E = +x, y vers le haut ; 1 case = 1 unité. La rotation de la case et le miroir (levier) sont gérés ici
 // (le miroir change les poses, jamais une échelle négative).
 import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { ANIM, ARROW, DOMINO_COLORS, TOY_MATERIALS as TM } from '../data/graphics.ts';
+import { ANIM, ARROW, LOOK } from '../data/graphics.ts';
 import { MECHANISMS, type Dir, type MechanismId } from '../data/mechanisms.ts';
 import { mirrorDir } from '../core/grid.ts';
+import { makeMaterial } from './materials.ts';
 import {
   dampedSine,
   easeInOutCubic,
@@ -28,34 +30,37 @@ export interface PartDef {
 
 // ---------- Matériaux partagés ----------
 
-const std = (c: {
-  color: number;
-  roughness: number;
-  metalness: number;
-}): THREE.MeshStandardMaterial => new THREE.MeshStandardMaterial(c);
-
+// Matériaux partagés par rôle : les valeurs viennent de LOOK (data/graphics.ts), voir render/materials.ts.
 export const toyMaterials = {
-  woodLight: std(TM.woodLight),
-  woodMid: std(TM.woodMid),
-  brass: std(TM.brass),
-  steel: std(TM.steel),
-  iron: std(TM.iron),
-  vertex: new THREE.MeshStandardMaterial({ vertexColors: true, ...TM.vertex }),
-  water: new THREE.MeshStandardMaterial({
-    color: TM.water.color,
-    roughness: TM.water.roughness,
-    metalness: TM.water.metalness,
-    transparent: true,
-    opacity: TM.water.opacity,
-  }),
-  balloon: std(TM.balloon),
-  string: std(TM.string),
-  arrow: new THREE.MeshBasicMaterial({ color: TM.arrow.color, side: THREE.DoubleSide }),
+  woodLight: makeMaterial('woodLight'),
+  woodMid: makeMaterial('woodMid'),
+  paintRed: makeMaterial('paintRed'),
+  paintYellow: makeMaterial('paintYellow'),
+  paintBlue: makeMaterial('paintBlue'),
+  paintGreen: makeMaterial('paintGreen'),
+  brass: makeMaterial('brass'),
+  steel: makeMaterial('steel'),
+  iron: makeMaterial('iron'),
+  vertex: makeMaterial('vertex'),
+  water: makeMaterial('water'),
+  balloon: makeMaterial('balloon'),
+  string: makeMaterial('string'),
+  arrow: new THREE.MeshBasicMaterial({ color: LOOK.arrow, side: THREE.DoubleSide }),
 };
+
+/** Boîte aux arêtes arrondies si le style le demande (planches, bras, marteau…), sinon boîte simple. */
+function box(w: number, h: number, d: number): THREE.BufferGeometry {
+  const r = LOOK.roundRadius;
+  return r > 0
+    ? new RoundedBoxGeometry(w, h, d, 2, Math.min(r, w / 2, h / 2, d / 2))
+    : new THREE.BoxGeometry(w, h, d);
+}
 
 // ---------- Géométries partagées ----------
 
-function colored(g: THREE.BufferGeometry, hex: number): THREE.BufferGeometry {
+function colored(source: THREE.BufferGeometry, hex: number): THREE.BufferGeometry {
+  // Sans index : les boîtes simples et arrondies ont des index différents, et la fusion les exige identiques.
+  const g = source.index !== null ? source.toNonIndexed() : source;
   const c = new THREE.Color(hex);
   const n = g.getAttribute('position').count;
   const data = new Float32Array(n * 3);
@@ -69,12 +74,12 @@ function colored(g: THREE.BufferGeometry, hex: number): THREE.BufferGeometry {
 }
 
 function dominoGeometry(): THREE.BufferGeometry {
-  const body = new THREE.BoxGeometry(0.15, 0.3, 0.05).translate(0, 0.15, 0);
-  const parts = [colored(body, DOMINO_COLORS.body)];
+  const body = box(0.15, 0.3, 0.05).translate(0, 0.15, 0);
+  const parts = [colored(body, LOOK.domino.body)];
   // Ligne médiane et points sur la face sud (+z), visibles quand le domino est debout ou couché.
   const face = 0.0255;
   parts.push(
-    colored(new THREE.BoxGeometry(0.12, 0.012, 0.004).translate(0, 0.15, face), DOMINO_COLORS.pip),
+    colored(new THREE.BoxGeometry(0.12, 0.012, 0.004).translate(0, 0.15, face), LOOK.domino.pip),
   );
   // Points : 2 en diagonale en haut, 3 en diagonale en bas (un « 2-3 »), pour ne pas dessiner un visage.
   for (const [x, y] of [
@@ -85,7 +90,7 @@ function dominoGeometry(): THREE.BufferGeometry {
     [0.04, 0.05],
   ] as const) {
     parts.push(
-      colored(new THREE.BoxGeometry(0.026, 0.026, 0.004).translate(x, y, face), DOMINO_COLORS.pip),
+      colored(new THREE.BoxGeometry(0.026, 0.026, 0.004).translate(x, y, face), LOOK.domino.pip),
     );
   }
   const merged = mergeGeometries(parts);
@@ -147,14 +152,14 @@ function prismGeometry(): THREE.BufferGeometry {
 }
 
 export const geo = {
-  plank: new THREE.BoxGeometry(0.34, 0.03, 0.96).translate(0, 0.015, 0),
+  plank: box(0.34, 0.03, 0.96).translate(0, 0.015, 0),
   domino: dominoGeometry(),
   arrow: arrowGeometry(),
-  rampBoard: new THREE.BoxGeometry(0.4, 0.035, 0.98),
-  rampRail: new THREE.BoxGeometry(0.03, 0.07, 0.98),
+  rampBoard: box(0.4, 0.035, 0.98),
+  rampRail: box(0.03, 0.07, 0.98),
   ball: new THREE.SphereGeometry(0.07, 16, 12),
   /** Bras de levier : s'étend de l'origine vers +z. */
-  arm: new THREE.BoxGeometry(0.09, 0.03, 0.46).translate(0, 0, 0.23),
+  arm: box(0.09, 0.03, 0.46).translate(0, 0, 0.23),
   prism: prismGeometry(),
   bucket: bucketGeometry(),
   hoop: new THREE.TorusGeometry(0.15, 0.012, 6, 20).rotateX(Math.PI / 2),
@@ -164,10 +169,10 @@ export const geo = {
   /** Poteau de hauteur 1 sur +y. */
   post: new THREE.BoxGeometry(0.05, 1, 0.05).translate(0, 0.5, 0),
   balloon: new THREE.SphereGeometry(0.14, 20, 14),
-  weight: new THREE.BoxGeometry(0.09, 0.07, 0.09).translate(0, 0.035, 0),
-  beam: new THREE.BoxGeometry(0.46, 0.045, 0.05),
+  weight: box(0.09, 0.07, 0.09).translate(0, 0.035, 0),
+  beam: box(0.46, 0.045, 0.05),
   bell: bellGeometry(),
-  hammerHead: new THREE.BoxGeometry(0.05, 0.05, 0.07),
+  hammerHead: box(0.05, 0.05, 0.07),
 };
 
 // ---------- Aides de pose ----------
@@ -264,7 +269,7 @@ function rampeParts(): PartDef[] {
   const lift = 0.0175 + ballRadius;
   return [
     fixed(geo.plank, toyMaterials.woodLight, 0, 0, 0),
-    part(geo.rampBoard, toyMaterials.woodMid, (_p, out) =>
+    part(geo.rampBoard, toyMaterials.paintBlue, (_p, out) =>
       trs(out, 0, RAMP_CENTER_Y, 0, -RAMP_SLOPE),
     ),
     part(geo.rampRail, toyMaterials.woodLight, (_p, out) =>
@@ -305,8 +310,8 @@ function levierParts(mirror: boolean): PartDef[] {
     fixed(geo.plank, toyMaterials.woodLight, 0, 0, 0.25, 0, 1, 1, 0.5),
     fixed(geo.plank, toyMaterials.woodLight, side * 0.25, 0, 0, (side * Math.PI) / 2, 1, 1, 0.5),
     fixed(geo.prism, toyMaterials.brass, 0, 0, 0, (side * Math.PI) / 4),
-    part(geo.arm, toyMaterials.woodMid, arm(0)),
-    part(geo.arm, toyMaterials.woodMid, arm((side * Math.PI) / 2)),
+    part(geo.arm, toyMaterials.paintRed, arm(0)),
+    part(geo.arm, toyMaterials.paintRed, arm((side * Math.PI) / 2)),
   ];
 }
 
@@ -330,7 +335,9 @@ function seauParts(): PartDef[] {
     );
   return [
     fixed(geo.plank, toyMaterials.woodLight, 0, 0, 0),
-    part(geo.bucket, toyMaterials.woodMid, (p, out) => tilted(p, out, trs(rest, 0, PLANK_TOP, 0))),
+    part(geo.bucket, toyMaterials.paintYellow, (p, out) =>
+      tilted(p, out, trs(rest, 0, PLANK_TOP, 0)),
+    ),
     hoop(0.07, 0.94),
     hoop(0.18, 1.06),
     part(geo.water, toyMaterials.water, (p, out) =>
@@ -386,9 +393,9 @@ function clocheParts(): PartDef[] {
     dampedSine(segment(p, a.strikeAt, 1), a.bellAmplitude, a.bellDecay, a.bellCycles);
   return [
     fixed(geo.plank, toyMaterials.woodLight, 0, 0, 0),
-    fixed(geo.post, toyMaterials.woodMid, -0.2, PLANK_TOP, 0, 0, 1, 0.38, 1),
-    fixed(geo.post, toyMaterials.woodMid, 0.2, PLANK_TOP, 0, 0, 1, 0.38, 1),
-    fixed(geo.beam, toyMaterials.woodMid, 0, BEAM_Y, 0),
+    fixed(geo.post, toyMaterials.paintGreen, -0.2, PLANK_TOP, 0, 0, 1, 0.38, 1),
+    fixed(geo.post, toyMaterials.paintGreen, 0.2, PLANK_TOP, 0, 0, 1, 0.38, 1),
+    fixed(geo.beam, toyMaterials.paintGreen, 0, BEAM_Y, 0),
     part(geo.bell, toyMaterials.brass, (p, out) => trs(out, 0, BELL_PIVOT_Y, 0, bellAngle(p))),
     // Marteau : manche et tête pivotent autour d'un axe devant la cloche.
     part(geo.pipe, toyMaterials.woodMid, (p, out) =>

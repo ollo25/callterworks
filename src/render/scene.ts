@@ -2,7 +2,10 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
-import { BACKGROUND_GRADIENT, LIGHTS, SHADOW } from '../data/graphics.ts';
+import { LOOK, SHADOW } from '../data/graphics.ts';
+
+/** Direction de la lumière principale (commune aux styles). */
+const SUN_POSITION = [6, 12, 8] as const;
 
 export interface Scene3D {
   renderer: THREE.WebGLRenderer;
@@ -22,7 +25,7 @@ export function createScene(container: HTMLElement): Scene3D {
   renderer.setClearColor(0x000000, 0);
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
-  container.style.background = `linear-gradient(${BACKGROUND_GRADIENT[0]}, ${BACKGROUND_GRADIENT[1]})`;
+  container.style.background = LOOK.background;
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
   container.appendChild(renderer.domElement);
 
@@ -30,17 +33,17 @@ export function createScene(container: HTMLElement): Scene3D {
   // Environnement généré en code (reflets sur le métal) : aucun fichier image.
   const pmrem = new THREE.PMREMGenerator(renderer);
   scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-  scene.environmentIntensity = LIGHTS.environmentIntensity;
+  scene.environmentIntensity = LOOK.lights.environmentIntensity;
   pmrem.dispose();
 
   const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 500);
   const controls = new OrbitControls(camera, renderer.domElement);
   controls.enableDamping = true;
 
-  const hemi = LIGHTS.hemisphere;
+  const hemi = LOOK.lights.hemisphere;
   scene.add(new THREE.HemisphereLight(hemi.sky, hemi.ground, hemi.intensity));
-  const sun = new THREE.DirectionalLight(LIGHTS.sun.color, LIGHTS.sun.intensity);
-  sun.position.set(...LIGHTS.sun.position);
+  const sun = new THREE.DirectionalLight(LOOK.lights.sun.color, LOOK.lights.sun.intensity);
+  sun.position.set(...SUN_POSITION);
   sun.castShadow = true;
   sun.shadow.mapSize.set(SHADOW.mapSize, SHADOW.mapSize);
   sun.shadow.bias = SHADOW.bias;
@@ -80,7 +83,7 @@ export function frameTower(s: Scene3D, topY: number, bottomY: number, width: num
   s.controls.update();
   // Ombre : la boîte de la lumière englobe la tour.
   const r = Math.max(span, width) / 2 + SHADOW.margin;
-  const [lx, ly, lz] = LIGHTS.sun.position;
+  const [lx, ly, lz] = SUN_POSITION;
   const len = Math.hypot(lx, ly, lz);
   s.sun.target.position.set(0, centerY, 0);
   s.sun.position.set((lx / len) * r * 2, centerY + (ly / len) * r * 2, (lz / len) * r * 2);

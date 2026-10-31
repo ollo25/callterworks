@@ -49,6 +49,7 @@ src/
   render/      Three.js : scène, tour, vue édition d'étage, caméra
     path.ts        cases ↔ points 3D (cellPoint, worldToCell, floorLevel, floorFlipped, entryPoint, exitPoint, towerEnds), étages impairs tournés de 180°
     scene.ts       renderer, caméra orbitale (OrbitControls), lumières, redimensionnement
+    materials.ts   makeMaterial(rôle) : matériaux partagés des modèles ; l'aspect (jouets en bois peints, étape 23b) est dans LOOK (data/graphics.ts) : matières par rôle, fond, lumières, couleurs des dominos
     easing.ts      easings (quad, cubic, back, bounce), dampedSine, damp (lissage exponentiel) : purs, testés
     animation.ts   PoseTracker : calendrier des animations à partir des événements de tick (fired, reached) ; pose(clé, T) = avancement 0..1 de départ à départ + durée (durées de core/timing.ts), puis retour à 0 pendant rearmTicks ; lamp(T) ; active(T) ; T = sim.now + alpha (interpolation du rendu)
     models.ts      modèles 3D faits en code (domino, rampe, levier, seau, ballon, cloche) : liste de pièces {géométrie, matériau, pose(p)} partagées par type ; miroir du levier = pose différente (jamais d'échelle négative) ; staticModel pour l'aperçu fantôme

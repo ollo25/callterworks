@@ -1,7 +1,8 @@
 // Tour : dalles, mécanismes (instanciés, voir instances.ts et models.ts), déclencheur, lampe, tubes.
 // À reconstruire (buildTower) après toute modification d'étage.
 import * as THREE from 'three';
-import { BREAK_MARK, LAMP, LINK_TUBE, TOWER_MATERIALS as TM } from '../data/graphics.ts';
+import { BREAK_MARK, LAMP, LINK_TUBE, LOOK } from '../data/graphics.ts';
+import { makeMaterial } from './materials.ts';
 import type { BreakPoint } from '../core/machine.ts';
 import type { Floor, Rotation } from '../core/state.ts';
 import type { MechanismId } from '../data/mechanisms.ts';
@@ -29,8 +30,8 @@ const LIFT_EPS = 0.003;
 const BREAK_LIFT = 0.008;
 
 const mat = {
-  slab: new THREE.MeshStandardMaterial(TM.slab),
-  brass: new THREE.MeshStandardMaterial(TM.brass),
+  slab: makeMaterial('slab'),
+  brass: makeMaterial('brass'),
   breakMark: new THREE.MeshBasicMaterial({
     color: BREAK_MARK.color,
     transparent: true,
@@ -125,7 +126,7 @@ export function buildTower(floors: readonly Floor[], broken: BreakPoint | null):
     slab.castShadow = true;
     slab.receiveShadow = true;
     group.add(slab);
-    const grid = new THREE.GridHelper(size, size, TM.gridLine, TM.gridLine);
+    const grid = new THREE.GridHelper(size, size, LOOK.gridLine, LOOK.gridLine);
     grid.position.set(cx, level + LIFT_EPS / 2, 0);
     group.add(grid);
 

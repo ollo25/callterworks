@@ -168,14 +168,9 @@ Les 6 mécanismes et la tâche en 3D, style « jouets en bois et laiton », silh
 Poser les mécanismes sur la grille, connexion automatique entrée → sortie (comme l'orientation automatique de l'étape 15), case où la chaîne casse surlignée, voisinage visible.
 **Vérifier** : construire une chaîne complète à la souris (Playwright) ; tests de l'éditeur.
 
-### 23b. Choix de la direction artistique (DA)
+### 23b. DA provisoire (fait : 3 styles comparés)
 
-L'utilisateur n'a pas de compétence en art : il choisit à l'œil entre des options rendues dans le vrai jeu. Rendre la même machine (les 6 mécanismes et la tâche) en 3 styles, accessibles par `?da=a`, `?da=b`, `?da=c`, avec une capture de chaque dans le journal :
-- **a. Jouets en bois peints** : bois clair, couleurs de jouets, formes arrondies, lumière douce (esprit diorama chaleureux).
-- **b. Cartoon à contours** : couleurs franches et plates, contour noir épais (toon shading) ; cohérent avec les packs 3D low-poly libres (Kenney, Quaternius).
-- **c. Plan d'ingénieur vivant** : fond de plan bleu ou papier, mécanismes en traits nets, une seule couleur d'accent qui s'allume quand la réaction passe.
-Contraintes communes : chaque objet reconnaissable sans légende, ≥ 60 i/s, ne pas ressembler aux interfaces bleu foncé des clones idle.
-**Point d'arrêt court** : l'agent montre les 3 captures et demande à l'utilisateur de choisir (une seule question, choix a/b/c). Puis il supprime les styles non retenus et note la DA en haut de docs/decisions.md et dans docs/concept.md.
+Décision de l'utilisateur (2026-10-31) : pas de DA définitive maintenant. Il choisit un des 3 styles comme **base provisoire**, simple et lisible ; les deux autres sont retirés du code. On ne peaufine pas le visuel avant d'avoir toutes les mécaniques.
 
 ### 24. Première couche incrémentale
 
@@ -186,3 +181,11 @@ Achats (nouveaux mécanismes, réarmement plus rapide) et **montée en niveau de
 
 L'agent met à jour docs/test-joueurs.md : test de reconnaissance (3 personnes nomment chaque objet sans légende), « est-ce satisfaisant à regarder ? », grille d'observation. Il prépare aussi 2 ou 3 captures animées de la machine qui se déclenche, prêtes à être postées par l'utilisateur. Puis il s'arrête et prévient l'utilisateur.
 **Décision** (utilisateur) : continuer (profondeur, clients, page Steam), ajuster, ou changer d'idée.
+
+## Phase 3 – Direction artistique définitive (après les mécaniques)
+
+Décision de l'utilisateur (2026-10-31) : une fois toutes les mécaniques en place, l'utilisateur fera générer par Gemini des images de référence de DA ; l'agent s'en inspire pour la DA du jeu. Les images générées servent **uniquement de référence interne** : jamais intégrées au jeu, à la page Steam ni au marketing.
+Pistes à explorer à ce moment-là :
+
+- **Remplacer les plateaux carrés abstraits par des surfaces réelles** (étagères d'atelier, table de cuisine, pile de livres, rebord de fenêtre…), avec la même logique de grille. Chaque lieu (cuisine, atelier, jardin…) a ses surfaces.
+- Garder des références compatibles avec une 3D stylisée faite en code et des packs low-poly : sinon l'agent ne pourra pas les reproduire.

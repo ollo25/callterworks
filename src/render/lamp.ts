@@ -1,7 +1,8 @@
 // Lampe de bureau de la tâche finale (pied, bras, abat-jour, ampoule), faite en code. L'ampoule s'allume
 // avec un halo chaud et une lumière ponctuelle. Origine : dessus de la table, au centre.
 import * as THREE from 'three';
-import { LAMP, TOY_MATERIALS as TM } from '../data/graphics.ts';
+import { LAMP } from '../data/graphics.ts';
+import { makeMaterial } from './materials.ts';
 
 let haloTexture: THREE.CanvasTexture | null = null;
 
@@ -33,9 +34,9 @@ export interface LampView {
 
 export function buildLamp(): LampView {
   const group = new THREE.Group();
-  const brass = new THREE.MeshStandardMaterial(TM.brass);
-  const wood = new THREE.MeshStandardMaterial(TM.woodMid);
-  const shadeMat = new THREE.MeshStandardMaterial({ ...LAMP.shade, side: THREE.DoubleSide });
+  const brass = makeMaterial('brass');
+  const wood = makeMaterial('woodMid');
+  const shadeMat = makeMaterial('lampShade', { side: THREE.DoubleSide });
   const bulbMat = new THREE.MeshStandardMaterial({
     color: LAMP.bulbOff,
     emissive: LAMP.bulbLit,
