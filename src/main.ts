@@ -2,7 +2,7 @@
 // (logique à pas fixe, rendu limité par pacing).
 import { advance, createClock } from './core/clock.ts';
 import { act, createGame, step, type Action } from './core/game.ts';
-import { MAX_QUEUED_ACTIONS, SEED_PARAM } from './data/controls.ts';
+import { FEEL_PARAMS, MAX_QUEUED_ACTIONS, SEED_PARAM } from './data/controls.ts';
 import { pickStyle } from './data/styles/index.ts';
 import {
   DEBUG_PARAM,
@@ -10,10 +10,15 @@ import {
   FRAME_LIMIT,
   INACTIVE_FPS,
 } from './data/graphics.ts';
+import { bindGameAudio } from './audio/gameAudio.ts';
+import { cueLog } from './audio/index.ts';
 import { bindControls } from './input/controls.ts';
 import { pace } from './platform/pacing.ts';
+import { TICKS_PER_SECOND } from './data/timing.ts';
 import { createBoard } from './render/board.ts';
 import { createCameraDive } from './render/cameraDive.ts';
+import type { FeelEvent } from './render/feelEvents.ts';
+import { createJuice, type Intensity } from './render/juice.ts';
 import { createScene } from './render/scene.ts';
 import { createStyleKit } from './render/styleKit.ts';
 import { createHud } from './ui/hud.ts';
@@ -42,7 +47,24 @@ const styleKit = createStyleKit(style);
 const kit = createScene(container, styleKit);
 const dive = createCameraDive(kit.camera);
 const board = createBoard(kit.scene, kit.camera, styleKit);
+
+/** Intensité d'accessibilité lue dans l'adresse (?shake=0..1, ?flash=0..1) ; une valeur invalide est ignorée. */
+function readIntensity(name: string): number | undefined {
+  const raw = params.get(name);
+  if (raw === null) return undefined;
+  const value = Number(raw);
+  if (raw.trim() !== '' && Number.isFinite(value) && value >= 0 && value <= 1) return value;
+  console.warn(`Paramètre ?${name}=${raw} ignoré : nombre de 0 à 1 attendu.`);
+  return undefined;
+}
+const initialIntensity: Partial<Intensity> = {};
+const shakeParam = readIntensity(FEEL_PARAMS.shake);
+if (shakeParam !== undefined) initialIntensity.shake = shakeParam;
+const flashParam = readIntensity(FEEL_PARAMS.flash);
+if (flashParam !== undefined) initialIntensity.flash = flashParam;
+const juice = createJuice(kit.scene, kit.camera, style.palette, initialIntensity);
 const clock = createClock();
+bindGameAudio((listener) => juice.subscribe(listener));
 
 // Les appuis du joueur (clavier, boutons) attendent le prochain tick : la logique reste à pas fixe. C'est `act`
 // (core) qui décide de leur effet : joué, retenu, écourtant la phase ou ignoré.
@@ -54,6 +76,13 @@ bindControls(window, request);
 const hud = createHud(container, request, style);
 
 // Mode debug (/?debug) : expose les compteurs du rendu et la partie aux outils de mesure.
+// `events` garde les 200 derniers événements de sensation avec l'instant (s de jeu) où ils ont été annoncés.
+const feelLog: { type: FeelEvent['type']; time: number }[] = [];
+juice.subscribe((event) => {
+  if (!params.has(DEBUG_PARAM)) return;
+  feelLog.push({ type: event.type, time: (game.tick + clock.alpha) / TICKS_PER_SECOND });
+  if (feelLog.length > 200) feelLog.shift();
+});
 if (params.has(DEBUG_PARAM)) {
   (window as unknown as { __matriochka: unknown }).__matriochka = {
     info: kit.renderer.info,
@@ -61,6 +90,9 @@ if (params.has(DEBUG_PARAM)) {
     clock,
     game,
     seed,
+    juice,
+    events: feelLog,
+    cues: cueLog,
   };
 }
 
@@ -87,8 +119,9 @@ function frame(now: number): void {
   });
   last = now;
   dive.update(game, clock.alpha); // avant le plateau : le vol des pièces vise le compteur à travers la caméra
+  const fx = juice.update(game, clock.alpha); // secousse de caméra, éclats, lueur, événements de sensation
   board.update(game, clock.alpha);
-  hud.update(game);
+  hud.update(game, fx);
   kit.render(clock.alpha);
 }
 requestAnimationFrame(frame);

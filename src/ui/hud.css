@@ -22,6 +22,16 @@
   left: 20px;
   font-size: var(--fs-counter);
   font-weight: 700;
+  transform-origin: left top;
+  /* Lueur de l'arrivée des pièces : --glow (0 à 1) mélange le fond du panneau avec la couleur de récompense. */
+  background: color-mix(in srgb, var(--reward) calc(var(--glow, 0) * 100%), var(--ui-panel));
+}
+
+/* Éclair plein écran, sous tous les panneaux ; sa couleur et son opacité viennent de la sensation. */
+.hud .flash {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
 }
 
 .hud .label {
@@ -124,7 +134,7 @@
 .hud .float {
   position: absolute;
   left: 50%;
-  top: 40%;
+  top: var(--float-top);
   font-size: var(--fs-float);
   font-weight: 800;
   opacity: 0;
@@ -156,6 +166,26 @@
 .hud .float.treasure {
   font-size: var(--fs-treasure);
   font-weight: 900;
+}
+/* Un gain d'argent : couleur de récompense. Le mot TRÉSOR : couleur rare, utilisée nulle part ailleurs. */
+.hud .float.gain {
+  background: var(--reward);
+}
+.hud .float.rare {
+  background: var(--rare);
+  top: var(--treasure-top);
+}
+.hud .float.treasure.gain {
+  top: var(--treasure-amount-top);
+}
+/* « Vide » : tombe de travers, avec une phrase drôle dessous. */
+.hud .float.droop {
+  animation-name: hud-droop;
+  text-align: center;
+}
+.hud .float .quip {
+  font-size: var(--fs-quip);
+  font-weight: 400;
 }
 
 /* Bulle « Dedans » après une vente. */

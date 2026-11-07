@@ -22,14 +22,17 @@ import {
 } from '../core/game.ts';
 import { formatNum } from '../core/numbers.ts';
 import { DELIVERY, MAX_LAYER, NOTES } from '../data/balance.ts';
-import { DURATIONS, INPUT } from '../data/feel.ts';
+import { DURATIONS, INPUT, NUMBER_POP } from '../data/feel.ts';
 import type { StyleSpec } from '../data/styles/types.ts';
 import { TEXTS } from '../data/texts.ts';
 import { TICKS_PER_SECOND } from '../data/timing.ts';
 import { UI_BAR, UI_BUBBLE, UI_FLOAT, UI_SIZES } from '../data/ui.ts';
+import { impactFor } from '../render/grade.ts';
+import type { JuiceFrame } from '../render/juice.ts';
 
 export interface Hud {
-  update(game: Game): void;
+  /** `fx` = ce que la sensation a calculé pour cette image (compteur, éclair) ; sans lui, l'interface reste au repos. */
+  update(game: Game, fx?: JuiceFrame): void;
   dispose(): void;
 }
 
@@ -97,9 +100,16 @@ export function createHud(
     '--bar-width': `${UI_BAR.width}px`,
     '--bar-height': `${UI_BAR.height}px`,
     '--label-fade': `${DURATIONS.labelFade}s`,
+    '--reward': cssColor(PALETTE.reward),
+    '--rare': cssColor(PALETTE.rare),
+    '--fs-quip': `${UI_SIZES.quipFont}px`,
+    '--float-top': `${UI_FLOAT.top}%`,
+    '--treasure-top': `${UI_FLOAT.treasureTop}%`,
+    '--treasure-amount-top': `${UI_FLOAT.treasureAmountTop}%`,
   };
   for (const [name, value] of Object.entries(vars)) root.style.setProperty(name, value);
 
+  const flash = el('div', 'flash');
   const counter = el('div', 'counter panel');
   const counterValue = el('span');
   counter.append(`${TEXTS.counter} : `, counterValue);
@@ -137,22 +147,35 @@ export function createHud(
   }
   actions.append(sellButton, openButton);
 
-  root.append(counter, label, wait, inside, queue, actions);
+  root.append(flash, counter, label, wait, inside, queue, actions);
 
   // Animations des textes qui jaillissent et de la bulle : instants et montée viennent de data/ (les pourcentages
   // d'un @keyframes ne peuvent pas être des variables CSS, on écrit donc la règle ici).
   const fadePercent = (DURATIONS.saleFade / DURATIONS.saleReveal) * 100;
   const keyframes = el('style');
+  const rise = (percent: number): string => `-${(UI_FLOAT.risePx * percent) / 100}px`;
+  const pop = NUMBER_POP;
+  const droop = UI_FLOAT.droop;
   keyframes.textContent = `
 @keyframes hud-rise {
-  0% { opacity: 0; transform: translate(-50%, 0); }
-  ${UI_FLOAT.riseVisibleAt}% { opacity: 1; }
-  100% { opacity: 0; transform: translate(-50%, -${UI_FLOAT.risePx}px); }
+  0% { opacity: 0; transform: translate(-50%, 0) scale(calc(var(--s) * ${pop.startScale})); }
+  ${pop.peakAt}% { opacity: 1; transform: translate(-50%, ${rise(pop.peakAt)}) scale(calc(var(--s) * ${pop.overshoot})); }
+  ${pop.settleAt}% { opacity: 1; transform: translate(-50%, ${rise(pop.settleAt)}) scale(var(--s)); }
+  100% { opacity: 0; transform: translate(-50%, -${UI_FLOAT.risePx}px) scale(var(--s)); }
 }
 @keyframes hud-hold {
-  0% { opacity: 0; transform: translate(-50%, 0); }
-  ${UI_FLOAT.holdVisibleAt}%, ${UI_FLOAT.holdFadeFrom}% { opacity: 1; transform: translate(-50%, 0); }
-  100% { opacity: 0; transform: translate(-50%, 0); }
+  0% { opacity: 0; transform: translate(-50%, 0) scale(calc(var(--s) * ${pop.startScale})); }
+  ${pop.peakAt}% { opacity: 1; transform: translate(-50%, 0) scale(calc(var(--s) * ${pop.overshoot})); }
+  ${pop.settleAt}%, ${UI_FLOAT.holdFadeFrom}% { opacity: 1; transform: translate(-50%, 0) scale(var(--s)); }
+  100% { opacity: 0; transform: translate(-50%, 0) scale(var(--s)); }
+}
+@keyframes hud-droop {
+  0% { opacity: 0; transform: translate(-50%, ${droop.startPx}px) rotate(-${droop.degrees}deg); }
+  ${UI_FLOAT.holdVisibleAt}% { opacity: 1; transform: translate(-50%, 0) rotate(${droop.degrees}deg); }
+  ${droop.swing1At}% { transform: translate(-50%, 0) rotate(-${droop.degrees * droop.swing1Share}deg); }
+  ${droop.swing2At}% { transform: translate(-50%, 0) rotate(${droop.degrees * droop.swing2Share}deg); }
+  ${droop.restAt}%, ${UI_FLOAT.holdFadeFrom}% { opacity: 1; transform: translate(-50%, 0) rotate(0deg); }
+  100% { opacity: 0; transform: translate(-50%, ${droop.endPx}px) rotate(0deg); }
 }
 @keyframes hud-bubble {
   0% { opacity: 0; }
@@ -163,7 +186,18 @@ export function createHud(
   container.append(root);
 
   // Dernières valeurs écrites : on ne touche au DOM que si elles changent.
-  const shown = { money: '', slotKey: '', fill: -1, queue: '', next: '', wait: '' };
+  const shown = {
+    money: '',
+    slotKey: '',
+    fill: -1,
+    queue: '',
+    next: '',
+    wait: '',
+    scale: '',
+    glow: '',
+    flash: '',
+    flashColor: -1,
+  };
   let buttonSignature = '';
   let lastPhase: Game['phase'] | null = null;
   /** Ouverture dont les textes qui jaillissent (« +N », « Vide », « TRÉSOR ») ont déjà été lancés. */
@@ -241,16 +275,35 @@ export function createHud(
     openButton.disabled = mode === 'busy';
   }
 
+  interface FloatOptions {
+    /** Reste en place (sans monter). */
+    hold?: boolean;
+    /** Taille de base du trésor (« TRÉSOR », « +N »). */
+    treasure?: boolean;
+    /** Fond de la couleur « récompense » (un gain d'argent) ou « rare » (le mot TRÉSOR, jamais ailleurs). */
+    gain?: boolean;
+    rare?: boolean;
+    /** Échelle graduée selon la valeur (1 = taille de base). */
+    scale?: number;
+    /** Phrase drôle sous le mot « Vide » : le texte retombe de travers au lieu de monter. */
+    quip?: string;
+  }
+
   function spawnFloat(
     text: string,
     delayTicks: number,
     durationSeconds: number,
-    options: { hold?: boolean; treasure?: boolean } = {},
+    options: FloatOptions = {},
   ): void {
     const classes = ['float', 'panel'];
     if (options.hold === true) classes.push('hold');
     if (options.treasure === true) classes.push('treasure');
+    if (options.gain === true) classes.push('gain');
+    if (options.rare === true) classes.push('rare');
+    if (options.quip !== undefined) classes.push('droop');
     const node = el('div', classes.join(' '), text);
+    if (options.quip !== undefined) node.append(el('div', 'quip', options.quip));
+    node.style.setProperty('--s', String(options.scale ?? 1));
     node.style.animationDelay = `${delayTicks / TICKS_PER_SECOND}s`;
     node.style.animationDuration = `${durationSeconds}s`;
     node.addEventListener('animationend', () => node.remove());
@@ -287,7 +340,7 @@ export function createHud(
   function onPhaseChange(game: Game): void {
     const phase = game.phase;
     if (phase.kind === 'selling') {
-      spawnFloat(`+${formatNum(phase.gain)}`, 0, DURATIONS.floatText);
+      spawnFloat(`+${formatNum(phase.gain)}`, 0, DURATIONS.floatText, { gain: true });
       spawnBubble(phase.slot.doll.content);
     }
   }
@@ -300,23 +353,56 @@ export function createHud(
     const content = phase.slot.doll.content;
     const tl = openingTimeline(content.kind);
     const rate = phase.rushed ? INPUT.rushRate : 1;
+    const scale = impactFor(content).numberScale;
     if (content.kind === 'coins') {
-      spawnFloat(`+${formatNum(content.amount)}`, 0, DURATIONS.floatText);
+      spawnFloat(`+${formatNum(content.amount)}`, 0, DURATIONS.floatText, { gain: true, scale });
     } else if (content.kind === 'treasure') {
-      spawnFloat(TEXTS.treasureFloat, 0, DURATIONS.treasureText, { hold: true, treasure: true });
+      spawnFloat(TEXTS.treasureFloat, 0, DURATIONS.treasureText, {
+        hold: true,
+        treasure: true,
+        rare: true,
+        scale,
+      });
       spawnFloat(
         `+${formatNum(content.amount)}`,
         ticksFor(DURATIONS.treasureText),
         DURATIONS.floatText,
-        { treasure: true },
+        { treasure: true, gain: true, scale: scale * UI_FLOAT.treasureAmountShare },
       );
     } else if (content.kind === 'empty') {
-      spawnFloat(TEXTS.empty, 0, (tl.reveal + tl.tail) / TICKS_PER_SECOND / rate, { hold: true });
+      const quips = TEXTS.emptyQuips;
+      const quip = quips[(phase.slot.index + phase.slot.doll.layer) % quips.length];
+      spawnFloat(TEXTS.empty, 0, (tl.reveal + tl.tail) / TICKS_PER_SECOND / rate, { quip });
     }
   }
 
-  function update(game: Game): void {
-    const money = formatNum(game.money);
+  /** Rebond et lueur du compteur, éclair plein écran : n'écrit dans le DOM que si la valeur change. */
+  function applyFx(fx: JuiceFrame): void {
+    const scale = fx.counterScale.toFixed(3);
+    if (scale !== shown.scale) {
+      shown.scale = scale;
+      counter.style.transform = scale === '1.000' ? '' : `scale(${scale})`;
+    }
+    const glow = fx.counterGlow.toFixed(2);
+    if (glow !== shown.glow) {
+      shown.glow = glow;
+      counter.style.setProperty('--glow', glow);
+    }
+    const opacity = fx.flashOpacity.toFixed(3);
+    if (opacity !== shown.flash) {
+      shown.flash = opacity;
+      flash.style.opacity = opacity;
+    }
+    if (fx.flashColor !== shown.flashColor) {
+      shown.flashColor = fx.flashColor;
+      flash.style.background = cssColor(fx.flashColor);
+    }
+  }
+
+  function update(game: Game, fx?: JuiceFrame): void {
+    // Pendant le vol des pièces, le compteur monte pièce par pièce (l'argent réel est crédité à la fin).
+    const extra = fx?.moneyExtra ?? null;
+    const money = formatNum(extra === null ? game.money : game.money.add(extra));
     if (money !== shown.money) {
       shown.money = money;
       counterValue.textContent = money;
@@ -325,6 +411,8 @@ export function createHud(
       lastPhase = game.phase;
       onPhaseChange(game);
     }
+
+    if (fx !== undefined) applyFx(fx);
 
     const phase = game.phase;
     if (phase.kind === 'opening' && floatsFor !== phase) {

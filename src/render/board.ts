@@ -16,19 +16,20 @@ import {
 } from 'three';
 import { BOARD, COIN, DOLL_CUT, DOLL_PROFILE, SEGMENTS } from '../data/board.ts';
 import { DELIVERY } from '../data/balance.ts';
-import { AMPLITUDES } from '../data/feel.ts';
+import { AMPLITUDES, COIN_FLIGHT } from '../data/feel.ts';
 import { TICKS_PER_SECOND } from '../data/timing.ts';
-import { dollHeight, type Doll } from '../core/doll.ts';
+import { dollHeight, type Content, type Doll } from '../core/doll.ts';
 import {
   approachingDoll,
   openingTimeline,
   phaseTime,
-  ticksFor,
   type Game,
+  type OpeningTimeline,
   type Slot,
 } from '../core/game.ts';
-import { DURATIONS } from '../data/feel.ts';
 import { createDollGeometries, type DollGeometries } from './dollGeometry.ts';
+import { clamp01, visibleCoins } from './grade.ts';
+import { coinTimes, easeOut, openingPose } from './openingFx.ts';
 import type { StyleKit } from './styleKit.ts';
 
 export interface Board {
@@ -53,17 +54,9 @@ interface Travel {
   stamp: number;
 }
 
-const DEG = Math.PI / 180;
 const TOP = BOARD.pedestal.height;
 /** Angle d'or (radians) : constante mathématique qui répartit les pièces sans recouvrement. */
 const GOLDEN_ANGLE = Math.PI * (3 - Math.sqrt(5));
-
-function clamp01(x: number): number {
-  return Math.min(1, Math.max(0, x));
-}
-function easeOut(u: number): number {
-  return 1 - (1 - u) * (1 - u);
-}
 
 export function createBoard(scene: Scene, camera: PerspectiveCamera, kit: StyleKit): Board {
   const group = new Group();
@@ -142,7 +135,7 @@ export function createBoard(scene: Scene, camera: PerspectiveCamera, kit: StyleK
   const coins = new InstancedMesh(
     coinGeometry,
     kit.coin,
-    Math.max(AMPLITUDES.maxCoins, AMPLITUDES.maxTreasureCoins),
+    Math.max(COIN_FLIGHT.visibleMax, AMPLITUDES.maxTreasureCoins),
   );
   coins.castShadow = true;
   coins.frustumCulled = false;
@@ -265,26 +258,27 @@ export function createBoard(scene: Scene, camera: PerspectiveCamera, kit: StyleK
   }
 
   /**
-   * Place les disques en vagues décalées de `gap` ticks. `since` = ticks écoulés depuis le début de la révélation.
-   * Chaque disque jaillit pendant `reveal` ticks, puis vole au compteur pendant `flightLength` ticks.
+   * Place les disques. `since` = ticks écoulés depuis le début de la révélation. Chaque disque jaillit, attend sur
+   * le socle, puis part vers le compteur sur un arc à son tour (calendrier : `coinTimes`, partagé avec les
+   * événements, donc l'arrivée visible est l'instant annoncé) ; arrivé, il disparaît.
    */
   function placeCoins(
+    content: Content,
     count: number,
     outerLayer: number,
     since: number,
-    waves: number,
-    gap: number,
-    reveal: number,
-    flightLength: number,
+    tl: OpeningTimeline,
   ): void {
     const aim = coinTarget();
     const startY = TOP + dollHeight(outerLayer) * DOLL_CUT;
-    const perWave = Math.ceil(count / waves);
     coins.count = count;
     for (let i = 0; i < count; i++) {
-      const local = since - Math.min(waves - 1, Math.floor(i / perWave)) * gap;
-      const burst = clamp01(local / reveal);
-      const flight = flightLength > 0 ? clamp01((local - reveal) / flightLength) : 0;
+      const times = coinTimes(content, i, count, tl);
+      const local = since - times.burstStart;
+      const burst = clamp01(local / tl.reveal);
+      const flight = clamp01(
+        (since - times.flightStart) / Math.max(1, times.arrive - times.flightStart),
+      );
       const angle = i * GOLDEN_ANGLE;
       const spreadRatio =
         AMPLITUDES.coinSpreadMin +
@@ -300,11 +294,11 @@ export function createBoard(scene: Scene, camera: PerspectiveCamera, kit: StyleK
       let z = landZ * e;
       let scale = local < 0 ? 0.0001 : 1;
       if (flight > 0) {
-        const f = flight * flight;
+        const f = flight ** COIN_FLIGHT.easePower;
         x = landX + (aim.x - landX) * f;
-        y = landY + (aim.y - landY) * f;
+        y = landY + (aim.y - landY) * f + 4 * flight * (1 - flight) * COIN_FLIGHT.arcHeight;
         z = landZ + (aim.z - landZ) * f;
-        scale = 1 - AMPLITUDES.coinFlightShrink * flight;
+        scale = flight >= 1 ? 0.0001 : 1 - AMPLITUDES.coinFlightShrink * flight;
       }
       dummy.position.set(x, y, z);
       dummy.rotation.set(burst * Math.PI * 2 + i, 0, 0);
@@ -358,24 +352,21 @@ export function createBoard(scene: Scene, camera: PerspectiveCamera, kit: StyleK
       }
       case 'opening': {
         const { slot } = phase;
-        const kind = slot.doll.content.kind;
+        const content = slot.doll.content;
+        const kind = content.kind;
         const tl = openingTimeline(kind);
         const t = phaseTime(phase, alpha); // ticks de la phase, à la vitesse de la phase (écourtée ou non)
         const view = acquire(slotKey(slot), slot.doll.note);
 
-        // Anticipation : tremblement en roulis.
-        const shakeU = clamp01(t / tl.shake);
-        const roll =
-          Math.sin(shakeU * Math.PI * 2 * AMPLITUDES.shakeOscillations) *
-          AMPLITUDES.shakeRollDegrees *
-          DEG *
-          (t < tl.shake ? 1 : 0);
-        setBase(view, BOARD.pedestal.x, slot.doll.layer, 1, roll);
-
-        // Séparation : la moitié haute monte et bascule vers l'arrière.
-        const splitU = easeOut(clamp01((t - tl.shake) / tl.split));
-        view.upperPivot.position.y = DOLL_CUT + splitU * AMPLITUDES.splitRise;
-        view.upperPivot.rotation.x = -splitU * AMPLITUDES.splitTiltDegrees * DEG;
+        // Anticipation (tremblement, tassement), impact (étirement, pause), séparation, retombée du vide :
+        // toute la pose vient de openingPose (graduée par la couche, jamais par le contenu avant la révélation).
+        const pose = openingPose(content, slot.doll.layer, t, tl);
+        setBase(view, BOARD.pedestal.x, slot.doll.layer, 1, pose.roll);
+        const height = dollHeight(slot.doll.layer);
+        view.root.scale.set(height * pose.scaleX, height * pose.scaleY, height * pose.scaleX);
+        view.upperPivot.position.y = DOLL_CUT + pose.lidRise;
+        view.upperPivot.rotation.x = pose.lidTilt;
+        view.upperPivot.rotation.z = pose.lidRoll;
 
         // Les moitiés s'écartent et disparaissent (tout de suite, sauf pour le vide qui les garde un temps).
         const revealStart = tl.shake + tl.split;
@@ -383,38 +374,25 @@ export function createBoard(scene: Scene, camera: PerspectiveCamera, kit: StyleK
         const fadeStart =
           kind === 'empty' ? revealStart + tl.reveal + tl.tail - fadeTicks : revealStart;
         const g = easeOut(clamp01((t - fadeStart) / fadeTicks));
+        const halfScale = Math.max(0.0001, 1 - g);
         view.lowerGroup.position.x = -g * AMPLITUDES.halvesSlide;
-        view.lowerGroup.scale.setScalar(Math.max(0.0001, 1 - g));
+        view.lowerGroup.scale.set(halfScale, halfScale * pose.lowerScaleY, halfScale);
         view.upperPivot.position.x = g * AMPLITUDES.halvesSlide;
-        view.upperPivot.scale.setScalar(Math.max(0.0001, 1 - g));
+        view.upperPivot.scale.setScalar(halfScale);
 
         if (t >= revealStart) {
           const reveal = clamp01((t - revealStart) / tl.reveal);
-          if (kind === 'doll' && slot.doll.content.kind === 'doll') {
-            const inner = slot.doll.content.doll;
+          if (content.kind === 'doll') {
+            const inner = content.doll;
             const innerView = acquire(slotKey({ index: slot.index, doll: inner }), inner.note);
             const e = easeOut(reveal);
             const s = AMPLITUDES.innerStartScale + (1 - AMPLITUDES.innerStartScale) * e;
             setBase(innerView, BOARD.pedestal.x, inner.layer, s);
             innerView.root.position.y =
               TOP + (1 - e) * AMPLITUDES.innerRise * dollHeight(slot.doll.layer);
-          } else if (slot.doll.content.kind === 'coins' || slot.doll.content.kind === 'treasure') {
-            const isTreasure = slot.doll.content.kind === 'treasure';
-            const amount = slot.doll.content.amount.toNumber();
-            coinCount = isTreasure
-              ? AMPLITUDES.maxTreasureCoins
-              : Math.min(AMPLITUDES.maxCoins, Math.max(1, Math.floor(amount)));
-            const waves = isTreasure ? AMPLITUDES.treasureWaves : 1;
-            const gap = ticksFor(DURATIONS.treasureWaveGap);
-            placeCoins(
-              coinCount,
-              slot.doll.layer,
-              t - revealStart,
-              waves,
-              gap,
-              tl.reveal,
-              tl.tail - (waves - 1) * gap,
-            );
+          } else if (content.kind === 'coins' || content.kind === 'treasure') {
+            coinCount = visibleCoins(content);
+            placeCoins(content, coinCount, slot.doll.layer, t - revealStart, tl);
           }
         }
         break;

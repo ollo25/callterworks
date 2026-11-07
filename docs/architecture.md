@@ -1,6 +1,6 @@
 # Architecture technique
 
-État : étape 1, révision 2 de la fiche (boucle de base en formes grises, 5 couches, trésor du cœur, appuis retenus ou écourtant, caméra qui plonge). À mettre à jour à chaque étape qui change la structure.
+État : étape 3 (boucle de base en formes grises, 5 couches, trésor du cœur, appuis retenus ou écourtant, caméra qui plonge, sensation de l'ouverture, sons). À mettre à jour à chaque étape qui change la structure.
 
 ## Stack
 
@@ -28,9 +28,9 @@ src/
     game.ts           état (argent Decimal, file, tapis, phase du socle, readTick, pending), act() = appui (exécuté / retenu / écourtant / ignoré), step() = 1 tick, chronologie de l'ouverture, readableSlot, phaseRate, phaseTime
   data/             contenu et réglages, aucune logique
     balance.ts        notes, valeurs par couche, probabilités, pièces, tapis/file, réglages et critère du simulateur
-    feel.ts           durées (s), amplitudes, tailles des poupées, INPUT (délai de lecture 0,25 s, vitesse × 3 d'une phase écourtée)
+    feel.ts           durées (s), amplitudes, tailles des poupées, INPUT (délai de lecture 0,25 s, vitesse × 3 d'une phase écourtée) ; étape 3 : graduation, réglages d'impact, anticipation, secousse de caméra, compteur, vide, trésor, éclats (aucune valeur de sensation en dur dans render/ ni ui/)
     board.ts          profil de la poupée, positions du socle/tapis/file, pièces
-    controls.ts       touches (KeyboardEvent.code), paramètre ?seed, `MAX_QUEUED_ACTIONS` (taille de la file d’appuis)
+    controls.ts       touches (KeyboardEvent.code), paramètre ?seed, `MAX_QUEUED_ACTIONS` (taille de la file d’appuis), `FEEL_PARAMS` (`?shake=` et `?flash=`, intensité d'accessibilité de 0 à 1)
     ui.ts · texts.ts  tailles de texte (px) · textes français
     timing.ts · graphics.ts · palette.ts · audio.ts   cadence, caméra, plongée de la caméra (CAMERA_DIVE), lumières/?debug, couleurs du gris (style 0), son
     styles/           styles visuels (StyleSpec : palette, lumières, matières, sol, peinture de la poupée, interface) ; `index.ts` choisit par ?style=0..5 ou identifiant ; défaut = `provisoire.ts` (bois peint, sol uni, voir docs/style.md), les autres sont les essais de l'étape 2
@@ -38,6 +38,10 @@ src/
     scene.ts          scène : fond, sol, soleil avec ombre douce, hémisphère, caméra, resize, dispose
     board.ts          socle, tapis, poupées (réserve d'objets réutilisés), pièces (InstancedMesh) ; poses calculées depuis (phase, ticks + alpha)
     cameraDive.ts     plongée de la caméra : à chaque couche elle avance de × `CAMERA_DIVE.perLayer` (0,82) vers le centre de la poupée posée (translation seule), retour à la couche 1 en 0,6 s ; lit l'état, même progression que la phase (donc écourtée avec elle)
+    juice.ts          sensation de l'ouverture (étape 3) : lit la partie, annonce les événements (`subscribe`), secousse de caméra (translation, décroissante), éclair, rebond du compteur (ressort), lueur ; intensité d'accessibilité `shake` / `flash` de 0 à 1 (`?shake=`, `?flash=`)
+    feelEvents.ts     détecteur d'événements (sans Three.js) : sell, openStart, impact, reveal, emptyLand, coinHit, coinsArrived ; calés sur le temps de phase, donc sur l'image
+    grade.ts · openingFx.ts   graduation (valeur → intensité, enjeu selon la couche) et poses de l'ouverture / calendrier des pièces, fonctions pures partagées par le rendu, l'interface et les événements
+    particles.ts · treasureGlow.ts   une réserve instanciée d'éclats (1 appel) · halo, rayons et anneau « rare » du trésor (3 appels, seulement pendant le tremblement du cœur et le trésor)
     styleKit.ts       matériaux et textures d'un style (créés une fois, libérés par dispose) ; paint.ts : textures peintes en code (poupée, sol, relief)
     dollGeometry.ts   géométries partagées : moitié basse, moitié haute (fermées), pastilles de note en arc (n pleines + 5−n vides, fusionnées)
   ui/
@@ -45,7 +49,10 @@ src/
   input/
     controls.ts       clavier -> actions (vendre : V, flèche gauche ; ouvrir : Espace, O, flèche droite)
   audio/
-    synth.ts          briques Web Audio (bruit, volume + limiteur, enveloppe, ton, souffle), aucun son
+    synth.ts          briques Web Audio (bruit, volume + limiteur, enveloppe, ton, souffle) ; pas de son lui-même
+    engine.ts         moteur sonore : joue les sons de `data/audio.ts` (fichiers décodés) dans n'importe quel BaseAudioContext, donc dans le jeu (AudioContext) comme dans la mesure de sonie (OfflineAudioContext) ; chaîne voix -> groupe -> bus effets -> général -> limiteur
+    index.ts          API live : `initAudio()` (au premier geste du joueur), `playCue(nom, valeur?)`, `setVolume(bus, v)` ; ne fait rien tant que le chargement n'est pas fini ; `cueLog` (mesures, ?debug)
+    gameAudio.ts      branche les événements de sensation (`juice.subscribe`) sur les sons : aucun son n'est joué ailleurs
   platform/
     pacing.ts         cadence d'images (fonction pure) : limite, 10 i/s sans focus
   sim/
@@ -53,7 +60,8 @@ src/
     run.ts            joue une stratégie avec le même core (tapis, file, animations en ticks) et mesure ; le joueur simulé décide `decisionSeconds` après l'apparition de l'étiquette (appui retenu par le core), n'écourte jamais ; minutes par trésor
     criteria.ts       les 7 conditions (4c : minutes de jeu par trésor) « aucune stratégie unique ne domine »
     simulate.ts       point d'entrée de `npm run sim` : tableau, politique optimale, critère OK/ÉCHEC
-tests/              numbers, clock, pacing, imports, rng, doll, game, sim
+tests/              numbers, clock, pacing, imports, rng, doll, game, sim, feel (graduation, poses, calendrier des pièces, événements), audio-data (chaque son cité existe dans public/audio et a un gain)
+  tests/audio/      pages de mesure sonore hors Vitest : loudness.html/.ts (sonie par OfflineAudioContext) ; ecoute.html/.ts (écoute à voix haute : ne jamais l'ouvrir en test automatique)
 ```
 
 ## Modèle de jeu (core)
@@ -68,7 +76,7 @@ tests/              numbers, clock, pacing, imports, rng, doll, game, sim
 
 ## Boucle
 
-`requestAnimationFrame` -> si l'onglet est caché : rien (ni tick, ni rendu) -> `pace` décide de dessiner (60 i/s en jeu, 10 i/s sans focus) -> `advance` exécute les ticks à 20/s (au plus `MAX_FRAME_SECONDS` de retard par image) : appuis en file (`requested`, au plus `MAX_QUEUED_ACTIONS`) passés à `act` puis `step(game)` -> `dive.update(game, alpha)` (caméra) -> `board.update(game, alpha)` -> `hud.update(game)` -> `render`.
+`requestAnimationFrame` -> si l'onglet est caché : rien (ni tick, ni rendu) -> `pace` décide de dessiner (60 i/s en jeu, 10 i/s sans focus) -> `advance` exécute les ticks à 20/s (au plus `MAX_FRAME_SECONDS` de retard par image) : appuis en file (`requested`, au plus `MAX_QUEUED_ACTIONS`) passés à `act` puis `step(game)` -> `dive.update(game, alpha)` (caméra) -> `juice.update(game, alpha)` (événements, secousse de caméra, éclats, lueurs ; renvoie l'état des effets) -> `board.update(game, alpha)` -> `hud.update(game, fx)` -> `render`.
 
 ## Règles
 
@@ -76,6 +84,7 @@ Voir CLAUDE.md (règles d'or). Rappel utile ici : couleurs dans `data/palette.ts
 
 ## Budget d'appels de rendu (provisoire)
 
+- Étape 3 (sensation, `?debug`, Playwright, 2026-11-07) : 17 à 23 appels au repos, 27 au plus pendant une ouverture de trésor ; 60 i/s du jeu pendant les ouvertures.
 - Scène de l'étape 1 (révision 1, avant la plongée de caméra) : 25 appels relevés à la fin d'une ouverture de trésor (40 pièces instanciées), `?debug`, Playwright, 2026-11-07 ; pic et mémoire non remesurés.
 - Budget provisoire : 40 appels au plus pour cette scène (poupées en formes grises, 6 vues au plus visibles + socle, tapis, pièces instanciées).
 - `?debug` expose `window.__matriochka` = { info (renderer.info), camera, clock, game, seed }. `?seed=N` rejoue une partie (entier de 0 à 2^32 − 1).

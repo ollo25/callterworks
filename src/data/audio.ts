@@ -1,16 +1,308 @@
-// Réglages sonores génériques (Web Audio). Les sons du jeu viendront à l'étape 3 : aucun son ici.
-// Données pures : aucune logique.
+// Réglages sonores (Web Audio) et description des sons du jeu. Données pures : aucune logique.
+// Les fichiers viennent de public/audio/ (packs Kenney CC0, voir docs/licences.md). Le code les travaille :
+// variante au hasard, hauteur, couches, paliers selon la valeur, limite de voix, bus, limiteur.
 
 export const MASTER_VOLUME = 0.7;
+
+/** Volumes de départ des bus (1 = neutre). La musique est plus basse que les effets. */
+export const BUS_VOLUMES = { effects: 1, music: 0.5 } as const;
 
 /** Limiteur (DynamicsCompressorNode) placé avant la sortie : threshold en dB, attack et release en s. */
 export const LIMITER = { threshold: -3, knee: 0, ratio: 20, attack: 0.002, release: 0.1 } as const;
 
-/** Variation aléatoire de hauteur de chaque voix, ± fraction. */
+/** Variation aléatoire de hauteur de chaque voix, ± fraction (valeur par défaut d'une couche). */
 export const PITCH_JITTER = 0.04;
 
 /** Réglages internes de la synthèse (audio/synth.ts). */
 export const SYNTH = {
   /** Souffle de bruit : attaque, marge d'arrêt après sa décroissance, début de lecture aléatoire (≤ s). */
   burst: { attack: 0.002, stopMargin: 0.05, offsetMax: 0.5 },
+} as const;
+
+/** Lecture : dossier des fichiers, graine du hasard sonore, fondu d'une voix coupée par la limite (s). */
+export const PLAYBACK = {
+  folder: 'audio/',
+  /** Flux de hasard propre au son (variantes, hauteur) : il ne touche jamais au hasard du jeu. */
+  seed: 20261107,
+  voiceFade: 0.03,
+  /** Marge ajoutée à la fin estimée d'une voix avant de la considérer finie (s). */
+  endMargin: 0.05,
+} as const;
+
+/** Mesure de sonie (tests/audio/loudness.html). Sonie = RMS maximal sur une fenêtre glissante, après le limiteur. */
+export const LOUDNESS = {
+  /** Fenêtre (s). */
+  windowSeconds: 0.4,
+  /** Silence avant le son (s), pour que le limiteur soit installé (voir docs/environnement.md). */
+  leadInSeconds: 0.25,
+  /** Durée rendue pour un son (s). */
+  renderSeconds: 3,
+  /** Niveau visé par famille (dBFS RMS). */
+  targetDb: -31,
+  /** Écart maximal toléré dans une famille (dB). */
+  toleranceDb: 3,
+  /** Crête visée par fichier avant le limiteur (dBFS, après volume général) : le limiteur ne sert que de sécurité. */
+  preLimiterPeakDb: -4,
+  /** Crête maximale tolérée après le limiteur (dBFS) : marge sous 0. */
+  peakMaxDb: -1,
+  /** Graines utilisées pour mesurer chaque son (variantes et hauteur tirées différemment). */
+  seeds: [1, 2, 3, 4, 5, 6],
+} as const;
+
+/**
+ * Gain d'égalisation de sonie par fichier (dB), calculé d'après la mesure (tests/audio/loudness.html, tableau
+ * « Fichiers seuls ») : ramène chaque fichier à LOUDNESS.targetDb, sans dépasser −4 dBFS de crête (le limiteur
+ * écraserait les sons très pointus comme les clics). Un son très court reste donc sous la cible.
+ */
+export const FILE_GAIN_DB: Readonly<Record<string, number>> = {
+  'impactWood_light_000.ogg': -3.8,
+  'impactWood_light_001.ogg': -2.1,
+  'impactWood_light_002.ogg': -4.0,
+  'impactWood_medium_000.ogg': -4.5,
+  'impactWood_medium_001.ogg': -4.5,
+  'impactWood_medium_002.ogg': -4.5,
+  'cards-pack-open-1.ogg': -3.4,
+  'cards-pack-open-2.ogg': -1.8,
+  'impactTin_medium_000.ogg': -3.0,
+  'impactTin_medium_001.ogg': -1.7,
+  'impactTin_medium_002.ogg': -1.6,
+  'chip-lay-1.ogg': 0.9,
+  'chip-lay-3.ogg': 0.4,
+  'chips-handle-1.ogg': -0.6,
+  'chips-handle-3.ogg': 0.0,
+  'chips-handle-4.ogg': 0.6,
+  'chips-stack-1.ogg': 0.6,
+  'chips-stack-3.ogg': 0.1,
+  'chips-stack-4.ogg': 0.3,
+  'chips-collide-1.ogg': 1.0,
+  'impactMetal_light_000.ogg': -6.5,
+  'impactMetal_light_001.ogg': -5.9,
+  'bong_001.ogg': -6.5,
+  'impactSoft_medium_000.ogg': -8.3,
+  'impactSoft_medium_001.ogg': -9.6,
+  'impactBell_heavy_000.ogg': -7.0,
+  'impactGlass_light_000.ogg': -3.7,
+  'click_001.ogg': 0.5,
+  'click_002.ogg': 0.0,
+  'click_003.ogg': 0.5,
+};
+
+export interface LayerDef {
+  /** Variantes : une est tirée à chaque lecture, jamais deux fois de suite la même. */
+  readonly files: readonly string[];
+  /** Gain de la couche (dB), en plus de l'égalisation du fichier. */
+  readonly gainDb: number;
+  /** Retard de la couche (s). */
+  readonly delay?: number;
+  /** Hauteur : facteur de vitesse de lecture (1 = d'origine) et variation ± fraction. */
+  readonly rate?: number;
+  readonly pitchJitter?: number;
+  /** Glissement de hauteur : facteur final atteint à la fin du fichier (déception qui descend). */
+  readonly rateEnd?: number;
+  /** Répétition : `count` frappes espacées de `interval` s, chaque frappe change de `stepDb` dB. */
+  readonly repeat?: { readonly count: number; readonly interval: number; readonly stepDb: number };
+}
+
+export interface TierDef {
+  /** Valeur minimale (pièces) pour utiliser ce palier ; le palier le plus haut atteint est joué. */
+  readonly minValue: number;
+  /** Gain du palier (dB). */
+  readonly gainDb: number;
+  readonly layers: readonly LayerDef[];
+}
+
+export interface CueDef {
+  /** Famille de mixage : l'écart de sonie est vérifié à l'intérieur d'une famille. */
+  readonly family: 'anticipation' | 'action' | 'coins' | 'ui' | 'rare';
+  /** Rôle, affiché sur la page d'écoute. */
+  readonly role: string;
+  /** Nombre de lectures simultanées du son ; au-delà, la plus ancienne est coupée en fondu. */
+  readonly maxVoices: number;
+  readonly tiers: readonly TierDef[];
+}
+
+const WOOD_LIGHT = [
+  'impactWood_light_000.ogg',
+  'impactWood_light_001.ogg',
+  'impactWood_light_002.ogg',
+];
+const WOOD_MEDIUM = [
+  'impactWood_medium_000.ogg',
+  'impactWood_medium_001.ogg',
+  'impactWood_medium_002.ogg',
+];
+const CHIP_LAY = ['chip-lay-1.ogg', 'chip-lay-3.ogg'];
+const CHIPS_HANDLE = ['chips-handle-1.ogg', 'chips-handle-3.ogg', 'chips-handle-4.ogg'];
+const CHIPS_STACK = ['chips-stack-1.ogg', 'chips-stack-3.ogg', 'chips-stack-4.ogg'];
+
+/** Les sons du jeu. Les noms servent à `playCue`. Le trésor est le seul à utiliser la cloche et le verre. */
+export const CUES = {
+  shake: {
+    family: 'anticipation',
+    role: 'Tremblement avant l’ouverture (3 petits coups de bois, 0,25 s)',
+    maxVoices: 2,
+    tiers: [
+      {
+        minValue: 0,
+        gainDb: 0,
+        layers: [
+          {
+            files: WOOD_LIGHT,
+            gainDb: -5,
+            pitchJitter: 0.08,
+            repeat: { count: 3, interval: 0.08, stepDb: 1.5 },
+          },
+        ],
+      },
+    ],
+  },
+  open: {
+    family: 'action',
+    role: 'Ouverture : la poupée se sépare (bois + air de carton)',
+    maxVoices: 4,
+    tiers: [
+      {
+        minValue: 0,
+        gainDb: 0,
+        layers: [
+          { files: WOOD_MEDIUM, gainDb: 0, pitchJitter: 0.06 },
+          {
+            files: ['cards-pack-open-1.ogg', 'cards-pack-open-2.ogg'],
+            gainDb: -6,
+            delay: 0.03,
+            pitchJitter: 0.06,
+          },
+        ],
+      },
+    ],
+  },
+  sell: {
+    family: 'action',
+    role: 'Vente : tintement de métal et pièce posée',
+    maxVoices: 4,
+    tiers: [
+      {
+        minValue: 0,
+        gainDb: 0,
+        layers: [
+          {
+            files: [
+              'impactTin_medium_000.ogg',
+              'impactTin_medium_001.ogg',
+              'impactTin_medium_002.ogg',
+            ],
+            gainDb: 0,
+            pitchJitter: 0.06,
+          },
+          { files: CHIP_LAY, gainDb: -3, delay: 0.04, pitchJitter: 0.06 },
+        ],
+      },
+    ],
+  },
+  coins: {
+    family: 'coins',
+    role: 'Pièces trouvées ou gagnées, par palier de montant (petit < 10, moyen < 50, gros ≥ 50)',
+    maxVoices: 6,
+    tiers: [
+      { minValue: 0, gainDb: 0, layers: [{ files: CHIP_LAY, gainDb: 0, pitchJitter: 0.07 }] },
+      {
+        minValue: 10,
+        gainDb: 1.5,
+        layers: [
+          { files: CHIPS_HANDLE, gainDb: 0, pitchJitter: 0.07 },
+          { files: CHIP_LAY, gainDb: -4, delay: 0.05, pitchJitter: 0.07 },
+        ],
+      },
+      {
+        minValue: 50,
+        gainDb: 4,
+        layers: [
+          {
+            files: CHIPS_STACK,
+            gainDb: -4,
+            pitchJitter: 0.06,
+            repeat: { count: 3, interval: 0.06, stepDb: -2 },
+          },
+          { files: ['chips-collide-1.ogg'], gainDb: -8, delay: 0.02, pitchJitter: 0.06 },
+          {
+            files: ['impactMetal_light_000.ogg', 'impactMetal_light_001.ogg'],
+            gainDb: -12,
+            delay: 0.1,
+            rate: 0.7,
+            pitchJitter: 0.04,
+          },
+        ],
+      },
+    ],
+  },
+  empty: {
+    family: 'action',
+    role: 'Vide : déception douce et drôle (note qui glisse vers le bas + petit bruit sourd)',
+    maxVoices: 3,
+    tiers: [
+      {
+        minValue: 0,
+        gainDb: 0,
+        layers: [
+          { files: ['bong_001.ogg'], gainDb: 0, rate: 1, rateEnd: 0.6, pitchJitter: 0.03 },
+          {
+            files: ['impactSoft_medium_000.ogg', 'impactSoft_medium_001.ogg'],
+            gainDb: -3,
+            delay: 0.12,
+            pitchJitter: 0.05,
+          },
+        ],
+      },
+    ],
+  },
+  treasure: {
+    family: 'rare',
+    role: 'Trésor du cœur : son unique (cloche + verre + cascade de jetons)',
+    maxVoices: 2,
+    tiers: [
+      {
+        minValue: 0,
+        gainDb: 4,
+        layers: [
+          { files: ['impactBell_heavy_000.ogg'], gainDb: 0, pitchJitter: 0 },
+          { files: ['impactGlass_light_000.ogg'], gainDb: -6, delay: 0.08, pitchJitter: 0 },
+          {
+            files: CHIPS_STACK,
+            gainDb: -6,
+            delay: 0.25,
+            pitchJitter: 0.05,
+            repeat: { count: 6, interval: 0.07, stepDb: -1 },
+          },
+        ],
+      },
+    ],
+  },
+  click: {
+    family: 'ui',
+    role: 'Clic d’interface (bouton Vendre / Ouvrir)',
+    maxVoices: 4,
+    tiers: [
+      {
+        minValue: 0,
+        gainDb: 0,
+        layers: [
+          {
+            files: ['click_001.ogg', 'click_002.ogg', 'click_003.ogg'],
+            gainDb: 0,
+            pitchJitter: 0.05,
+          },
+        ],
+      },
+    ],
+  },
+} as const satisfies Record<string, CueDef>;
+
+export type CueName = keyof typeof CUES;
+
+/** Branchement des événements de sensation sur les sons (audio/gameAudio.ts). */
+export const GAME_AUDIO = {
+  /** Pièces d'une vague qui jouent un petit son d'arrivée au compteur (les autres sont muettes) : pas de bouillie à 40. */
+  coinTicksMax: 6,
+  /** Palier sonore (valeur passée à `coins`) du petit son d'arrivée : le plus léger. */
+  coinTickValue: 0,
 } as const;

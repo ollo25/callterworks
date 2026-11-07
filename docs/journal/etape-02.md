@@ -27,4 +27,5 @@
 - Fin d'étape : créés src/data/styles/provisoire.ts, docs/style.md, docs/mecaniques/table-machine.md, docs/gifs/etape-02-provisoire.png ; modifiés src/data/styles/{index,gris}.ts, src/main.ts, docs/{architecture,concept,plan,decisions}.md, .claude/agents/ingenieur-son.md, .claude/skills/son-synthese/SKILL.md.
 - Modifiés : src/data/palette.ts, src/data/board.ts, src/render/{dollGeometry,board,scene}.ts, src/ui/hud.{ts,css}, src/main.ts, docs/environnement.md.
 
+- Commit : b1c9e05.
 - Fin : 2026-11-07 14:27. Quota à la fin : 5 h 17 %, 7 j 32 %.

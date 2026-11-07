@@ -13,6 +13,7 @@ export const UI_SIZES = {
   treasureFont: 34,
   bubbleFont: 15,
   waitFont: 18,
+  quipFont: 15,
 } as const;
 
 /** Barre « prochaine livraison » : largeur et hauteur (px). */
@@ -23,10 +24,31 @@ export const UI_BAR = { width: 180, height: 8 } as const;
  * est complètement visible puis commence à s'effacer.
  */
 export const UI_FLOAT = {
+  /** Position verticale (en % de l'écran) des textes qui jaillissent : au-dessus de la poupée, pour ne pas la cacher. */
+  top: 26,
   risePx: 70,
-  riseVisibleAt: 15,
   holdVisibleAt: 10,
   holdFadeFrom: 80,
+  /** Le « +N » du trésor, par rapport au mot « TRÉSOR » (échelle relative). */
+  treasureAmountShare: 0.7,
+  /** Position verticale (en % de l'écran) du mot « TRÉSOR » et de son « +N » : plus haut que les pièces. */
+  treasureTop: 22,
+  treasureAmountTop: 34,
+  /**
+   * « Vide » : le texte tombe de travers (départ en px, arrivée en px, amplitude de l'oscillation en degrés).
+   * Il oscille : première bascule à `swing1At` % de la durée (part `swing1Share` de l'amplitude, sens opposé), deuxième
+   * à `swing2At` % (part `swing2Share`), droit dès `restAt` %.
+   */
+  droop: {
+    startPx: -16,
+    endPx: 10,
+    degrees: 4,
+    swing1At: 30,
+    swing1Share: 0.6,
+    swing2At: 45,
+    swing2Share: 0.3,
+    restAt: 60,
+  },
 } as const;
 
 /** Bulle « Dedans » après une vente : pixels par unité de hauteur de poupée (silhouette), largeur relative. */

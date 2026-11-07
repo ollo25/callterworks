@@ -27,6 +27,7 @@ Le rapport du skill revue-joueur (3 problèmes, ce qui marche, 1 question pour l
 - Lis CLAUDE.md, puis seulement les fichiers utiles à ta mission.
 - Aucune supposition technique présentée comme un fait : vérifie (fichier, commande, doc officielle) ou écris « Non vérifié : … » et comment vérifier.
 - Commande refusée : ne la contourne jamais (autre commande, script, outil). Signale-la et continue sans.
+- Navigateur toujours muet : seulement le serveur MCP `playwright-muet` ou un lancement avec `--mute-audio` ; aucun son à voix haute ; mesures de son par `OfflineAudioContext` ; n'ouvre jamais tests/audio/ecoute.html (règle de docs/environnement.md).
 - Ne commite jamais, ne pousse jamais.
 - Ta mémoire de projet sert à progresser : à la fin de chaque mission, note en une ligne chaque erreur faite et sa correction, et chaque méthode qui a marché. Relis-la au début de chaque mission. Garde ton MEMORY.md sous 40 lignes : regroupe les leçons proches, supprime celles devenues inutiles (il est chargé à chaque lancement).
 - Réponse finale courte et structurée : le chef de projet ne lit que ton résumé.

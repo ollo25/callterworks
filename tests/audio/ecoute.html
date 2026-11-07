@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="icon" href="data:," />
+    <title>Écoute des sons</title>
+    <style>
+      body {
+        font:
+          16px/1.4 system-ui,
+          sans-serif;
+        margin: 16px auto;
+        max-width: 1000px;
+        padding: 0 16px;
+        background: #fafaf7;
+        color: #222;
+      }
+      h1 {
+        font-size: 24px;
+      }
+      h2 {
+        font-size: 18px;
+        margin: 28px 0 4px;
+      }
+      .role {
+        margin: 0 0 8px;
+        color: #444;
+      }
+      .row {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 8px;
+        margin: 6px 0;
+      }
+      .row > span {
+        min-width: 150px;
+        font-size: 14px;
+        color: #444;
+      }
+      button {
+        font: inherit;
+        font-size: 16px;
+        padding: 8px 14px;
+        border: 2px solid #333;
+        border-radius: 6px;
+        background: #fff;
+        cursor: pointer;
+      }
+      button:focus-visible {
+        outline: 3px solid #06c;
+      }
+      button.main {
+        background: #ffe9a8;
+        font-weight: bold;
+      }
+      button.small {
+        font-size: 14px;
+        padding: 6px 10px;
+      }
+      label {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        margin-right: 24px;
+      }
+      #status {
+        font-weight: bold;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>Écoute des sons du jeu</h1>
+    <p id="status">Chargement des fichiers…</p>
+    <div>
+      <label
+        >Volume général <input id="vol-master" type="range" min="0" max="1" step="0.05" value="0.7"
+      /></label>
+      <label
+        >Effets <input id="vol-effects" type="range" min="0" max="1" step="0.05" value="1"
+      /></label>
+    </div>
+    <p>
+      Le bouton jaune joue le son comme dans le jeu (variante et hauteur tirées au hasard). « ×10 »
+      le joue dix fois de suite à 0,3 s d'intervalle pour juger la lassitude. Les petits boutons
+      jouent chaque fichier seul, avec son gain d'égalisation.
+    </p>
+    <div id="cues"></div>
+    <script type="module" src="./ecoute.ts"></script>
+  </body>
+</html>

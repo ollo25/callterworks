@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="icon" href="data:," />
+    <title>Mesure de sonie</title>
+    <style>
+      body {
+        font:
+          14px/1.4 system-ui,
+          sans-serif;
+        margin: 16px;
+        max-width: 1000px;
+      }
+      table {
+        border-collapse: collapse;
+        margin: 8px 0 24px;
+      }
+      th,
+      td {
+        border: 1px solid #999;
+        padding: 3px 8px;
+        text-align: right;
+      }
+      td:first-child,
+      th:first-child {
+        text-align: left;
+      }
+      .fail {
+        font-weight: bold;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>Mesure de sonie (après limiteur)</h1>
+    <p id="summary">Mesure en cours…</p>
+    <div id="out"></div>
+    <script type="module" src="./loudness.ts"></script>
+  </body>
+</html>

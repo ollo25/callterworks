@@ -34,6 +34,9 @@ export interface Palette {
   danger: number;
 }
 
+/** Teinte neutre (identité de multiplication) : le matériau des éclats est blanc, la couleur vient de chaque éclat. */
+export const TINT_NEUTRAL = 0xffffff;
+
 export const PALETTE: Palette = {
   background: 0xa8abb0,
   floor: 0x6a6d72,

@@ -34,6 +34,15 @@ export const TEXTS = {
   secondsUnit: 's',
   nextDelivery: 'Prochaine livraison',
   empty: 'Vide',
+  /** Phrases drôles sous « Vide » (déception douce) ; choisies sans hasard d'après le numéro de la poupée. */
+  emptyQuips: [
+    'Que du vent.',
+    'Ça sonne creux.',
+    'Même pas un bouton.',
+    'Elle avait tout dépensé.',
+    'Le courant d’air est gratuit.',
+    'Une poupée de luxe, sans rien dedans.',
+  ],
   dotFull: '●',
   dotEmpty: '○',
   iconDoll: '◆',

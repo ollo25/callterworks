@@ -1,0 +1,1 @@
+- [Méthode et pièges sensation](sensation_methode.md) — captures image par image, graduation, pièges rencontrés à l'étape 3

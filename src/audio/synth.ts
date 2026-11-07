@@ -1,6 +1,7 @@
 // Briques de synthèse (Web Audio). Les fonctions écrivent dans n'importe quel BaseAudioContext : le jeu
 // (AudioContext) et une mesure de sonie (OfflineAudioContext) utilisent exactement le même code.
-// Aucun fichier son. Les sons du jeu s'écrivent avec ces briques (étape 3).
+// Étape 3 : les sons du jeu viennent de fichiers (engine.ts). Seul createMaster (volume général + limiteur) sert ;
+// le reste (bruit, enveloppes, tone, burst) n'est pas utilisé par le jeu.
 import { LIMITER, MASTER_VOLUME, SYNTH } from '../data/audio.ts';
 
 export interface SynthEnv {

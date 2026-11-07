@@ -1,0 +1,95 @@
+// Page d'écoute : un bouton par son du jeu (par palier), ses couches et ses fichiers, joués avec le moteur du jeu.
+import { allFiles, createEngine, loadBuffers } from '../../src/audio/engine.ts';
+import { CUES, FILE_GAIN_DB } from '../../src/data/audio.ts';
+import type { CueName, LayerDef } from '../../src/data/audio.ts';
+
+const status = document.getElementById('status');
+const root = document.getElementById('cues');
+
+function button(label: string, onClick: () => void, className = ''): HTMLButtonElement {
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.textContent = label;
+  b.className = className;
+  b.addEventListener('click', onClick);
+  return b;
+}
+
+async function main(): Promise<void> {
+  const ctx = new AudioContext();
+  const buffers = await loadBuffers(ctx, allFiles(), import.meta.env.BASE_URL);
+  const engine = createEngine(ctx, buffers);
+  const play = (fn: () => void): void => {
+    void ctx.resume().then(fn);
+  };
+
+  const playFile = (file: string): void => {
+    const buffer = buffers.get(file);
+    if (!buffer) return;
+    const src = ctx.createBufferSource();
+    src.buffer = buffer;
+    const g = ctx.createGain();
+    g.gain.value = Math.pow(10, (FILE_GAIN_DB[file] ?? 0) / 20);
+    src.connect(g).connect(engine.buses.effects);
+    src.start();
+  };
+
+  const bindVolume = (id: string, bus: 'master' | 'effects'): void => {
+    const input = document.getElementById(id);
+    if (input instanceof HTMLInputElement) {
+      input.addEventListener('input', () => engine.setBusVolume(bus, Number(input.value)));
+    }
+  };
+  bindVolume('vol-master', 'master');
+  bindVolume('vol-effects', 'effects');
+
+  if (!root) return;
+  for (const [name, def] of Object.entries(CUES) as [CueName, (typeof CUES)[CueName]][]) {
+    const section = document.createElement('section');
+    const title = document.createElement('h2');
+    title.textContent = `${name} (famille ${def.family})`;
+    const role = document.createElement('p');
+    role.className = 'role';
+    role.textContent = def.role;
+    section.append(title, role);
+
+    for (const tier of def.tiers) {
+      const row = document.createElement('div');
+      row.className = 'row';
+      const label = document.createElement('span');
+      label.textContent =
+        def.tiers.length > 1 ? `palier dès ${tier.minValue} pièces` : 'son complet';
+      row.append(
+        label,
+        button('Jouer', () => play(() => engine.play(name, tier.minValue)), 'main'),
+        button('×10', () => {
+          play(() => {
+            for (let i = 0; i < 10; i++)
+              setTimeout(() => engine.play(name, tier.minValue), i * 300);
+          });
+        }),
+      );
+      section.append(row);
+
+      tier.layers.forEach((layerDef, li) => {
+        const layer: LayerDef = layerDef;
+        const lrow = document.createElement('div');
+        lrow.className = 'row';
+        const lab = document.createElement('span');
+        const rep = layer.repeat ? `, ×${layer.repeat.count}` : '';
+        lab.textContent = `couche ${li + 1} (${layer.gainDb} dB${layer.delay ? `, +${layer.delay} s` : ''}${rep})`;
+        lrow.append(lab);
+        for (const file of layer.files)
+          lrow.append(button(file.replace('.ogg', ''), () => play(() => playFile(file)), 'small'));
+        section.append(lrow);
+      });
+    }
+    root.append(section);
+  }
+  if (status)
+    status.textContent = `${allFiles().length} fichiers chargés. Cliquez sur un bouton pour écouter.`;
+}
+
+main().catch((error: unknown) => {
+  if (status) status.textContent = 'Erreur : ' + String(error);
+});

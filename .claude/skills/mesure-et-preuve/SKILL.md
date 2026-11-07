@@ -11,6 +11,13 @@ Lire docs/environnement.md avant toute commande : il contient les faits vérifi�
 ## Vérifications de base (toujours)
 `npm test` · `npm run lint` · `npm run build` · `npx prettier --check .` · `npm run sim` si l'économie a changé.
 
+## Navigateur toujours muet (règle de l'utilisateur, 2026-11-07)
+- Tout navigateur lancé par un agent (Playwright, Chrome en CDP ou autre) l'est avec l'option `--mute-audio`. Aucun son ne doit sortir des haut-parleurs.
+- Navigateur MCP : utiliser **seulement** le serveur `playwright-muet` (outils `mcp__playwright-muet__*`, réglé par `.mcp.json` et `.claude/playwright-muet.json`). Ne pas utiliser les navigateurs Playwright des plugins (lancés sans `--mute-audio`). Si `playwright-muet` n'est pas disponible : ne pas ouvrir de page qui joue du son, et le signaler.
+- Script Playwright : `chromium.launch({ args: ['--mute-audio'] })`.
+- Mesures de son : uniquement par rendu hors ligne (`OfflineAudioContext`), jamais en jouant le son à voix haute.
+- Seule exception : la page d'écoute `tests/audio/ecoute.html`, que l'utilisateur ouvre lui-même. Un agent ne l'ouvre jamais.
+
 ## Dans le navigateur (si l'étape touche l'écran)
 Lancer `npx vite --port N --strictPort`, piloter avec Playwright en 1280×800 :
 - Erreurs console (toutes listées).
