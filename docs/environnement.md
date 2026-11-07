@@ -9,7 +9,7 @@ Une information non vérifiée n'a rien à faire ici : elle va dans « À vérif
 | Élément        | Valeur                               | Vérifié le | Comment                                                |
 | -------------- | ------------------------------------ | ---------- | ------------------------------------------------------ |
 | Système        | Windows, x64                         | 2026-10-26 | infos de l'appareil (app Claude desktop)               |
-| Dossier du jeu | C:\Users\User\Documents\clatterworks | 2026-10-26 | sélecteur de dossiers de l'app desktop + accès accordé |
+| Dossier du jeu | C:\Users\User\Documents\matriochka (ex-`clatterworks`, renommé le 2026-11-07) | 2026-11-07 | `git rev-parse --show-toplevel` → `C:/Users/User/Documents/matriochka` ; `ls C:/Users/User/Documents` ne liste plus `clatterworks` (lancé par Claude Code, Git Bash) |
 | Terminal       | Windows PowerShell                   | 2026-10-26 | sortie collée par l'utilisateur                        |
 
 ## Outils installés
@@ -55,6 +55,21 @@ Une information non vérifiée n'a rien à faire ici : elle va dans « À vérif
 - 2026-10-31, étape 25 (captures animées) : `ffmpeg` absent du PC (`which ffmpeg` et `where.exe ffmpeg` ne trouvent rien). L'enregistrement vidéo de Playwright (`recordVideo`) échoue : « Executable doesn't exist … ms-playwright\ffmpeg-1011\ffmpeg-win64.exe », il demande `npx playwright install ffmpeg` (téléchargement, non fait). Pillow 12.3.0 (Python) est installé : GIF animé fait avec des captures `page.screenshot({ path, type: 'jpeg' })` en boucle (≈ 27 images/s à 1280×720, mesuré), assemblées par un script Pillow (redimensionnement 960×540, 256 couleurs, 15 images/s). Dans `browser_run_code_unsafe` : `require`, `import()` et `process` ne sont pas disponibles, `fetch` et `Buffer` le sont ; écrire des fichiers = `page.screenshot({ path })` dans le dossier du projet. GIF produits : 6,2 Mo et 5,9 Mo. Un serveur local de réception de fichiers et `rm -rf` sur des dossiers ont été refusés par le contrôle de permissions de la session.
 - 2026-10-31, étape 25 : paramètres d'essai `?clean` (cache l'interface), `?follow` (caméra qui suit dès le départ), `?machine=N` (0 courte, 1 longue, 2 six mécanismes, 3 fourche + porte ET, 4 grande à 3 étages), `?cam=x,y,z,tx,ty,tz`, `?coins=N`, `?fill`, `?debug`.
 
+## Kit d'agents et de skills (.claude/)
+
+- 2026-11-07 : les 9 fichiers de `.claude/agents/` et les 7 `SKILL.md` de `.claude/skills/` ont été lus par Claude Code. Champs comparés aux pages officielles https://code.claude.com/docs/en/sub-agents et https://code.claude.com/docs/en/skills (lues le 2026-11-07 par un sous-agent web-fetch) :
+  - Agents : `name`, `description` (obligatoires), `tools`, `disallowedTools` (chaîne séparée par des virgules acceptée), `model` (`sonnet`, `opus`, `haiku` valides), `effort` (`high` valide), `memory` (`project` valide, stockée dans `.claude/agent-memory/<agent>/`), `skills` (liste ; contenu complet injecté au démarrage du sous-agent), `color` (pink, purple, blue, green, cyan, red, orange, yellow valides). Tous reconnus. Selon la doc, un champ inconnu est ignoré sans erreur.
+  - Skills : `name`, `description`, `user-invocable: false` reconnus (`false` = caché du menu `/`, Claude peut toujours l'invoquer). Seul `disable-model-invocation: true` empêche le préchargement dans un sous-agent ; aucun skill ne l'utilise.
+  - Les 7 skills cités dans les agents existent : design-incremental, direction-artistique, mesure-et-preuve, revue-joueur, sensation-de-jeu, son-synthese, threejs-artisan (`ls .claude/skills`).
+  - Écart de contenu (hors frontmatter) : `relecteur.md` cite `physics/`, absent de CLAUDE.md.
+  - `.claude/settings.json` : la barre d'état pointe vers `C:/Users/User/Documents/matriochka/.claude/statusline.mjs` ; `.claude/usage.json` est écrit (lu le 2026-11-07, `updatedAt` à 10 s de l'heure système).
+
+## Étape 0 (2026-11-07, branche matriochka)
+
+- `PCFSoftShadowMap` est supprimé dans three 0.186.1 (`WebGLShadowMap.js` : avertit et utilise `PCFShadowMap`, constante marquée obsolète depuis r186) ; la douceur de l'ombre se règle avec `light.shadow.radius`, lu par le shader PCF (`shadowmap_pars_fragment.glsl.js`). Vérifié en lisant `node_modules/three/src`.
+- `npm uninstall @dimforge/rapier3d-compat` a réussi ; `package-lock.json` garde `@dimforge/rapier3d-compat` 0.12.0 comme dépendance imbriquée de `@types/three` (types seulement). `npm audit` signale une alerte modérée (minimatch via eslint 10), antérieure à l'étape ; non traitée.
+- Dans l'outil Bash des agents, `npx vite --port 5199 --strictPort` lancé en arrière-plan sert la page ; Playwright (plugin) la charge : 1 appel de rendu (`renderer.info.render.calls`), aucune erreur console (après ajout d'une icône `data:,` : sans elle, `/favicon.ico` renvoie 404). Les captures Playwright doivent être écrites dans le dossier du projet (`.playwright-mcp/`).
+
 ## Réglages faits
 
 - 2026-10-26 : `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` exécuté dans PowerShell. Avant, `npm` échouait (« l'exécution de scripts est désactivée »). Après, `npm -v` fonctionne.
@@ -64,6 +79,7 @@ Une information non vérifiée n'a rien à faire ici : elle va dans « À vérif
 - Le code et les fichiers du jeu se travaillent depuis l'**application Claude desktop** (dossier connecté), jamais depuis claude.ai dans le navigateur, qui n'a pas accès aux fichiers du PC.
 - Les commandes npm et git s'exécutent **sous Windows** (Claude Code dans PowerShell), pas dans la VM Linux de l'app desktop : `node_modules` contient des paquets propres au système, et la VM ne peut pas supprimer de fichiers dans le dossier (git y laisse des fichiers .lock).
 - Git : identité (`user.name`, `user.email`) définie (vérifié le 2026-10-26 par l'utilisateur avec `git config` dans PowerShell).
+- 2026-11-07 : les mentions de `clatterworks` ci-dessous désignent le même dossier avant son renommement en `matriochka` ; même dépôt, historique intact (`git log` montre les commits de Clatterworks).
 - **Dépôt du jeu initialisé** le 2026-10-26 : `git init -b main` dans `clatterworks`, puis `git rev-parse --show-toplevel` → `C:/Users/User/Documents/clatterworks`.
 - Le `.git` de C:\Users\User ne suit pas `Documents/` (vérifié le 2026-10-26 : le `git status` de début de session, lancé depuis `clatterworks` avant le `git init`, listait `Documents/` comme non suivi, `?? ../`).
 - **Dépôt Git dans C:\Users\User** (vérifié le 2026-10-26 avec `git -C $env:USERPROFILE status`) : branche `main`, relié à un dépôt distant `origin`, aucun fichier du dossier personnel suivi en dehors de ce qui est déjà commité ; `Documents/`, `.ssh/` et le reste apparaissent comme non suivis. Conséquences :

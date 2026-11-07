@@ -1,0 +1,2 @@
+# Docs en prose : non formatées par Prettier (décision étape 0, docs/decisions.md).
+**/*.md

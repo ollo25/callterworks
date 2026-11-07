@@ -14,7 +14,7 @@ describe('imports relatifs', () => {
     const files = Object.keys(sources);
     expect(files.some((f) => f.includes('/src/core/'))).toBe(true);
     // import.meta.glob exclut le fichier qui l'appelle : ce test ne s'analyse pas lui-même.
-    expect(files.some((f) => f.endsWith('economy.test.ts'))).toBe(true);
+    expect(files.some((f) => f.endsWith('numbers.test.ts'))).toBe(true);
   });
 
   it('le motif repère un import sans extension', () => {
