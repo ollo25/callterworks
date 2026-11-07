@@ -22,4 +22,8 @@ metadata:
 - Transmettre aux étapes suivantes les contraintes découvertes sans écrire leurs fiches.
 - Automatisation (fiche table-machine) : une machine qui encode la stratégie optimale rend la main inutile ; garde-fou = prime de la main ×M sur ventes ET ouvertures (seuils inchangés) ; machine seule / avec main ≈ 1/(1+(M−1)s), s = part de valeur passant par la main.
 - Erreur table-machine : valeur d'une poupée prise = seuil d'ouverture (49) au lieu de la moyenne pondérée des W (53) ; toujours recalculer la moyenne pondérée.
+- Étape 4 : tout gain de vitesse (tapis, livraison immédiate) profite surtout aux stratégies peu profondes par minute ; toujours faire le tableau s/poupée × pièces/poupée par profil (posé, pressé) avant de proposer une règle anti-attente.
+- Règle des 5 min : la tenir pour le joueur LENT (revenu ≈ 0,8×, minutes ×1,25) et garder une nouveauté ≥ minute 10 pour le rapide ; il faut 4 nouveautés en 15 min (palier 2 = combinaison bon marché en données).
+- Nouveau contenu négatif : le placer avant le vide dans l'ordre du tirage (mêmes poupées pour une graine) et vérifier qu'il ne renverse aucune décision qui porte la profondeur (4a).
+- Erreur étape 4 : affirmé qu'une commande « pousse à ouvrir » sans calcul (faux pour o5) ; poser le calcul de chaque phrase du joueur.
 - Clatterworks : ce que « rectiligne » visait est inconnu (pas de Bash pour lire la branche) ; se protéger des deux lectures (machine en ligne, progression sans choix).

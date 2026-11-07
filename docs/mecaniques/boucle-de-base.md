@@ -9,6 +9,7 @@ Réglées par l'equilibreur au simulateur et par le chef de projet (docs/decisio
 - Tapis : **3,6 s** (3,65 s avant l'étape 3 ; repassé à 3,6 s quand le vide a été raccourci à 0,4 s de maintien : 7/7 critères, socle vide 4,6 %, 8,5 min par trésor).
 - Cœur : trésor **22 %**, de **2,4 à 4,0 × base(5)** (157 à 262 pièces) ; pièces 30 % ; vide **48 %**. P × moyenne du trésor inchangé (≈ 46), donc la politique optimale est la même.
 - Plongée de la caméra : **× 0,82** par couche (repli de §R2 : cœur à 125 px avec 0,85).
+- **Étape 4** : contenu **piège** aux couches 2 (6 %) et 3 (8 %), pris sur le vide (§3.4 à lire avec [piege.md](piege.md)) ; améliorations et boucle des 15 minutes : [progression-15-min.md](progression-15-min.md).
 
 ## Révision 2 (2026-11-07) — pour le développeur
 

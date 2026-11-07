@@ -1,1 +1,1 @@
-- [Méthode des fiches](methode-fiches.md) — seuils par couche, P×moyenne constant, temps par poupée → tapis, caméra, priorité des critères, prime de la main contre l'automatisation
+- [Méthode des fiches](methode-fiches.md) — seuils par couche, P×moyenne constant, temps par poupée par profil, règle des 5 min pour le joueur lent, priorité des critères, prime de la main
