@@ -18,10 +18,12 @@ Porte plaisir à la fin de la phase. Les étapes marquées [HUMAIN] s'arrêtent 
 ## Étape 2 — [HUMAIN] Choix du style
 - `artiste` propose 3 ou 4 styles très différents sur la même scène (poupée, sol, lumière, compteur), une capture chacun.
 - Arrêt : l'utilisateur choisit. Puis `artiste` écrit docs/style.md et src/data/palette.ts et applique le style.
+- Décision de l'utilisateur (2026-11-07) : pas de DA définitive maintenant ; style provisoire simple (le moins coûteux, plancher calme), rareté montrée uniquement par des points. DA définitive plus tard, d'après des images de référence fournies par l'utilisateur.
 
 ## Étape 3 — Sensation et son de l'ouverture
 - `sensation` : anticipation (la poupée tremble), impact, ouverture, pièces qui volent au compteur, « vide » (déception douce et drôle), rare (traitement unique).
-- `ingenieur-son` : sons d'ouverture, pièces, vide, rare ; sonie mesurée.
+- `ingenieur-son` : sons d'ouverture, pièces, vide, rare ; sources : packs Kenney CC0, puis Freesound CC0, puis IA (pas de synthèse comme base) ; sonie mesurée.
+- Page d'écoute `tests/audio/ecoute.html` : un bouton par son du jeu, pour que l'utilisateur valide à l'oreille en 1 minute.
 - Critère : liste des couches du skill sensation-de-jeu cochée pour chaque cas ; écart de sonie ≤ 3 dB ; GIF de chaque cas.
 
 ## Étape 4 — Premières nouveautés et 15 minutes de contenu
@@ -37,4 +39,5 @@ Porte plaisir à la fin de la phase. Les étapes marquées [HUMAIN] s'arrêtent 
   1. As-tu envie de continuer à jouer ? (oui / non)
   2. Note de 1 à 10.
   3. Le GIF : tu t'arrêterais en scrollant ? (oui / non)
+  4. L'arrivée des poupées est-elle trop lente ou trop plate ?
   Oui à 1 et 3 → on s'engage (phase suivante à écrire). Non → idée n°2, une seule fois (règle anti-boucle).

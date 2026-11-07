@@ -13,3 +13,4 @@ Leçons (une ligne chacune) :
 - Matières physiques + environnement lavent le sol en gris : sol en `standard` mat, environnement ≤ 0.45.
 - Texte accentué : jamais via une sortie Node redirigée (cp1252) ; écrire les noms dans le script Pillow ; Python = `py`.
 - Capture reproductible : `?debug&seed=8` (couche 1, note 3), attendre phase `choice` + 5 s ; Playwright `page.screenshot({path:'docs/gifs/..'})`.
+- Étape 2 close (2026-11-07) : défaut = `provisoire.ts` (BOIS + sol uni, `?style=5`) ; gris reste `?style=0`. Mesure repos choice/seed 8 : gris 23 appels, bois 23, papier 33, laque 23, argile 31. La note ne pilote que la géométrie des pastilles. Erreur : `python3` introuvable sous Bash, utiliser `node -e` pour éditer.

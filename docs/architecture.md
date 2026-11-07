@@ -32,11 +32,13 @@ src/
     board.ts          profil de la poupée, positions du socle/tapis/file, pièces
     controls.ts       touches (KeyboardEvent.code), paramètre ?seed, `MAX_QUEUED_ACTIONS` (taille de la file d’appuis)
     ui.ts · texts.ts  tailles de texte (px) · textes français
-    timing.ts · graphics.ts · palette.ts · audio.ts   cadence, caméra, plongée de la caméra (CAMERA_DIVE), lumières/?debug, couleurs (provisoires, gris), son
+    timing.ts · graphics.ts · palette.ts · audio.ts   cadence, caméra, plongée de la caméra (CAMERA_DIVE), lumières/?debug, couleurs du gris (style 0), son
+    styles/           styles visuels (StyleSpec : palette, lumières, matières, sol, peinture de la poupée, interface) ; `index.ts` choisit par ?style=0..5 ou identifiant ; défaut = `provisoire.ts` (bois peint, sol uni, voir docs/style.md), les autres sont les essais de l'étape 2
   render/           Three.js
     scene.ts          scène : fond, sol, soleil avec ombre douce, hémisphère, caméra, resize, dispose
     board.ts          socle, tapis, poupées (réserve d'objets réutilisés), pièces (InstancedMesh) ; poses calculées depuis (phase, ticks + alpha)
     cameraDive.ts     plongée de la caméra : à chaque couche elle avance de × `CAMERA_DIVE.perLayer` (0,82) vers le centre de la poupée posée (translation seule), retour à la couche 1 en 0,6 s ; lit l'état, même progression que la phase (donc écourtée avec elle)
+    styleKit.ts       matériaux et textures d'un style (créés une fois, libérés par dispose) ; paint.ts : textures peintes en code (poupée, sol, relief)
     dollGeometry.ts   géométries partagées : moitié basse, moitié haute (fermées), pastilles de note en arc (n pleines + 5−n vides, fusionnées)
   ui/
     hud.ts · hud.css  compteur, étiquette note/couche et panneau « Dedans » (affichés pour la poupée lisible : arrivée, choix, révélation ; masqués dès que le choix est joué), boutons à 4 états (normal avec prix, « retenu », « » plus vite », « … » grisé), indicateur de file ancré en bas à gauche, texte « Prochaine poupée dans X s », file, boutons, textes « +N » / « Vide » / « TRÉSOR », bulle « Dedans : … » après une vente

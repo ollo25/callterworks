@@ -28,6 +28,9 @@ Plus on descend dans les couches, plus ça rapporte et plus le risque monte.
 9. Poupée géante : boss de 100 couches, un mini-événement par couche.
 10. Prestige : la caméra recule, le joueur est dans une poupée géante ; on recommence un niveau au-dessus.
 
+## Table de la machine (après la porte plaisir)
+Idée de l'utilisateur (2026-11-07), hors prototype. À côté de l'arrivée, une table agrandissable où le joueur pose une petite machine (tapis, ouvreurs réglables, aiguillages par note ou couche, caisse, puis loupe, désamorceur, sorties client et étagère). Les poupées arrivent plus vite que la main ne peut les jouer : la machine fait les décisions faciles et envoie à la main celles qui comptent ; le cœur ne s'ouvre qu'à la main, et ce qui se gagne à la main vaut plus. Arrivée visée ≈ minute 15. Fiche, critères et risques : docs/mecaniques/table-machine.md.
+
 ## Cibles de rythme (de départ, à mesurer)
 Voir le skill design-incremental, section 4. Première ouverture < 10 s ; premier achat < 60 s ; nouveauté « façon de jouer » au plus toutes les 5 min pendant 30 min ; premier prestige 45–90 min.
 

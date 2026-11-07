@@ -1,4 +1,4 @@
-// Style 0 : formes grises de l'étape 1 (style par défaut, sans paramètre ?style).
+// Style 0 : formes grises de l'étape 1 (accessible par ?style=0 ; plus le défaut depuis le style provisoire).
 import { LIGHTS } from '../graphics.ts';
 import { PALETTE } from '../palette.ts';
 import { surface } from './surface.ts';

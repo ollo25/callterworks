@@ -20,3 +20,6 @@ metadata:
 - Pas de Bash dans cet agent : calculs à la main, toujours marqués « calcul à la main, non simulé ».
 - Critères du simulateur numérotés et chiffrés ; marquer chaque changement [RÉGLAGE] (src/data/) ou [CODE].
 - Transmettre aux étapes suivantes les contraintes découvertes sans écrire leurs fiches.
+- Automatisation (fiche table-machine) : une machine qui encode la stratégie optimale rend la main inutile ; garde-fou = prime de la main ×M sur ventes ET ouvertures (seuils inchangés) ; machine seule / avec main ≈ 1/(1+(M−1)s), s = part de valeur passant par la main.
+- Erreur table-machine : valeur d'une poupée prise = seuil d'ouverture (49) au lieu de la moyenne pondérée des W (53) ; toujours recalculer la moyenne pondérée.
+- Clatterworks : ce que « rectiligne » visait est inconnu (pas de Bash pour lire la branche) ; se protéger des deux lectures (machine en ligne, progression sans choix).

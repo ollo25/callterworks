@@ -36,7 +36,7 @@ function readSeed(): number {
 
 const seed = readSeed();
 const game = createGame(seed);
-// Style visuel : ?style=1..4 (étape 2, comparaison), sinon le gris de l'étape 1.
+// Style visuel : ?style=0..5 (essais de l'étape 2), sinon le style provisoire.
 const style = pickStyle(params);
 const styleKit = createStyleKit(style);
 const kit = createScene(container, styleKit);

@@ -1,1 +1,1 @@
-- [Méthode des fiches](methode-fiches.md) — seuils par couche, P×moyenne constant, temps par poupée → tapis, taille écran/caméra, priorité des critères
+- [Méthode des fiches](methode-fiches.md) — seuils par couche, P×moyenne constant, temps par poupée → tapis, caméra, priorité des critères, prime de la main contre l'automatisation
