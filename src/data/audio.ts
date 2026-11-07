@@ -10,6 +10,69 @@ export const BUS_VOLUMES = { effects: 1, music: 0.5 } as const;
 /** Limiteur (DynamicsCompressorNode) placé avant la sortie : threshold en dB, attack et release en s. */
 export const LIMITER = { threshold: -3, knee: 0, ratio: 20, attack: 0.002, release: 0.1 } as const;
 
+/**
+ * Ton général : préréglages appliqués au bus des effets (étagère d'aigus + passe-bas + facteur de hauteur global).
+ * `compensationDb` rend la sonie moyenne des sons identique à celle de A (mesurée, tests/audio/loudness.html).
+ * Pour changer le ton du jeu entier, changer `ACTIVE_TONE` (une seule valeur).
+ */
+export interface TonePreset {
+  readonly label: string;
+  /** Étagère d'aigus (highshelf) : fréquence (Hz) et gain (dB, 0 = neutre). */
+  readonly shelf: { readonly frequency: number; readonly gainDb: number };
+  /** Passe-bas : fréquence de coupure (Hz) ; 0 = pas de coupure (valeur laissée au maximum). */
+  readonly lowpassHz: number;
+  /** Facteur de hauteur global multiplié à chaque son (1 = d'origine). */
+  readonly pitch: number;
+  /** Gain de compensation de sonie (dB). */
+  readonly compensationDb: number;
+}
+
+export const TONE_PRESETS = {
+  A: {
+    label: 'A : actuel',
+    shelf: { frequency: 4000, gainDb: 0 },
+    lowpassHz: 0,
+    pitch: 1,
+    compensationDb: 0,
+  },
+  B: {
+    label: 'B : aigus légèrement atténués',
+    shelf: { frequency: 4000, gainDb: -4 },
+    lowpassHz: 0,
+    pitch: 1,
+    compensationDb: 0.4,
+  },
+  C: {
+    label: 'C : aigus nettement atténués',
+    shelf: { frequency: 3000, gainDb: -9 },
+    lowpassHz: 8000,
+    pitch: 1,
+    compensationDb: 1,
+  },
+  D: {
+    label: 'D : aigus atténués et plus grave',
+    shelf: { frequency: 3000, gainDb: -9 },
+    lowpassHz: 8000,
+    pitch: 0.9,
+    compensationDb: 0.6,
+  },
+} as const satisfies Record<string, TonePreset>;
+
+export type ToneName = keyof typeof TONE_PRESETS;
+
+/** Préréglage de ton utilisé par le jeu. */
+export const ACTIVE_TONE: ToneName = 'A';
+
+/** Analyse spectrale de la mesure (tests/audio/loudness.html). */
+export const SPECTRUM = {
+  /** Au-dessus de cette fréquence (Hz), l'énergie compte comme « aiguë ». */
+  highFrom: 4000,
+  /** Taille de la FFT (puissance de 2). */
+  fftSize: 2048,
+  /** Bandes affichées (Hz, bornes hautes ; la dernière va jusqu'à Nyquist). */
+  bandEdges: [500, 1000, 2000, 4000, 8000],
+} as const;
+
 /** Variation aléatoire de hauteur de chaque voix, ± fraction (valeur par défaut d'une couche). */
 export const PITCH_JITTER = 0.04;
 

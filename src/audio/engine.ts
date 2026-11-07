@@ -1,6 +1,6 @@
 // Moteur sonore : joue les sons de src/data/audio.ts (fichiers décodés) dans n'importe quel BaseAudioContext.
 // Le jeu (AudioContext) et la mesure de sonie (OfflineAudioContext) utilisent exactement ce code.
-// Chaîne : voix -> groupe du son (fondu) -> bus effets -> général -> limiteur -> sortie.
+// Chaîne : voix -> groupe du son (fondu) -> bus effets -> ton (étagère, passe-bas, compensation) -> général -> limiteur -> sortie.
 import { createRng } from '../core/rng.ts';
 import type { Rng } from '../core/rng.ts';
 import {
@@ -10,8 +10,10 @@ import {
   MASTER_VOLUME,
   PITCH_JITTER,
   PLAYBACK,
+  ACTIVE_TONE,
+  TONE_PRESETS,
 } from '../data/audio.ts';
-import type { CueName, LayerDef, TierDef } from '../data/audio.ts';
+import type { CueName, LayerDef, TierDef, ToneName } from '../data/audio.ts';
 import { createMaster } from './synth.ts';
 
 export type BufferMap = ReadonlyMap<string, AudioBuffer>;
@@ -33,6 +35,8 @@ export interface AudioEngine {
   /** Joue le son `name` ; `value` (pièces) choisit le palier, `rate` multiplie la hauteur. Renvoie la fin estimée (s du contexte). */
   play(name: CueName, value?: number, at?: number, rate?: number): number;
   setBusVolume(bus: keyof BusVolumes, value: number): void;
+  /** Change le ton général (préréglage de TONE_PRESETS) : filtres, hauteur globale, compensation de sonie. */
+  setTone(tone: ToneName): void;
   readonly buses: { master: GainNode; effects: GainNode; music: GainNode };
 }
 
@@ -75,12 +79,29 @@ export function createEngine(
   ctx: BaseAudioContext,
   buffers: BufferMap,
   seed: number = PLAYBACK.seed,
+  tone: ToneName = ACTIVE_TONE,
 ): AudioEngine {
   const rng: Rng = createRng(seed);
   const master = createMaster(ctx, MASTER_VOLUME);
   const effects = ctx.createGain();
   effects.gain.value = BUS_VOLUMES.effects;
-  effects.connect(master);
+  // Ton général sur le bus des effets : étagère d'aigus, passe-bas, compensation de sonie.
+  const shelf = ctx.createBiquadFilter();
+  shelf.type = 'highshelf';
+  const lowpass = ctx.createBiquadFilter();
+  lowpass.type = 'lowpass';
+  const compensation = ctx.createGain();
+  effects.connect(shelf).connect(lowpass).connect(compensation).connect(master);
+  let pitchMul = 1;
+  function setTone(name: ToneName): void {
+    const p = TONE_PRESETS[name];
+    shelf.frequency.value = p.shelf.frequency;
+    shelf.gain.value = p.shelf.gainDb;
+    lowpass.frequency.value = p.lowpassHz > 0 ? p.lowpassHz : ctx.sampleRate / 2;
+    compensation.gain.value = dbToGain(p.compensationDb);
+    pitchMul = p.pitch;
+  }
+  setTone(tone);
   const music = ctx.createGain();
   music.gain.value = BUS_VOLUMES.music;
   music.connect(master);
@@ -155,6 +176,7 @@ export function createEngine(
       if (oldest) stopVoice(oldest, now);
     }
     const tier = pickTier(def.tiers, value);
+    const toneRate = rateMul * pitchMul;
     const group = ctx.createGain();
     group.connect(effects);
     const voice: Voice = { group, sources: [], end: t0 };
@@ -162,7 +184,7 @@ export function createEngine(
       const rep = layer.repeat ?? { count: 1, interval: 0, stepDb: 0 };
       for (let i = 0; i < rep.count; i++) {
         const t = t0 + (layer.delay ?? 0) + i * rep.interval;
-        const end = hit(voice, `${name}:${li}`, layer, tier.gainDb, i * rep.stepDb, t, rateMul);
+        const end = hit(voice, `${name}:${li}`, layer, tier.gainDb, i * rep.stepDb, t, toneRate);
         voice.end = Math.max(voice.end, end);
       }
     });
@@ -177,5 +199,5 @@ export function createEngine(
     node.gain.value = value;
   }
 
-  return { play, setBusVolume, buses: { master, effects, music } };
+  return { play, setBusVolume, setTone, buses: { master, effects, music } };
 }

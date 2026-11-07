@@ -9,6 +9,8 @@
 - concepteur : 3 améliorations : loupe (information, 100 pièces), carnet de commandes (contrainte, 450), peinture dorée (risque, 750) ; palier 2 « commandes dorées » (950) ; piège aux couches 2 et 3 (amende 0,6 × base, jamais de dette) ; anti-attente = achat « tapis rapide » 3,6 → 3,3 s (livraison immédiate écartée : ne pas lire rapporterait plus) ; critères simulateur P0 à P7. Fiches : docs/mecaniques/{progression-15-min,piege,loupe,commandes,peinture-doree}.md. Découpe : 4a = piège, boutique + tapis rapide, loupe, profils et mode progression du simulateur ; 4b = commandes, peinture, commandes dorées.
 - Chef : construire en 4a puis 4b (étape trop grosse pour un seul passage).
 
+- Avant la reprise (demande de l'utilisateur, 19:19) : sons jugés stridents. ingenieur-son : mesure hors ligne de la part > 4 kHz et du centroïde (plus strident : coins 47,7 % / 3733 Hz ; open 4,3 %, aigus portés par la couche carton ; shake 0,0 %, 306 Hz) ; préréglages de ton A/B/C/D (`TONE_PRESETS`, `ACTIVE_TONE` = A) sur le bus des effets, sonie égalisée à 0,04 dB près ; section « Comparer le ton général » sur tests/audio/ecoute.html. Choix de l'utilisateur en attente ; le jeu reste sur A.
+
 ## Problèmes rencontrés
 
 ## Résultats mesurés

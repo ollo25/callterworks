@@ -65,6 +65,15 @@
         gap: 8px;
         margin-right: 24px;
       }
+      fieldset {
+        border: 2px solid #333;
+        border-radius: 6px;
+        margin: 16px 0;
+        padding: 8px 16px 12px;
+      }
+      fieldset label {
+        margin: 4px 24px 4px 0;
+      }
       #status {
         font-weight: bold;
       }
@@ -86,6 +95,18 @@
       le joue dix fois de suite à 0,3 s d'intervalle pour juger la lassitude. Les petits boutons
       jouent chaque fichier seul, avec son gain d'égalisation.
     </p>
+    <fieldset id="tone">
+      <legend>Comparer le ton général (s'applique à tous les sons de la page)</legend>
+      <div id="tone-choices"></div>
+      <p>
+        Étapes : 1) choisissez A, B, C ou D. 2) Cliquez sur « Jouer l'ouverture » (secousse puis
+        ouverture) ou sur n'importe quel son plus bas. 3) Recommencez avec une autre lettre : la
+        sonie moyenne est égalisée, seule la couleur change. Le jeu reste sur le préréglage actif
+        (écrit ci-dessous).
+      </p>
+      <div class="row" id="tone-actions"></div>
+      <p id="tone-state"></p>
+    </fieldset>
     <div id="cues"></div>
     <script type="module" src="./ecoute.ts"></script>
   </body>
