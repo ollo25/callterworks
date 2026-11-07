@@ -41,4 +41,5 @@
 - Créés : src/render/{juice,feelEvents,grade,openingFx,particles,treasureGlow}.ts ; src/audio/{engine,index,gameAudio}.ts ; src/ui/quips.ts ; tests/{feel,audio-data,quips}.test.ts ; tests/audio/{loudness,ecoute}.{html,ts} ; public/audio/ (30 fichiers Kenney) ; .mcp.json ; .claude/playwright-muet.json ; docs/gifs/etape-03-*.gif et .png, critique-03-*.png.
 - Modifiés : src/data/{feel,audio,ui,texts,controls,palette,balance}.ts ; src/render/board.ts ; src/ui/hud.{ts,css} ; src/main.ts ; tests/game.test.ts ; docs/{architecture,environnement,licences,ia-a-declarer,decisions,plan}.md ; docs/mecaniques/boucle-de-base.md ; .claude/agents/*.md ; .claude/skills/mesure-et-preuve/SKILL.md.
 - Tests : 166 ; lint, prettier, sim 7/7 OK.
+- Commits : 1f9081d, 15fc6b7.
 - Fin : 2026-11-07 15:50. Quota à la fin : 5 h 71 %, 7 j 41 %.
