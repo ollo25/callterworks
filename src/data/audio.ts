@@ -148,6 +148,26 @@ export const FILE_GAIN_DB: Readonly<Record<string, number>> = {
   'click_001.ogg': 0.5,
   'click_002.ogg': 0.0,
   'click_003.ogg': 0.5,
+  'maximize_006.ogg': -13.5,
+  'question_004.ogg': -17.0,
+  'drop_002.ogg': -4.9,
+  'drop_003.ogg': -5.0,
+  'maximize_008.ogg': -12.7,
+  'glass_002.ogg': -3.8,
+  'confirmation_001.ogg': -15.2,
+  'impactTin_medium_003.ogg': -2.0,
+  'card-slide-1.ogg': -2.1,
+  'card-slide-6.ogg': -0.4,
+  'glass_001.ogg': -6.2,
+  'back_002.ogg': -4.5,
+  'back_004.ogg': -3.8,
+  'impactWood_heavy_000.ogg': -7.2,
+  'impactWood_heavy_001.ogg': -7.1,
+  'impactWood_heavy_002.ogg': -7.9,
+  'impactPlate_medium_003.ogg': -7.8,
+  'impactMetal_medium_001.ogg': -3.8,
+  'impactGlass_heavy_001.ogg': -2.9,
+  'confirmation_004.ogg': -17.0,
 };
 
 export interface LayerDef {
@@ -176,7 +196,8 @@ export interface TierDef {
 
 export interface CueDef {
   /** Famille de mixage : l'écart de sonie est vérifié à l'intérieur d'une famille. */
-  readonly family: 'anticipation' | 'action' | 'coins' | 'ui' | 'rare' | 'counter';
+  readonly family:
+    'anticipation' | 'action' | 'coins' | 'ui' | 'rare' | 'counter' | 'order' | 'feedback';
   /** Rôle, affiché sur la page d'écoute. */
   readonly role: string;
   /** Nombre de lectures simultanées du son ; au-delà, la plus ancienne est coupée en fondu. */
@@ -193,6 +214,11 @@ const WOOD_MEDIUM = [
   'impactWood_medium_000.ogg',
   'impactWood_medium_001.ogg',
   'impactWood_medium_002.ogg',
+];
+const WOOD_HEAVY = [
+  'impactWood_heavy_000.ogg',
+  'impactWood_heavy_001.ogg',
+  'impactWood_heavy_002.ogg',
 ];
 const CHIP_LAY = ['chip-lay-1.ogg', 'chip-lay-3.ogg'];
 const CHIPS_HANDLE = ['chips-handle-1.ogg', 'chips-handle-3.ogg', 'chips-handle-4.ogg'];
@@ -398,6 +424,173 @@ export const CUES = {
       },
     ],
   },
+  trap: {
+    family: 'action',
+    role: 'Piège : ressort « boing » drôle (montée de ressort puis rebond qui retombe), jamais punitif',
+    maxVoices: 2,
+    tiers: [
+      {
+        minValue: 0,
+        gainDb: 0,
+        layers: [
+          { files: ['maximize_006.ogg'], gainDb: 0, rate: 1.15, pitchJitter: 0.05 },
+          { files: ['question_004.ogg'], gainDb: -3, delay: 0.14, pitchJitter: 0.05 },
+        ],
+      },
+    ],
+  },
+  trapTick: {
+    family: 'counter',
+    role: 'Piège : petit son d’un disque qui repart du compteur (plus grave à chaque disque, hauteur réglée dans GAME_AUDIO)',
+    maxVoices: 3,
+    tiers: [
+      {
+        minValue: 0,
+        gainDb: 0,
+        layers: [{ files: ['drop_002.ogg', 'drop_003.ogg'], gainDb: 0, pitchJitter: 0.02 }],
+      },
+    ],
+  },
+  peek: {
+    family: 'feedback',
+    role: 'Loupe : on regarde dedans (zoom doux + petit éclat de verre)',
+    maxVoices: 2,
+    tiers: [
+      {
+        minValue: 0,
+        gainDb: 0,
+        layers: [
+          { files: ['maximize_008.ogg'], gainDb: 0, rate: 1.1, pitchJitter: 0.04 },
+          { files: ['glass_002.ogg'], gainDb: -8, delay: 0.1, pitchJitter: 0.04 },
+        ],
+      },
+    ],
+  },
+  purchase: {
+    family: 'feedback',
+    role: 'Achat : note montante courte + tintement de pièce',
+    maxVoices: 3,
+    tiers: [
+      {
+        minValue: 0,
+        gainDb: 0,
+        layers: [
+          { files: ['confirmation_001.ogg'], gainDb: 0, pitchJitter: 0.04 },
+          { files: ['impactTin_medium_003.ogg'], gainDb: -6, delay: 0.05, pitchJitter: 0.05 },
+        ],
+      },
+    ],
+  },
+  paint: {
+    family: 'feedback',
+    role: 'Peinture dorée : coup de pinceau (glissement) + brillance',
+    maxVoices: 2,
+    tiers: [
+      {
+        minValue: 0,
+        gainDb: 0,
+        layers: [
+          { files: ['card-slide-1.ogg', 'card-slide-6.ogg'], gainDb: 0, pitchJitter: 0.05 },
+          { files: ['glass_001.ogg'], gainDb: -9, delay: 0.12, rate: 0.9, pitchJitter: 0.03 },
+        ],
+      },
+    ],
+  },
+  orderLeft: {
+    family: 'ui',
+    role: 'Client parti : petit « pop » discret, sans pénalité',
+    maxVoices: 2,
+    tiers: [
+      {
+        minValue: 0,
+        gainDb: 0,
+        layers: [
+          { files: ['back_002.ogg', 'back_004.ogg'], gainDb: -3, rate: 0.9, pitchJitter: 0.05 },
+        ],
+      },
+    ],
+  },
+  orderStamp: {
+    family: 'order',
+    role: 'Commande livrée : tampon posé sur la carte, plus riche à chaque multiplicateur (palier = mult 1, 2, 3, 4)',
+    maxVoices: 3,
+    tiers: [
+      {
+        minValue: 0,
+        gainDb: 2.5,
+        layers: [
+          { files: WOOD_HEAVY, gainDb: 0, pitchJitter: 0.05 },
+          { files: ['impactTin_medium_003.ogg'], gainDb: -8, delay: 0.03, pitchJitter: 0.05 },
+        ],
+      },
+      {
+        minValue: 2,
+        gainDb: 1.8,
+        layers: [
+          { files: WOOD_HEAVY, gainDb: 0, pitchJitter: 0.05 },
+          { files: ['impactPlate_medium_003.ogg'], gainDb: -4, delay: 0.02, pitchJitter: 0.05 },
+          { files: ['impactTin_medium_003.ogg'], gainDb: -8, delay: 0.05, pitchJitter: 0.05 },
+        ],
+      },
+      {
+        minValue: 3,
+        gainDb: 2.3,
+        layers: [
+          { files: WOOD_HEAVY, gainDb: 0, pitchJitter: 0.05 },
+          { files: ['impactPlate_medium_003.ogg'], gainDb: -4, delay: 0.02, pitchJitter: 0.05 },
+          { files: ['impactMetal_medium_001.ogg'], gainDb: -8, delay: 0.04, pitchJitter: 0.05 },
+        ],
+      },
+      {
+        minValue: 4,
+        gainDb: 2.5,
+        layers: [
+          { files: WOOD_HEAVY, gainDb: 0, pitchJitter: 0.05 },
+          { files: ['impactPlate_medium_003.ogg'], gainDb: -4, delay: 0.02, pitchJitter: 0.05 },
+          { files: ['impactMetal_medium_001.ogg'], gainDb: -8, delay: 0.04, pitchJitter: 0.05 },
+          { files: ['impactGlass_heavy_001.ogg'], gainDb: -10, delay: 0.08, pitchJitter: 0.03 },
+        ],
+      },
+    ],
+  },
+  orderStampGold: {
+    family: 'order',
+    role: 'Commande dorée livrée : le tampon + note montante brillante (palier = mult 1 à 2, puis 3 et plus)',
+    maxVoices: 3,
+    tiers: [
+      {
+        minValue: 0,
+        gainDb: 1.9,
+        layers: [
+          { files: WOOD_HEAVY, gainDb: 0, pitchJitter: 0.05 },
+          { files: ['impactPlate_medium_003.ogg'], gainDb: -4, delay: 0.02, pitchJitter: 0.05 },
+          {
+            files: ['confirmation_004.ogg'],
+            gainDb: -6,
+            delay: 0.06,
+            rate: 0.9,
+            pitchJitter: 0.03,
+          },
+        ],
+      },
+      {
+        minValue: 3,
+        gainDb: 3,
+        layers: [
+          { files: WOOD_HEAVY, gainDb: 0, pitchJitter: 0.05 },
+          { files: ['impactPlate_medium_003.ogg'], gainDb: -4, delay: 0.02, pitchJitter: 0.05 },
+          {
+            files: ['confirmation_004.ogg'],
+            gainDb: -6,
+            delay: 0.06,
+            rate: 0.9,
+            pitchJitter: 0.03,
+          },
+          { files: ['impactGlass_heavy_001.ogg'], gainDb: -10, delay: 0.1, pitchJitter: 0.03 },
+        ],
+      },
+    ],
+  },
 } as const satisfies Record<string, CueDef>;
 
 export type CueName = keyof typeof CUES;
@@ -412,6 +605,12 @@ export const GAME_AUDIO = {
   treasureTicksMax: 8,
   /** Trésor : facteur de hauteur du premier et du dernier tic (monte au fil des pièces). */
   treasureTickRate: { first: 1, last: 1.9 },
+  /** Piège : au plus ce nombre de petits sons de disque (jamais le premier ni le dernier ; voir audio/trapTicks.ts). */
+  trapTicksMax: 3,
+  /** Piège : facteur de hauteur du premier et du dernier petit son (descend au fil de la perte). */
+  trapTickRate: { first: 1.2, last: 0.8 },
+  /** Piège (scénario mesuré et page d'écoute) : 1er disque et intervalle entre disques (s), relevés au navigateur (graine 289). */
+  trapScenario: { firstDisc: 0.075, discInterval: 0.075, discs: 6 },
   /** Instants (s après la révélation) du scénario trésor mesuré et de la page d'écoute, relevés au navigateur (graines 71, 289). */
   treasureScenario: { firstTick: 0.7, tickInterval: 0.12, final: 1.55 },
 } as const;

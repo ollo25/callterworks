@@ -1,6 +1,9 @@
 // Branche les événements de sensation (render/feelEvents.ts) sur les sons. Aucun son n'est joué ailleurs.
 //   openStart -> shake           sell -> sell            impact -> open
 //   reveal trésor -> treasure    emptyLand -> empty      boutons (pointeur) -> click
+//   trap -> trap, trapDisc -> trapTick (au plus trapTicksMax)   peek -> peek   purchase -> purchase   paint -> paint
+//   orderStamp -> orderStamp / orderStampGold (palier = mult)   orderLeft -> orderLeft
+//   (orderDelivered : muet, la vente joue déjà `sell`)
 //   pièces : voir onCoinHit / coinsArrived
 // Pièces (choix) : une vague de pièces ordinaires joue au plus `coinTicksMax` petits sons d'arrivée (répartis à
 // intervalles réguliers), puis UN son gradué par le montant quand la dernière arrive. Trésor : la cascade de jetons est
@@ -9,6 +12,7 @@
 import type { FeelEvent } from '../render/feelEvents.ts';
 import { GAME_AUDIO } from '../data/audio.ts';
 import { initAudio, playCue } from './index.ts';
+import { trapTickIndices, trapTickRate } from './trapTicks.ts';
 
 type Subscribe = (listener: (event: FeelEvent) => void) => () => void;
 
@@ -28,6 +32,30 @@ function onEvent(event: FeelEvent): void {
       break;
     case 'emptyLand':
       playCue('empty');
+      break;
+    case 'trap':
+      playCue('trap');
+      break;
+    case 'trapDisc':
+      // Petits sons des disques qui repartent : peu, plus graves au fil de la perte (voir trapTicks.ts).
+      if (trapTickIndices(event.count).includes(event.index))
+        playCue('trapTick', 0, trapTickRate(event.index, event.count));
+      break;
+    case 'peek':
+      playCue('peek');
+      break;
+    case 'purchase':
+      playCue('purchase');
+      break;
+    case 'paint':
+      playCue('paint');
+      break;
+    case 'orderStamp':
+      // Le multiplicateur (1 à 4) choisit le palier ; la commande dorée a son propre son.
+      playCue(event.golden ? 'orderStampGold' : 'orderStamp', event.mult);
+      break;
+    case 'orderLeft':
+      playCue('orderLeft');
       break;
     case 'coinHit': {
       if (event.content.kind === 'treasure') {

@@ -2,6 +2,7 @@
 // Sonie = RMS maximal sur une fenêtre glissante (LOUDNESS.windowSeconds), en dBFS. Ce n'est PAS du LUFS.
 // Résultat affiché et dans window.__loudness.
 import { allFiles, createEngine, loadBuffers } from '../../src/audio/engine.ts';
+import { trapTickIndices, trapTickRate } from '../../src/audio/trapTicks.ts';
 import type { BufferMap } from '../../src/audio/engine.ts';
 import {
   ACTIVE_TONE,
@@ -216,6 +217,35 @@ const SCENARIOS: Record<string, [CueName, number, number, number?][]> = {
     ['coins', 0, 1.4],
     ['coins', 0, 1.6],
     ['coins', 60, 1.7],
+  ],
+  'piège (shake, open, trap, petits sons de disque)': [
+    ['shake', 0, 0],
+    ['open', 0, 0.25],
+    ['trap', 0, 0.6],
+    ...trapTickIndices(GAME_AUDIO.trapScenario.discs).map(
+      (i): [CueName, number, number, number] => [
+        'trapTick',
+        0,
+        0.6 + i * GAME_AUDIO.trapScenario.discInterval,
+        trapTickRate(i, GAME_AUDIO.trapScenario.discs),
+      ],
+    ),
+  ],
+  'livraison dorée ×4 (sell, tampon doré, gros gain de pièces)': [
+    ['sell', 0, 0],
+    ['orderStampGold', 4, 0.5],
+    ['coins', 60, 0.55],
+  ],
+  'livraison ×4 sur ouverture de pièces (open, tampon, coins)': [
+    ['open', 0, 0],
+    ['coins', 60, 0.3],
+    ['orderStamp', 4, 0.4],
+    ['purchase', 0, 0.5],
+  ],
+  'peinture puis ouverture (paint, shake, open)': [
+    ['paint', 0, 0],
+    ['shake', 0, 0.3],
+    ['open', 0, 0.55],
   ],
   'pire cas naïf : 40 sons de pièce à 0,03 s (limite de voix 6)': Array.from(
     { length: 40 },

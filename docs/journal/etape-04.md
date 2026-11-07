@@ -17,6 +17,9 @@
 
 - sensation, étape 4 : piège (ressort « boing », compteur qui baisse disque par disque), loupe (moitié haute translucide, silhouette du contenu, lentille), commande livrée (poupée qui file vers la carte, tampon LIVRÉ, gradué × 1 à × 4), peinture (anneau d'or qui descend), achat (tampon ACHETÉ, compteur qui roule). Événements ajoutés : trapDisc, peek, purchase, orderStamp ; emptyLand.painted. Appels de rendu 13 au repos, 22 max ; 0 erreur console ; 270 tests.
 
+- ingenieur-son, étape 4 : 8 sons Kenney CC0 (piège, disques, loupe, achat, peinture, client parti, tampon normal et doré), moyenne 1,1 % > 4 kHz et centroïde 508 Hz (anciens : 14,2 %, 1 696 Hz) ; familles ≤ 2,6 dB, crête −1,1 dBFS ; cues vérifiés au navigateur muet. 273 tests.
+- [agent] Pas de joueur-critique séparé en fin d'étape 4 : l'étape 5 commence par sa partie de 15 minutes sur le même jeu.
+
 ## Problèmes rencontrés
 
 - Relecteur 4a : 6 écarts (matériau du piège hors style, seuils du simulateur en dur, « −N » du piège faux si achat pendant l'ouverture, docs). Corrigés : perte calculée et retirée à la révélation (`phase.loss`), affichée telle quelle ; test d'achat avant/après révélation.
@@ -34,6 +37,3 @@
 ## Fichiers modifiés
 - 4a : src/core/{game,doll,numbers}.ts ; src/data/{shop (nouveau),balance,feel,texts,ui,controls}.ts ; src/input/controls.ts ; src/main.ts ; src/render/{board,styleKit,openingFx,feelEvents,juice,grade}.ts ; src/ui/hud.{ts,css} ; src/sim/{progress,progressCriteria (nouveaux),strategies,run,simulate}.ts ; tests/{shop,progress (nouveaux),doll,feel,numbers}.test.ts ; docs/architecture.md, docs/environnement.md. 204 tests.
 
-## Reprendre ici
-- Arrêt quota : 5 h à 85 % après les fiches du concepteur (aucun code de l'étape 4 écrit). Je n'ai pas lancé le developpeur : la tâche 4a est grosse et dépasserait 90 % en cours de route.
-- Prochaine action : developpeur sur 4a (§9 de docs/mecaniques/progression-15-min.md : piège, boutique + tapis rapide, loupe, profils et mode progression du simulateur), puis relecteur, testeur, equilibreur.

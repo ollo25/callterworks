@@ -1,5 +1,6 @@
 // Page d'écoute : un bouton par son du jeu (par palier), ses couches et ses fichiers, joués avec le moteur du jeu.
 import { allFiles, createEngine, loadBuffers } from '../../src/audio/engine.ts';
+import { trapTickIndices, trapTickRate } from '../../src/audio/trapTicks.ts';
 import { ACTIVE_TONE, CUES, FILE_GAIN_DB, GAME_AUDIO, TONE_PRESETS } from '../../src/data/audio.ts';
 import type { CueName, LayerDef, ToneName } from '../../src/data/audio.ts';
 
@@ -123,6 +124,71 @@ async function main(): Promise<void> {
   );
   full.append(fullTitle, fullRole, fullRow);
   root.append(full);
+
+  // Scénarios de l'étape 4 : ce que le joueur entend d'un seul tenant.
+  const scenario = (
+    title: string,
+    roleText: string,
+    buttons: [string, (t: number) => void][],
+  ): void => {
+    const sec = document.createElement('section');
+    const h = document.createElement('h2');
+    h.textContent = title;
+    const p = document.createElement('p');
+    p.className = 'role';
+    p.textContent = roleText;
+    const r = document.createElement('div');
+    r.className = 'row';
+    buttons.forEach(([label, fn], i) =>
+      r.append(button(label, () => play(() => fn(ctx.currentTime + 0.05)), i === 0 ? 'main' : '')),
+    );
+    sec.append(h, p, r);
+    root.append(sec);
+  };
+  const ts = GAME_AUDIO.trapScenario;
+  const trapTicks = (at: number): void => {
+    for (const i of trapTickIndices(ts.discs))
+      engine.play('trapTick', 0, at + i * ts.discInterval, trapTickRate(i, ts.discs));
+  };
+  scenario(
+    'piège complet (scénario)',
+    'Secousse, ouverture, boing du ressort, puis les petits sons des disques qui repartent (peu, de plus en plus graves).',
+    [
+      [
+        'Jouer le piège complet',
+        (t) => {
+          engine.play('shake', 0, t);
+          engine.play('open', 0, t + 0.25);
+          engine.play('trap', 0, t + 0.6);
+          trapTicks(t + 0.6);
+        },
+      ],
+      ['Seulement le boing', (t) => engine.play('trap', 0, t)],
+    ],
+  );
+  scenario(
+    'livraison de commande (scénario)',
+    'Vente, puis le tampon sur la carte : multiplicateur 1 à 4.',
+    [1, 2, 3, 4].map((m): [string, (t: number) => void] => [
+      `Tampon × ${m}`,
+      (t) => {
+        engine.play('sell', 0, t);
+        engine.play('orderStamp', m, t + 0.5);
+      },
+    ]),
+  );
+  scenario(
+    'livraison dorée (scénario)',
+    'Vente, tampon doré (× 2 puis × 4) et gros gain de pièces : le cas le plus chargé.',
+    [2, 4].map((m): [string, (t: number) => void] => [
+      `Doré × ${m}`,
+      (t) => {
+        engine.play('sell', 0, t);
+        engine.play('orderStampGold', m, t + 0.5);
+        engine.play('coins', 60, t + 0.55);
+      },
+    ]),
+  );
   for (const [name, def] of Object.entries(CUES) as [CueName, (typeof CUES)[CueName]][]) {
     const section = document.createElement('section');
     const title = document.createElement('h2');
@@ -137,7 +203,9 @@ async function main(): Promise<void> {
       row.className = 'row';
       const label = document.createElement('span');
       label.textContent =
-        def.tiers.length > 1 ? `palier dès ${tier.minValue} pièces` : 'son complet';
+        def.tiers.length > 1
+          ? `palier dès ${tier.minValue} ${def.family === 'order' ? '(multiplicateur)' : 'pièces'}`
+          : 'son complet';
       row.append(
         label,
         button('Jouer', () => play(() => engine.play(name, tier.minValue)), 'main'),
