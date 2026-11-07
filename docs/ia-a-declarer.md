@@ -4,4 +4,3 @@ Liste de tout contenu généré par IA visible, audible ou lisible par les joueu
 
 | Date | Fichier ou élément | Outil IA | Type (image, modèle, texture, son, texte) |
 | ---- | ------------------ | -------- | ----------------------------------------- |
-| 2026-10-31 | src/data/texts.ts (textes d'interface) | Claude | texte |
