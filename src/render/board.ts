@@ -2,6 +2,7 @@
 // Les poses se calculent à chaque image depuis (phase, ticks écoulés + alpha) : rien n'est mémorisé du jeu.
 import {
   BoxGeometry,
+  type Color,
   CylinderGeometry,
   Group,
   InstancedMesh,
@@ -13,12 +14,14 @@ import {
   Vector2,
   Vector3,
   type BufferGeometry,
+  type Material,
   type PerspectiveCamera,
   type Scene,
 } from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { BOARD, COIN, DOLL_CUT, DOLL_PROFILE, SEGMENTS } from '../data/board.ts';
 import { DELIVERY } from '../data/balance.ts';
-import { AMPLITUDES, COIN_FLIGHT, TRAP_FX } from '../data/feel.ts';
+import { AMPLITUDES, COIN_FLIGHT, DELIVERY_FX, PAINT_FX, PEEK_FX, TRAP_FX } from '../data/feel.ts';
 import { TICKS_PER_SECOND } from '../data/timing.ts';
 import { dollHeight, type Content, type Doll } from '../core/doll.ts';
 import {
@@ -26,13 +29,26 @@ import {
   openedContent,
   openingTimeline,
   phaseTime,
+  readableSlot,
   type Game,
   type OpeningTimeline,
   type Slot,
 } from '../core/game.ts';
+import { worldAtNdc, type Anchors } from './anchors.ts';
 import { createDollGeometries, type DollGeometries } from './dollGeometry.ts';
 import { clamp01, visibleCoins } from './grade.ts';
-import { coinTimes, easeOut, openingPose, trapDiscTimes } from './openingFx.ts';
+import {
+  coinTimes,
+  deliveryPose,
+  easeOut,
+  lensPose,
+  openingPose,
+  paintLook,
+  peekOpacity,
+  profileRadius,
+  trapBoing,
+  trapDiscTimes,
+} from './openingFx.ts';
 import type { StyleKit } from './styleKit.ts';
 
 export interface Board {
@@ -51,8 +67,20 @@ interface DollView {
   readonly bodies: readonly Mesh[];
   key: string;
   stamp: number;
-  gilded: boolean;
+  /** Moitiés dorées, et moitié haute translucide (poupée regardée à la loupe). */
+  lowerGold: boolean;
+  upperGold: boolean;
+  ghost: boolean;
 }
+
+/** Quelles moitiés d'une poupée sont dorées (le pinceau d'or dore la moitié haute puis la moitié basse). */
+interface Gold {
+  readonly lower: boolean;
+  readonly upper: boolean;
+}
+const NO_GOLD: Gold = { lower: false, upper: false };
+const ALL_GOLD: Gold = { lower: true, upper: true };
+const goldOf = (painted: boolean): Gold => (painted ? ALL_GOLD : NO_GOLD);
 
 /** Position horizontale lissée d'une poupée qui glisse vers sa place. */
 interface Travel {
@@ -64,7 +92,12 @@ const TOP = BOARD.pedestal.height;
 /** Angle d'or (radians) : constante mathématique qui répartit les pièces sans recouvrement. */
 const GOLDEN_ANGLE = Math.PI * (3 - Math.sqrt(5));
 
-export function createBoard(scene: Scene, camera: PerspectiveCamera, kit: StyleKit): Board {
+export function createBoard(
+  scene: Scene,
+  camera: PerspectiveCamera,
+  kit: StyleKit,
+  anchors: Anchors,
+): Board {
   const group = new Group();
   scene.add(group);
 
@@ -160,6 +193,30 @@ export function createBoard(scene: Scene, camera: PerspectiveCamera, kit: StyleK
   trapHead.visible = false;
   group.add(trapRings, trapHead);
 
+  // Loupe : une lentille (anneau + manche, un seul maillage) qui passe devant la poupée regardée.
+  const lensRing = new TorusGeometry(PEEK_FX.lensRadius, PEEK_FX.lensTube, 8, SEGMENTS.coin * 2);
+  const lensHandle = new CylinderGeometry(
+    PEEK_FX.lensTube * 0.9,
+    PEEK_FX.lensTube * 0.9,
+    PEEK_FX.lensHandle,
+    8,
+  );
+  const handleAngle = -Math.PI / 4;
+  const handleReach = PEEK_FX.lensRadius + PEEK_FX.lensHandle / 2;
+  lensHandle.rotateZ(handleAngle - Math.PI / 2);
+  lensHandle.translate(Math.cos(handleAngle) * handleReach, Math.sin(handleAngle) * handleReach, 0);
+  const lensGeometry = mergeGeometries([lensRing, lensHandle]);
+  lensRing.dispose();
+  lensHandle.dispose();
+  const lensMesh = new Mesh(lensGeometry, kit.lens);
+  lensMesh.visible = false;
+  // Pinceau d'or : un anneau horizontal (rayon 1, adapté à la silhouette) qui descend le long de la poupée.
+  const sweepGeometry = new TorusGeometry(1, PAINT_FX.ringTube, 8, SEGMENTS.lathe);
+  const sweepMesh = new Mesh(sweepGeometry, kit.sweep);
+  sweepMesh.rotation.x = Math.PI / 2;
+  sweepMesh.visible = false;
+  group.add(lensMesh, sweepMesh);
+
   // Poupées : une réserve d'objets réutilisés (jamais de création pendant le jeu une fois la réserve remplie).
   const active = new Map<string, DollView>();
   const free: DollView[] = [];
@@ -168,6 +225,17 @@ export function createBoard(scene: Scene, camera: PerspectiveCamera, kit: StyleK
   const approachCache: { index: number; doll: Doll | null } = { index: -1, doll: null };
   let frame = 0;
   let lastTime = 0;
+  /** Réinitialisés à chaque `update` (partagés par les pièces, le piège et la loupe). */
+  let coinCount = 0;
+  let trapShown = false;
+  /** Instants (s de jeu) de la dernière loupe et du dernier coup de pinceau, et compteurs déjà vus. */
+  let peekAt = -Infinity;
+  let paintAt = -Infinity;
+  let seenPeekKey: string | null | undefined;
+  let seenUses = 0;
+  let glint = 0;
+  let ghostView: DollView | null = null;
+  const deliveryAim = new Vector3();
 
   function createView(): DollView {
     const root = new Group();
@@ -202,7 +270,9 @@ export function createBoard(scene: Scene, camera: PerspectiveCamera, kit: StyleK
       bodies: [lower, upper],
       key: '',
       stamp: 0,
-      gilded: false,
+      lowerGold: false,
+      upperGold: false,
+      ghost: false,
     };
     allViews.push(view);
     return view;
@@ -221,21 +291,36 @@ export function createBoard(scene: Scene, camera: PerspectiveCamera, kit: StyleK
     if (ringGeometry !== undefined) view.dots.geometry = ringGeometry;
   }
 
+  /** Matériaux des moitiés selon leur dorure et la translucidité de la moitié haute (ne touche que ce qui change). */
+  function refreshLook(view: DollView): void {
+    const lower: Material = view.lowerGold ? kit.dollGold : kit.doll;
+    const upper: Material = view.ghost
+      ? view.upperGold
+        ? kit.dollGoldGhost
+        : kit.dollGhost
+      : view.upperGold
+        ? kit.dollGold
+        : kit.doll;
+    const [lowerBody, upperBody] = view.bodies;
+    if (lowerBody!.material !== lower) lowerBody!.material = lower;
+    if (upperBody!.material !== upper) upperBody!.material = upper;
+  }
+
   /** La vue de la poupée `key` (créée ou reprise de la réserve), marquée « utilisée » à cette image. */
-  function acquire(key: string, note: number, gilded = false): DollView {
+  function acquire(key: string, note: number, gold: Gold = NO_GOLD): DollView {
     let view = active.get(key);
     if (view === undefined) {
       view = free.pop() ?? createView();
       view.key = key;
       resetView(view, note);
+      view.ghost = false;
       view.root.visible = true;
       active.set(key, view);
     }
     view.stamp = frame;
-    if (view.gilded !== gilded) {
-      view.gilded = gilded;
-      for (const body of view.bodies) body.material = gilded ? kit.dollGold : kit.doll;
-    }
+    view.lowerGold = gold.lower;
+    view.upperGold = gold.upper;
+    refreshLook(view);
     return view;
   }
 
@@ -261,7 +346,7 @@ export function createBoard(scene: Scene, camera: PerspectiveCamera, kit: StyleK
   }
 
   /** Poupée de couche 1 qui glisse vers `targetX` (file et arrivée sur le socle). */
-  function travel(slot: Slot, targetX: number, dt: number, gilded = false): void {
+  function travel(slot: Slot, targetX: number, dt: number, gold: Gold = NO_GOLD): void {
     let t = travels.get(slot.index);
     if (t === undefined) {
       t = { x: BOARD.spawnX, stamp: frame };
@@ -269,7 +354,7 @@ export function createBoard(scene: Scene, camera: PerspectiveCamera, kit: StyleK
     }
     t.x += (targetX - t.x) * (1 - Math.exp(-AMPLITUDES.slideRate * dt));
     t.stamp = frame;
-    setBase(acquire(slotKey(slot), slot.doll.note, gilded), t.x, slot.doll.layer);
+    setBase(acquire(slotKey(slot), slot.doll.note, gold), t.x, slot.doll.layer);
   }
 
   const dummy = new Object3D();
@@ -347,12 +432,15 @@ export function createBoard(scene: Scene, camera: PerspectiveCamera, kit: StyleK
   function placeTrap(outerLayer: number, since: number, tl: OpeningTimeline): void {
     const height = dollHeight(outerLayer);
     const baseY = TOP + height * DOLL_CUT;
-    const rise = easeOut(clamp01(since / tl.reveal));
-    const coil = TRAP_FX.height * height * rise;
+    // « Boing » : le ressort jaillit vite, dépasse sa longueur, se comprime, oscille (anneaux plus larges quand il est
+    // comprimé) ; la tête s'allonge quand il s'étire et s'écrase quand il se comprime.
+    const { grow, wobble } = trapBoing(since, tl);
+    const coil = TRAP_FX.height * height * Math.max(0.05, grow + wobble);
+    const ringScale = Math.max(0.0001, grow * (1 - wobble * 0.5));
     for (let i = 0; i < TRAP_FX.rings; i++) {
       dummy.position.set(BOARD.pedestal.x, baseY + ((i + 0.5) / TRAP_FX.rings) * coil, 0);
       dummy.rotation.set(Math.PI / 2, 0, 0);
-      dummy.scale.set(rise, rise, rise);
+      dummy.scale.setScalar(ringScale);
       dummy.updateMatrix();
       trapRings.setMatrixAt(i, dummy.matrix);
     }
@@ -363,8 +451,10 @@ export function createBoard(scene: Scene, camera: PerspectiveCamera, kit: StyleK
       height *
       Math.exp(-TRAP_FX.swingDecay * seconds) *
       Math.sin(2 * Math.PI * TRAP_FX.swingHz * seconds);
-    trapHead.position.set(BOARD.pedestal.x + swing, baseY + coil + TRAP_FX.headRadius * rise, 0);
-    trapHead.scale.setScalar(Math.max(0.0001, rise));
+    const headY = Math.max(0.0001, grow * (1 + TRAP_FX.headStretch * wobble));
+    const headXZ = Math.max(0.0001, grow * (1 - TRAP_FX.headStretch * wobble * 0.5));
+    trapHead.position.set(BOARD.pedestal.x + swing, baseY + coil + TRAP_FX.headRadius * headY, 0);
+    trapHead.scale.set(headXZ, headY, headXZ);
     trapRings.visible = true;
     trapHead.visible = true;
 
@@ -392,13 +482,94 @@ export function createBoard(scene: Scene, camera: PerspectiveCamera, kit: StyleK
     coins.instanceMatrix.needsUpdate = true;
   }
 
+  /** Silhouette du contenu vu à la loupe, dans la cavité de la moitié haute (ressort, éventail de disques, petite poupée). */
+  function placePreview(game: Game, slot: Slot, view: DollView, time: number): void {
+    const height = dollHeight(slot.doll.layer);
+    const x = view.root.position.x;
+    const footY = TOP + height * (DOLL_CUT + PEEK_FX.lift);
+    const content = slot.doll.content;
+    if (content.kind === 'doll') {
+      const inner = content.doll;
+      const innerView = acquire(`peek:${slotKey(slot)}`, inner.note, goldOf(game.painted));
+      const bob = Math.sin(2 * Math.PI * PEEK_FX.bobHz * time) * PEEK_FX.bob * height;
+      setBase(innerView, x, inner.layer, 1);
+      innerView.root.scale.setScalar(height * PEEK_FX.dollScale);
+      innerView.root.position.set(x, footY + bob, 0);
+    } else if (content.kind === 'coins') {
+      coinCount = Math.max(1, Math.min(PEEK_FX.coinsMax, visibleCoins(content)));
+      const scale = (PEEK_FX.coinRadius * height) / COIN.radius;
+      const spread = PEEK_FX.coinRadius * height * 1.1;
+      coins.count = coinCount;
+      for (let i = 0; i < coinCount; i++) {
+        const fan = coinCount > 1 ? i / (coinCount - 1) - 0.5 : 0;
+        dummy.position.set(x + fan * spread * 2, footY + height * 0.1, fan * 0.05);
+        dummy.rotation.set(1 + fan * 0.3, time * PEEK_FX.coinSpin + i, fan * 0.6);
+        dummy.scale.setScalar(scale);
+        dummy.updateMatrix();
+        coins.setMatrixAt(i, dummy.matrix);
+      }
+      coins.instanceMatrix.needsUpdate = true;
+    } else if (content.kind === 'trap') {
+      const squash = 1 + Math.sin(2 * Math.PI * PEEK_FX.trapHz * time) * PEEK_FX.trapAmp;
+      const size = height * PEEK_FX.trapScale;
+      const coil = PEEK_FX.trapCoil * height * squash;
+      for (let i = 0; i < TRAP_FX.rings; i++) {
+        dummy.position.set(x, footY + ((i + 0.5) / TRAP_FX.rings) * coil, 0);
+        dummy.rotation.set(Math.PI / 2, 0, 0);
+        dummy.scale.setScalar(size);
+        dummy.updateMatrix();
+        trapRings.setMatrixAt(i, dummy.matrix);
+      }
+      trapRings.instanceMatrix.needsUpdate = true;
+      trapHead.position.set(x, footY + coil + TRAP_FX.headRadius * size, 0);
+      trapHead.scale.setScalar(size);
+      trapShown = true;
+    }
+  }
+
+  function setGhost(view: DollView, on: boolean): void {
+    if (view.ghost === on) return;
+    view.ghost = on;
+    refreshLook(view);
+  }
+
+  /** Brillance de l'or (émissive des matériaux dorés) : n'écrit que si la valeur change. */
+  function setGlint(strength: number): void {
+    if (strength === glint) return;
+    glint = strength;
+    for (const material of [kit.dollGold, kit.dollGoldGhost]) {
+      if (!('emissive' in material)) continue;
+      const lit = material as Material & { emissive: Color; emissiveIntensity: number };
+      lit.emissive.setHex(strength > 0 ? kit.style.palette.gold : 0x000000);
+      lit.emissiveIntensity = strength;
+    }
+  }
+
   function update(game: Game, alpha: number): void {
     frame++;
-    let trapShown = false;
+    trapShown = false;
+    coinCount = 0;
     const time = (game.tick + alpha) / TICKS_PER_SECOND;
     const dt = Math.min(AMPLITUDES.maxAnimStep, Math.max(0, time - lastTime));
     lastTime = time;
-    let coinCount = 0;
+
+    // Instants de la loupe et du pinceau (la partie n'en garde pas la date) : détectés par comparaison des compteurs.
+    if (seenPeekKey === undefined) {
+      seenPeekKey = game.peekedKey;
+      seenUses = game.paint.uses;
+    }
+    if (game.peekedKey !== seenPeekKey) {
+      seenPeekKey = game.peekedKey;
+      if (game.peekedKey !== null) peekAt = time;
+    }
+    if (game.paint.uses > seenUses) {
+      seenUses = game.paint.uses;
+      paintAt = time;
+    }
+    const paint = game.painted ? paintLook(time - paintAt) : null;
+    // La poupée lisible se dore en deux temps pendant le coup de pinceau ; les autres phases copient la chaîne.
+    const readableGold: Gold =
+      paint === null ? NO_GOLD : { lower: paint.lower, upper: paint.upper };
 
     game.queue.forEach((slot, i) => travel(slot, BOARD.slotX[i] ?? BOARD.slotX[0], dt));
 
@@ -415,12 +586,12 @@ export function createBoard(scene: Scene, camera: PerspectiveCamera, kit: StyleK
       case 'idle':
         break;
       case 'arriving':
-        travel(phase.slot, BOARD.pedestal.x, dt, game.painted);
+        travel(phase.slot, BOARD.pedestal.x, dt, readableGold);
         break;
       case 'choice': {
         const { slot } = phase;
         setBase(
-          acquire(slotKey(slot), slot.doll.note, game.painted),
+          acquire(slotKey(slot), slot.doll.note, readableGold),
           BOARD.pedestal.x,
           slot.doll.layer,
         );
@@ -429,9 +600,22 @@ export function createBoard(scene: Scene, camera: PerspectiveCamera, kit: StyleK
       case 'selling': {
         const { slot } = phase;
         const p = clamp01(phaseTime(phase, alpha) / phase.duration);
+        if (phase.delivery !== null) {
+          // Commande livrée : la poupée file vers la carte (arc, tour sur elle-même, elle rétrécit en arrivant).
+          const pose = deliveryPose(p);
+          const aim = worldAtNdc(camera, anchors.order[0], anchors.order[1], deliveryAim);
+          const view = acquire(slotKey(slot), slot.doll.note, goldOf(phase.painted));
+          setBase(view, BOARD.pedestal.x, slot.doll.layer, pose.scale, pose.spin);
+          view.root.position.set(
+            BOARD.pedestal.x + (aim.x - BOARD.pedestal.x) * pose.travel,
+            TOP + (aim.y - TOP) * pose.travel + pose.arc * DELIVERY_FX.arcHeight,
+            pose.arc * DELIVERY_FX.arcHeight,
+          );
+          break;
+        }
         const e = p ** AMPLITUDES.sellEasePower;
         setBase(
-          acquire(slotKey(slot), slot.doll.note, phase.painted),
+          acquire(slotKey(slot), slot.doll.note, goldOf(phase.painted)),
           BOARD.pedestal.x + e * AMPLITUDES.sellSlide,
           slot.doll.layer,
           1 - e * (1 - AMPLITUDES.sellEndScale),
@@ -444,7 +628,7 @@ export function createBoard(scene: Scene, camera: PerspectiveCamera, kit: StyleK
         const kind = content.kind;
         const tl = openingTimeline(kind);
         const t = phaseTime(phase, alpha); // ticks de la phase, à la vitesse de la phase (écourtée ou non)
-        const view = acquire(slotKey(slot), slot.doll.note, phase.painted);
+        const view = acquire(slotKey(slot), slot.doll.note, goldOf(phase.painted));
 
         // Anticipation (tremblement, tassement), impact (étirement, pause), séparation, retombée du vide :
         // toute la pose vient de openingPose (graduée par la couche, jamais par le contenu avant la révélation).
@@ -475,7 +659,7 @@ export function createBoard(scene: Scene, camera: PerspectiveCamera, kit: StyleK
             const innerView = acquire(
               slotKey({ index: slot.index, doll: inner }),
               inner.note,
-              game.painted,
+              goldOf(game.painted),
             );
             const e = easeOut(reveal);
             const s = AMPLITUDES.innerStartScale + (1 - AMPLITUDES.innerStartScale) * e;
@@ -495,6 +679,53 @@ export function createBoard(scene: Scene, camera: PerspectiveCamera, kit: StyleK
       }
     }
 
+    // Loupe : moitié haute translucide, silhouette du contenu dans la cavité, lentille devant la poupée.
+    const readable = readableSlot(game);
+    const peeked = readable !== null && game.peekedKey === slotKey(readable);
+    const readableView = readable === null ? undefined : active.get(slotKey(readable));
+    const ghostTarget = peeked && readableView !== undefined ? readableView : null;
+    if (ghostView !== ghostTarget) {
+      if (ghostView !== null) setGhost(ghostView, false);
+      ghostView = ghostTarget;
+    }
+    const peekAge = time - peekAt;
+    if (ghostView !== null && readable !== null) {
+      const opacity = peekOpacity(peekAge);
+      kit.dollGhost.opacity = opacity;
+      kit.dollGoldGhost.opacity = opacity;
+      setGhost(ghostView, true);
+      placePreview(game, readable, ghostView, time);
+    }
+    const lens = lensPose(peekAge);
+    if (lens.visible && readableView !== undefined && readable !== null) {
+      const height = dollHeight(readable.doll.layer);
+      lensMesh.visible = true;
+      lensMesh.position.set(
+        readableView.root.position.x + lens.sweep * height,
+        TOP + height * (DOLL_CUT + PEEK_FX.lensLift),
+        height * PEEK_FX.lensFront,
+      );
+      lensMesh.scale.setScalar(Math.max(0.0001, lens.scale) * height);
+      lensMesh.rotation.z = lens.sweep * PEEK_FX.lensTilt;
+      kit.lens.opacity = lens.opacity;
+    } else {
+      lensMesh.visible = false;
+    }
+
+    // Pinceau d'or : l'anneau descend le long de la silhouette de la poupée lisible pendant le coup de pinceau.
+    if (paint !== null && paint.sweeping && readableView !== undefined && readable !== null) {
+      const height = dollHeight(readable.doll.layer);
+      const level = 1 - paint.ring;
+      sweepMesh.visible = true;
+      sweepMesh.position.set(readableView.root.position.x, TOP + height * level, 0);
+      sweepMesh.scale.setScalar(
+        (profileRadius(dollStyle.profile ?? DOLL_PROFILE, level) + PAINT_FX.ringMargin) * height,
+      );
+    } else {
+      sweepMesh.visible = false;
+    }
+    setGlint(paint === null ? 0 : paint.glint);
+
     if (coinCount === 0) coins.count = 0;
     trapRings.visible = trapShown;
     trapHead.visible = trapShown;
@@ -513,6 +744,9 @@ export function createBoard(scene: Scene, camera: PerspectiveCamera, kit: StyleK
       ringGeometry.dispose();
       headGeometry.dispose();
       trapRings.dispose();
+      group.remove(lensMesh, sweepMesh);
+      lensGeometry.dispose();
+      sweepGeometry.dispose();
     },
   };
 }

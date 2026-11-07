@@ -207,7 +207,13 @@ describe('événements de sensation', () => {
     const tl = openingTimeline('trap');
     const trap: Content = { kind: 'trap', amount: num(15) };
     const seen = play(opening(trap, 3), tl.total);
-    expect(seen.map((s) => s.event.type)).toEqual(['openStart', 'impact', 'reveal', 'trap']);
+    expect(seen.map((s) => s.event.type)).toEqual([
+      'openStart',
+      'impact',
+      'reveal',
+      'trap',
+      ...Array.from({ length: TRAP_FX.discs }, () => 'trapDisc'),
+    ]);
     const event = seen.find((s) => s.event.type === 'trap');
     expect(event?.tick).toBe(tl.shake + tl.split);
     expect(event?.event.type === 'trap' && event.event.amount.toNumber()).toBe(15);

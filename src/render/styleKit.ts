@@ -11,6 +11,7 @@ import {
   type Texture,
 } from 'three';
 import { BUMP_REPEAT, DOLL_PROFILE } from '../data/board.ts';
+import { PAINT_FX, PEEK_FX } from '../data/feel.ts';
 import type { StyleSpec, SurfaceSpec } from '../data/styles/types.ts';
 import { paintBump, paintDoll, paintGround, paintStripes, toonGradient } from './paint.ts';
 
@@ -21,6 +22,12 @@ export interface StyleKit {
   readonly doll: Material;
   /** Corps d'une poupée peinte en or (rayures obliques sur la peinture du style). */
   readonly dollGold: Material;
+  /** Moitié haute translucide d'une poupée regardée à la loupe (opacité réglée par le rendu), normale et dorée. */
+  readonly dollGhost: Material;
+  readonly dollGoldGhost: Material;
+  /** Lentille de la loupe et anneau du pinceau d'or : unis, translucides, couleur « or » du style. */
+  readonly lens: MeshBasicMaterial;
+  readonly sweep: MeshBasicMaterial;
   /** Pastilles de note. */
   readonly dot: Material;
   /** Billes en relief de la tête (couleurs par sommet). */
@@ -140,6 +147,31 @@ export function createStyleKit(style: StyleSpec): StyleKit {
     map: goldMap,
     bumpMap: bumpCopy(BUMP_REPEAT.doll),
   });
+  const ghost = (source: Material): Material => {
+    const copy = keep(source.clone());
+    copy.transparent = true;
+    copy.depthWrite = false;
+    copy.opacity = PEEK_FX.ghostOpacity;
+    return copy;
+  };
+  const dollGhost = ghost(doll);
+  const dollGoldGhost = ghost(dollGold);
+  const lens = keep(
+    new MeshBasicMaterial({
+      color: palette.gold,
+      transparent: true,
+      depthWrite: false,
+      opacity: 0,
+    }),
+  );
+  const sweep = keep(
+    new MeshBasicMaterial({
+      color: palette.gold,
+      transparent: true,
+      depthWrite: false,
+      opacity: PAINT_FX.ringOpacity,
+    }),
+  );
   const dot = material({ ...surfaces.doll, bump: 0 }, { color: palette.dollDot });
   const bead = material({ ...surfaces.doll, bump: 0 }, { color: 0xffffff, vertexColors: true });
   const pedestal = material(surfaces.pedestal, {
@@ -178,6 +210,10 @@ export function createStyleKit(style: StyleSpec): StyleKit {
     floor,
     doll,
     dollGold,
+    dollGhost,
+    dollGoldGhost,
+    lens,
+    sweep,
     dot,
     bead,
     pedestal,

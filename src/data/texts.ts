@@ -106,6 +106,7 @@ export const TEXTS = {
   // Boutique (fiche progression-15-min.md §2).
   shopBuy: 'Acheter',
   shopMissing: 'encore',
+  shopBought: 'Acheté',
   dotFull: '●',
   dotEmpty: '○',
   iconDoll: '◆',

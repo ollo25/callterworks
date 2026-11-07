@@ -37,19 +37,39 @@ import {
 } from '../core/game.ts';
 import { formatNum, num, roundHalfUp } from '../core/numbers.ts';
 import { DELIVERY, LOUPE, MAX_LAYER, NOTES, PAINT } from '../data/balance.ts';
-import { DURATIONS, EMPTY_HEART_FX, INPUT, NUMBER_HOLD, NUMBER_POP } from '../data/feel.ts';
+import {
+  DELIVERY_FX,
+  DURATIONS,
+  EMPTY_HEART_FX,
+  INPUT,
+  NUMBER_HOLD,
+  NUMBER_POP,
+  TRAP_FX,
+} from '../data/feel.ts';
 import { LOUPE_ID, ORDERS_ID, PAINT_ID, SHOP, SHOP_VISIBLE } from '../data/shop.ts';
 import type { StyleSpec } from '../data/styles/types.ts';
 import { TEXTS } from '../data/texts.ts';
 import { TICKS_PER_SECOND } from '../data/timing.ts';
-import { UI_BAR, UI_BUBBLE, UI_FLOAT, UI_ORDER, UI_SIZES } from '../data/ui.ts';
-import { amountFontPx } from '../render/grade.ts';
+import {
+  UI_BAR,
+  UI_BUBBLE,
+  UI_FLOAT,
+  UI_LOSS_SHAKE,
+  UI_ORDER,
+  UI_PURCHASE,
+  UI_SIZES,
+  UI_STAMP,
+} from '../data/ui.ts';
+import { amountFontPx, lerp } from '../render/grade.ts';
 import type { JuiceFrame } from '../render/juice.ts';
+import { deliveryGrade } from '../render/openingFx.ts';
 import { createQuipPicker, isHeart } from './quips.ts';
 
 export interface Hud {
   /** `fx` = ce que la sensation a calculé pour cette image (compteur, éclair) ; sans lui, l'interface reste au repos. */
   update(game: Game, fx?: JuiceFrame): void;
+  /** Centre de la carte de commande en coordonnées d'écran normalisées (−1 à 1), ou null si elle est cachée. */
+  orderAnchor(): [number, number] | null;
   dispose(): void;
 }
 
@@ -80,6 +100,21 @@ function seconds(ticks: number): string {
 /** Multiplicateur avec une virgule (« 1,5 »). */
 function times(mult: number): string {
   return String(mult).replace('.', ',');
+}
+
+/** Étapes de la secousse horizontale amortie du « −N » (amplitude qui décroît, signe qui alterne). */
+function lossShakeSteps(): string {
+  const parts = ['0% { transform: translateX(0); }'];
+  const steps = UI_LOSS_SHAKE.swings * 2;
+  for (let k = 1; k < steps; k++) {
+    const sign = k % 2 === 1 ? 1 : -1;
+    const amplitude = UI_LOSS_SHAKE.px * (1 - k / steps);
+    parts.push(
+      `${((k / steps) * 100).toFixed(1)}% { transform: translateX(${(sign * amplitude).toFixed(2)}px); }`,
+    );
+  }
+  parts.push('100% { transform: translateX(0); }');
+  return parts.join('\n  ');
 }
 
 function noteDots(note: number): string {
@@ -141,6 +176,14 @@ export function createHud(
     '--fs-paint': `${UI_SIZES.paintFont}px`,
     '--fs-paint-sub': `${UI_SIZES.paintSubFont}px`,
     '--danger': cssColor(PALETTE.danger),
+    '--danger-mix': `${TRAP_FX.dangerMix * 100}%`,
+    '--loss-shake': `${UI_LOSS_SHAKE.seconds}s`,
+    '--stamp-seconds': `${UI_STAMP.seconds}s`,
+    '--stamp-border': `${UI_STAMP.border}px`,
+    '--card-bump-seconds': `${UI_STAMP.cardBumpSeconds}s`,
+    '--leave-seconds': `${UI_STAMP.leaveSeconds}s`,
+    '--purchase-seconds': `${UI_PURCHASE.seconds}s`,
+    '--fs-purchase-stamp': `${UI_PURCHASE.stampFont}px`,
     '--trap-word-top': `${UI_FLOAT.trapWordTop}%`,
     '--trap-amount-top': `${UI_FLOAT.trapAmountTop}%`,
     '--button-width': `${UI_SIZES.buttonWidth}px`,
@@ -272,6 +315,33 @@ export function createHud(
   0% { opacity: 0; }
   ${fadePercent}%, ${100 - fadePercent}% { opacity: 1; }
   100% { opacity: 0; }
+}
+@keyframes hud-loss-shake {
+  ${lossShakeSteps()}
+}
+@keyframes hud-stamp {
+  0% { opacity: 0; transform: translate(-50%, -50%) scale(calc(var(--g, 1) * ${UI_STAMP.fromScale})) rotate(0deg); }
+  ${UI_STAMP.overshootAt}% { opacity: 1; transform: translate(-50%, -50%) scale(calc(var(--g, 1) * ${UI_STAMP.overshootScale})) rotate(${UI_STAMP.tiltDegrees}deg); }
+  ${UI_STAMP.settleAt}% { opacity: 1; transform: translate(-50%, -50%) scale(calc(var(--g, 1) * ${UI_STAMP.settleScale})) rotate(${UI_STAMP.tiltDegrees}deg); }
+  100% { opacity: 1; transform: translate(-50%, -50%) scale(var(--g, 1)) rotate(${UI_STAMP.tiltDegrees}deg); }
+}
+@keyframes hud-card-bump {
+  0% { transform: scale(1); }
+  35% { transform: scale(${UI_STAMP.cardBump}); }
+  100% { transform: scale(1); }
+}
+@keyframes hud-leave {
+  0% { opacity: 1; transform: translateX(0); }
+  100% { opacity: 0.3; transform: translateX(-${UI_STAMP.leaveSlidePx}px); }
+}
+@keyframes hud-purchase {
+  0%, ${UI_PURCHASE.leaveFrom}% { opacity: 1; transform: translateY(0); }
+  100% { opacity: 0; transform: translateY(-${UI_PURCHASE.risePx}px); }
+}
+@keyframes hud-purchase-stamp {
+  0% { opacity: 0; transform: translate(-50%, -50%) scale(${UI_STAMP.fromScale}) rotate(0deg); }
+  60% { opacity: 1; transform: translate(-50%, -50%) scale(${UI_STAMP.overshootScale}) rotate(${UI_PURCHASE.tiltDegrees}deg); }
+  100% { opacity: 1; transform: translate(-50%, -50%) scale(1) rotate(${UI_PURCHASE.tiltDegrees}deg); }
 }`;
   root.append(keyframes);
   container.append(root);
@@ -286,6 +356,7 @@ export function createHud(
     wait: '',
     scale: '',
     glow: '',
+    danger: '',
     flash: '',
     flashColor: -1,
   };
@@ -296,7 +367,26 @@ export function createHud(
   let orderSignature = '';
   /** Compteurs de commandes déjà vus (null avant la première image) et message temporaire de la carte. */
   let seenOrders: { filled: number; left: number } | null = null;
-  let orderNotice: { text: string; until: number } | null = null;
+  /**
+   * Message de la carte : « Livré » attend le tampon (`from` = infini jusqu'à l'événement `orderStamp`, la carte garde
+   * l'ancienne commande pendant que la poupée y vole), « Le client est parti » est immédiat.
+   */
+  let orderNotice: {
+    kind: 'delivered' | 'left';
+    since: number;
+    from: number;
+    until: number;
+    grade: number;
+    golden: boolean;
+  } | null = null;
+  let seenStamps = 0;
+  /** Vrai dès qu'une image est reçue avec les effets de la sensation (le tampon est alors donné par `orderStamp`). */
+  let stampsDriven = false;
+  /** Montant de la commande livrée, affiché (« +66 × 2 ») quand la poupée arrive sur la carte. */
+  let pendingDelivery: { text: string; mult: string; fontPx: number } | null = null;
+  /** Achats déjà tamponnés (−1 avant la première image) et articles montrés par la boutique à l'image précédente. */
+  let stampedPurchases = -1;
+  let shownShopIds: string[] = [];
   /** Nombre d'achats déjà vus (une bulle d'aide à l'achat d'une nouveauté) et bulles déjà montrées. */
   let seenPurchases = 0;
   const tipped = { trap: false };
@@ -490,12 +580,18 @@ export function createHud(
     if (options.treasureAmount === true) classes.push('treasure-amount');
     if (options.trapWord === true) classes.push('trap-word');
     if (options.loss === true) classes.push('loss');
-    const node = el('div', classes.join(' '), text);
+    const delay = delayTicks / TICKS_PER_SECOND;
+    const node = el('div', classes.join(' '), options.loss === true ? undefined : text);
+    if (options.loss === true) {
+      // « −N » : le texte tremble (secousse amortie) dès qu'il apparaît.
+      const shaking = el('span', 'loss-shake', text);
+      shaking.style.animationDelay = `${delay}s`;
+      node.append(shaking);
+    }
     if (options.mult !== undefined) node.append(el('span', 'mult', ` ${options.mult}`));
     if (options.quip !== undefined) node.append(el('div', 'quip', options.quip));
     node.style.setProperty('--s', String(options.scale ?? 1));
     if (options.fontPx !== undefined) node.style.fontSize = `${options.fontPx}px`;
-    const delay = delayTicks / TICKS_PER_SECOND;
     if (options.holdSeconds !== undefined) {
       // Apparition, puis opaque jusqu'à `holdSeconds`, puis effacement : le texte n'est retiré qu'à la fin de celui-ci.
       node.style.animation =
@@ -550,6 +646,37 @@ export function createHud(
     root.append(tip);
   }
 
+  /**
+   * Achat : la carte achetée est copiée à sa place, se fait tamponner « Acheté », puis monte et s'efface (la vraie
+   * boutique se met à jour dessous). À appeler AVANT `updateShop`, quand les cartes montrent encore l'ancien état.
+   */
+  function stampPurchases(game: Game): void {
+    if (stampedPurchases < 0) {
+      stampedPurchases = game.purchased.length;
+      return;
+    }
+    while (stampedPurchases < game.purchased.length) {
+      const id = game.purchased[stampedPurchases++]!;
+      const found = shownShopIds.indexOf(id);
+      const card = shopCards[found >= 0 ? found : 0];
+      if (card === undefined || card.style.display === 'none') continue;
+      const rect = card.getBoundingClientRect();
+      const ghost = el('div', 'purchase-ghost panel');
+      ghost.style.left = `${rect.left}px`;
+      ghost.style.top = `${rect.top}px`;
+      ghost.style.width = `${rect.width}px`;
+      ghost.style.height = `${rect.height}px`;
+      for (const node of Array.from(card.childNodes)) ghost.append(node.cloneNode(true));
+      const mark = el('div', 'purchase-stamp', TEXTS.shopBought);
+      mark.style.animationDelay = `${(UI_PURCHASE.stampAt / 100) * UI_PURCHASE.seconds}s`;
+      ghost.append(mark);
+      ghost.addEventListener('animationend', (e) => {
+        if (e.target === ghost) ghost.remove();
+      });
+      root.append(ghost);
+    }
+  }
+
   /** Boutique : les articles montrés, « Acheter N » (contour plein) ou « encore N » (contour fin), mis à jour si ça change. */
   function updateShop(game: Game): void {
     const items = visibleShop(game);
@@ -563,6 +690,7 @@ export function createHud(
       .join('|');
     if (signature === shopSignature) return;
     shopSignature = signature;
+    shownShopIds = items.map((item) => item.id);
     shopCards.forEach((card, i) => {
       const state = states[i];
       card.style.display = state === undefined ? 'none' : '';
@@ -609,14 +737,39 @@ export function createHud(
     peekButton.disabled = !can;
   }
 
+  /** Faire jaillir le montant d'une commande livrée (à l'arrivée de la poupée sur la carte). */
+  function releaseDelivery(): void {
+    if (pendingDelivery === null) return;
+    spawnFloat(pendingDelivery.text, 0, DURATIONS.floatText, {
+      gain: true,
+      mult: pendingDelivery.mult,
+      fontPx: pendingDelivery.fontPx,
+    });
+    pendingDelivery = null;
+  }
+
   function onPhaseChange(game: Game): void {
     const phase = game.phase;
     if (phase.kind === 'selling') {
-      spawnFloat(`+${formatNum(phase.gain)}`, 0, DURATIONS.floatText, {
-        gain: true,
-        mult:
-          phase.delivery === null ? undefined : `${TEXTS.orderTimes} ${times(phase.delivery.mult)}`,
-      });
+      if (phase.delivery === null) {
+        spawnFloat(`+${formatNum(phase.gain)}`, 0, DURATIONS.floatText, { gain: true });
+      } else {
+        // Commande livrée : le montant jaillit quand la poupée arrive sur la carte (tampon), plus gros si le
+        // multiplicateur est grand.
+        pendingDelivery = {
+          text: `+${formatNum(phase.gain)}`,
+          mult: `${TEXTS.orderTimes} ${times(phase.delivery.mult)}`,
+          fontPx: Math.round(
+            UI_SIZES.floatFont *
+              lerp(
+                DELIVERY_FX.amountScaleMin,
+                DELIVERY_FX.amountScaleMax,
+                deliveryGrade(phase.delivery.mult),
+              ),
+          ),
+        };
+        if (!stampsDriven) releaseDelivery();
+      }
       spawnBubble(phase.slot.doll.content);
     }
   }
@@ -658,43 +811,86 @@ export function createHud(
    * rayures ET mot « dorée » ; la poupée qui correspond fait pulser la carte (contour épais) ET marque « ✓ ». Entre deux
    * clients : « Prochain client dans N poupées ». Message « Livré » / « Le client est parti » quelques secondes.
    */
-  function updateOrder(game: Game, matches: boolean): void {
+  function updateOrder(game: Game, matches: boolean, fx: JuiceFrame | undefined): void {
     const owned = owns(game, ORDERS_ID);
     order.style.display = owned ? '' : 'none';
     if (!owned) return;
     const stats = game.orders;
     if (seenOrders === null) seenOrders = { filled: stats.filled, left: stats.left };
+    const noticeEnd = game.tick + ticksFor(UI_ORDER.noticeSeconds);
     if (stats.filled > seenOrders.filled) {
+      // Livré : le message attend le tampon (la poupée vole vers la carte) ; sans effets, il est immédiat.
       seenOrders.filled = stats.filled;
       orderNotice = {
-        text: TEXTS.orderDeliveredNotice,
-        until: game.tick + ticksFor(UI_ORDER.noticeSeconds),
+        kind: 'delivered',
+        since: game.tick,
+        from: stampsDriven ? Infinity : game.tick,
+        until: stampsDriven ? Infinity : noticeEnd,
+        grade: 0,
+        golden: false,
       };
     }
     if (stats.left > seenOrders.left) {
       seenOrders.left = stats.left;
       orderNotice = {
-        text: TEXTS.orderLeftNotice,
-        until: game.tick + ticksFor(UI_ORDER.noticeSeconds),
+        kind: 'left',
+        since: game.tick,
+        from: game.tick,
+        until: noticeEnd,
+        grade: 0,
+        golden: false,
       };
     }
+    // Le tampon tombe quand la poupée arrive (événement de la sensation), ou au plus tard après un délai de sûreté.
+    const stamped = fx !== undefined && fx.orderStamp !== seenStamps;
+    if (fx !== undefined) seenStamps = fx.orderStamp;
+    if (
+      orderNotice !== null &&
+      orderNotice.kind === 'delivered' &&
+      orderNotice.from === Infinity &&
+      (stamped || game.tick - orderNotice.since > ticksFor(UI_STAMP.waitSeconds))
+    ) {
+      orderNotice.from = game.tick;
+      orderNotice.until = noticeEnd;
+      orderNotice.grade = fx === undefined ? 0 : fx.stampGrade;
+      orderNotice.golden = fx === undefined ? false : fx.stampGolden;
+      releaseDelivery();
+    }
     if (orderNotice !== null && game.tick >= orderNotice.until) orderNotice = null;
+    // Pendant le vol de la poupée, la carte garde l'ancienne commande.
+    if (orderNotice !== null && orderNotice.from > game.tick) return;
     const active = stats.active;
     const signature =
       orderNotice !== null
-        ? `notice|${orderNotice.text}`
+        ? `notice|${orderNotice.kind}|${orderNotice.from}`
         : active === null
           ? `gap|${stats.gap}`
           : `${active.order.id}|${active.order.mult}|${active.remaining}|${matches ? 1 : 0}`;
     if (signature === orderSignature) return;
     orderSignature = signature;
+    const delivered = orderNotice !== null && orderNotice.kind === 'delivered';
+    const left = orderNotice !== null && orderNotice.kind === 'left';
     order.classList.toggle(
       'golden',
-      active !== null && orderNotice === null && active.order.painted,
+      delivered
+        ? order.classList.contains('golden')
+        : active !== null && orderNotice === null && active.order.painted,
     );
     order.classList.toggle('match', matches && orderNotice === null);
-    if (orderNotice !== null) {
-      orderIn.replaceChildren(el('div', 'order-title', orderNotice.text));
+    order.classList.toggle('delivered', delivered);
+    order.classList.toggle('left', left);
+    if (!delivered) order.classList.remove('bump');
+    if (delivered && orderNotice !== null) {
+      // La carte garde l'ancienne commande, un tampon « Livré » tombe dessus et la carte rebondit.
+      const mark = el('div', 'order-stamp', TEXTS.orderDeliveredNotice);
+      mark.style.setProperty('--g', String(1 + orderNotice.grade * UI_STAMP.gradeScale));
+      mark.classList.toggle('gold', orderNotice.golden);
+      orderIn.append(mark);
+      order.classList.remove('bump');
+      void order.offsetWidth; // relance l'animation de rebond
+      order.classList.add('bump');
+    } else if (orderNotice !== null) {
+      orderIn.replaceChildren(el('div', 'order-title', TEXTS.orderLeftNotice));
     } else if (active === null) {
       orderIn.replaceChildren(
         el(
@@ -807,6 +1003,11 @@ export function createHud(
       shown.glow = glow;
       counter.style.setProperty('--glow', glow);
     }
+    const danger = fx.counterDanger.toFixed(2);
+    if (danger !== shown.danger) {
+      shown.danger = danger;
+      counter.style.setProperty('--danger-glow', danger);
+    }
     const opacity = fx.flashOpacity.toFixed(3);
     if (opacity !== shown.flash) {
       shown.flash = opacity;
@@ -828,6 +1029,7 @@ export function createHud(
   }
 
   function update(game: Game, fx?: JuiceFrame): void {
+    stampsDriven = fx !== undefined;
     // Pendant le vol des pièces, le compteur monte pièce par pièce (l'argent réel est crédité à la fin).
     const extra = fx?.moneyExtra ?? null;
     const money = formatNum(extra === null ? game.money : game.money.add(extra));
@@ -872,10 +1074,11 @@ export function createHud(
     setVisible(wait, phase.kind === 'idle');
 
     setButtons(game, shownSlot, game.pending, isRushable(phase));
+    stampPurchases(game);
     updateShop(game);
     updatePeek(game, shownSlot);
     updatePaint(game);
-    updateOrder(game, matched !== null);
+    updateOrder(game, matched !== null, fx);
     if (game.purchased.length !== seenPurchases) {
       const bought = visiblePurchase(game, seenPurchases);
       seenPurchases = game.purchased.length;
@@ -904,6 +1107,17 @@ export function createHud(
 
   return {
     update,
+    orderAnchor(): [number, number] | null {
+      if (order.style.display === 'none') return null;
+      const rect = order.getBoundingClientRect();
+      const width = window.innerWidth;
+      const height = window.innerHeight;
+      if (width <= 0 || height <= 0) return null;
+      return [
+        ((rect.left + rect.width / 2) / width) * 2 - 1,
+        1 - ((rect.top + rect.height / 2) / height) * 2,
+      ];
+    },
     dispose(): void {
       root.remove();
     },

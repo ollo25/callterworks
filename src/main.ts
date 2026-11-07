@@ -15,6 +15,7 @@ import { cueLog } from './audio/index.ts';
 import { bindControls } from './input/controls.ts';
 import { pace } from './platform/pacing.ts';
 import { TICKS_PER_SECOND } from './data/timing.ts';
+import { createAnchors } from './render/anchors.ts';
 import { createBoard } from './render/board.ts';
 import { createCameraDive } from './render/cameraDive.ts';
 import type { FeelEvent } from './render/feelEvents.ts';
@@ -46,7 +47,8 @@ const style = pickStyle(params);
 const styleKit = createStyleKit(style);
 const kit = createScene(container, styleKit);
 const dive = createCameraDive(kit.camera);
-const board = createBoard(kit.scene, kit.camera, styleKit);
+const anchors = createAnchors();
+const board = createBoard(kit.scene, kit.camera, styleKit, anchors);
 
 /** Intensité d'accessibilité lue dans l'adresse (?shake=0..1, ?flash=0..1) ; une valeur invalide est ignorée. */
 function readIntensity(name: string): number | undefined {
@@ -62,7 +64,7 @@ const shakeParam = readIntensity(FEEL_PARAMS.shake);
 if (shakeParam !== undefined) initialIntensity.shake = shakeParam;
 const flashParam = readIntensity(FEEL_PARAMS.flash);
 if (flashParam !== undefined) initialIntensity.flash = flashParam;
-const juice = createJuice(kit.scene, kit.camera, style.palette, initialIntensity);
+const juice = createJuice(kit.scene, kit.camera, style.palette, initialIntensity, anchors);
 const clock = createClock();
 bindGameAudio((listener) => juice.subscribe(listener));
 
@@ -120,6 +122,10 @@ function frame(now: number): void {
   last = now;
   dive.update(game, clock.alpha); // avant le plateau : le vol des pièces vise le compteur à travers la caméra
   const fx = juice.update(game, clock.alpha); // secousse de caméra, éclats, lueur, événements de sensation
+  if (game.phase.kind === 'selling') {
+    const aim = hud.orderAnchor(); // la poupée livrée vise la vraie position de la carte
+    if (aim !== null) anchors.order = aim;
+  }
   board.update(game, clock.alpha);
   hud.update(game, fx);
   kit.render(clock.alpha);

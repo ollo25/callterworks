@@ -12,18 +12,24 @@ import {
   AMPLITUDES,
   CAMERA_FX,
   COUNTER_FX,
+  DELIVERY_FX,
   EMPTY_FX,
   EMPTY_HEART_FX,
   FLASH_FX,
+  PAINT_FX,
   PARTICLES,
+  PEEK_FX,
+  PURCHASE_FX,
   TRAP_FX,
   TREASURE_IMPACT,
   type ImpactPreset,
 } from '../data/feel.ts';
 import type { Palette } from '../data/palette.ts';
 import { TICKS_PER_SECOND } from '../data/timing.ts';
+import { createAnchors, worldAtNdc, type Anchors } from './anchors.ts';
 import { createFeelEvents, type FeelEvent } from './feelEvents.ts';
-import { clamp01, impactFor } from './grade.ts';
+import { clamp01, impactFor, lerp } from './grade.ts';
+import { deliveryGrade, heldBackLoss, rollingPrice } from './openingFx.ts';
 import { createParticles, type BurstSpec } from './particles.ts';
 import { createTreasureGlow } from './treasureGlow.ts';
 
@@ -41,6 +47,12 @@ export interface JuiceFrame {
   counterScale: number;
   /** Lueur du compteur, de 0 à 1. */
   counterGlow: number;
+  /** Lueur « danger » du compteur (un disque du piège le quitte), de 0 à 1 ; le texte reste lisible (mélange borné). */
+  counterDanger: number;
+  /** Nombre de tampons « Livré » déclenchés depuis le début (l'interface le compare), puis sa graduation et sa dorure. */
+  orderStamp: number;
+  stampGrade: number;
+  stampGolden: boolean;
   /** Pièces déjà arrivées pendant le vol, à ajouter à l'argent affiché (null = rien). */
   moneyExtra: Num | null;
   /** Éclair plein écran : couleur et opacité (0 = aucun). */
@@ -81,6 +93,7 @@ export function createJuice(
   camera: PerspectiveCamera,
   palette: Palette,
   initial: Partial<Intensity> = {},
+  anchors: Anchors = createAnchors(),
 ): Juice {
   const events = createFeelEvents();
   const particles = createParticles(scene);
@@ -93,13 +106,23 @@ export function createJuice(
   let counterX = 0;
   let counterV = 0;
   let counterGlow = 0;
+  let counterDanger = 0;
   let lastTime = 0;
   let extraKey = '';
   let extraValue: Num | null = null;
+  let stamps = 0;
+  let stampGrade = 0;
+  let stampGolden = false;
+  /** Dernier achat : le compteur roule jusqu'au vrai montant (voir `rollingPrice`). */
+  let purchase: { price: Num; at: number } | null = null;
 
   const frame: JuiceFrame = {
     counterScale: 1,
     counterGlow: 0,
+    counterDanger: 0,
+    orderStamp: 0,
+    stampGrade: 0,
+    stampGolden: false,
     moneyExtra: null,
     flashColor: palette.uiPanel,
     flashOpacity: 0,
@@ -109,6 +132,7 @@ export function createJuice(
   const up = new Vector3();
   const forward = new Vector3();
   const center = new Vector3();
+  const cardPoint = new Vector3();
 
   function addShock(time: number, shock: Omit<Shock, 'start'>): void {
     if (shock.shake <= 0 && shock.punch <= 0 && shock.sag <= 0) return;
@@ -198,10 +222,129 @@ export function createJuice(
           0,
           time,
         );
-        addShock(time, { shake: 0, punch: 0, sag: EMPTY_FX.cameraSag });
+        addShock(time, { shake: TRAP_FX.popShake, punch: 0, sag: EMPTY_FX.cameraSag });
+        addFlash(time, palette.danger, TRAP_FX.popFlash);
+        break;
+      }
+      case 'trapDisc': {
+        // Chaque disque qui part emporte une part de l'amende : le compteur se creuse et rougit un instant.
+        counterV -= TRAP_FX.counterDip * intensity.shake;
+        counterDanger = Math.max(counterDanger, TRAP_FX.dangerGlow);
+        break;
+      }
+      case 'peek': {
+        // Regarder dedans : quelques étincelles sur la cavité, rien de plus (la lentille est dans le plateau).
+        particles.burst(
+          {
+            count: PEEK_FX.sparkles.count,
+            colors: [palette.gold, palette.uiPanel],
+            size: PEEK_FX.sparkles.size,
+            speedMin: PARTICLES.speedMin * 0.5,
+            speedMax: PARTICLES.speedMax * 0.7,
+            upward: PARTICLES.upward * 0.6,
+            gravity: PARTICLES.gravity * 0.4,
+            life: PARTICLES.life,
+            shape: 'burst',
+          },
+          BOARD.pedestal.x,
+          cutY(event.layer),
+          0,
+          time,
+        );
+        break;
+      }
+      case 'paint': {
+        // Coup de pinceau : gerbe d'or, éclair or discret, petite poussée de la caméra (le balayage est dans le plateau).
+        particles.burst(
+          {
+            count: PAINT_FX.sparkles.count,
+            colors: [palette.gold, palette.reward, palette.uiPanel],
+            size: PAINT_FX.sparkles.size,
+            speedMin: PARTICLES.speedMin,
+            speedMax: PARTICLES.speedMax,
+            upward: PARTICLES.upward,
+            gravity: PARTICLES.gravity,
+            life: PARTICLES.life,
+            shape: 'burst',
+          },
+          BOARD.pedestal.x,
+          TOP + dollHeight(Math.max(1, event.layer)) * 0.5,
+          0,
+          time,
+        );
+        addFlash(time, palette.gold, PAINT_FX.flash);
+        addShock(time, { shake: 0, punch: PAINT_FX.punch, sag: 0 });
+        break;
+      }
+      case 'purchase': {
+        counterV -= PURCHASE_FX.counterDip * intensity.shake;
+        purchase = { price: event.price, at: time };
+        break;
+      }
+      case 'orderStamp': {
+        // La poupée est arrivée sur la carte : éclats à la carte (plus nombreux et plus fermes selon le multiplicateur,
+        // gerbe d'or pour une commande dorée), le montant arrive au compteur.
+        const grade = deliveryGrade(event.mult);
+        const card = worldAtNdc(camera, anchors.order[0], anchors.order[1], cardPoint);
+        particles.burst(
+          {
+            count: Math.round(
+              lerp(DELIVERY_FX.particlesMin, DELIVERY_FX.particlesMax, grade) +
+                (event.golden ? DELIVERY_FX.goldenExtra : 0),
+            ),
+            colors: event.golden
+              ? [palette.gold, palette.reward, palette.uiPanel]
+              : [palette.reward, palette.uiPanel],
+            size: DELIVERY_FX.particleSize,
+            speedMin: PARTICLES.speedMin,
+            speedMax: PARTICLES.speedMax,
+            upward: PARTICLES.upward,
+            gravity: PARTICLES.gravity,
+            life: PARTICLES.life,
+            shape: 'burst',
+          },
+          card.x,
+          card.y,
+          0,
+          time,
+        );
+        addShock(time, {
+          shake: lerp(DELIVERY_FX.shakeMin, DELIVERY_FX.shakeMax, grade),
+          punch: 0,
+          sag: 0,
+        });
+        if (event.golden) addFlash(time, palette.gold, DELIVERY_FX.goldenFlash);
+        counterV +=
+          lerp(DELIVERY_FX.counterKickMin, DELIVERY_FX.counterKickMax, grade) *
+          COUNTER_FX.finale *
+          intensity.shake;
+        counterGlow = 1;
+        stamps++;
+        stampGrade = grade;
+        stampGolden = event.golden;
         break;
       }
       case 'emptyLand': {
+        // Vide d'une chaîne peinte : des écailles d'or tombent (le pot est perdu, c'est drôle et ça se voit).
+        if (event.painted) {
+          particles.burst(
+            {
+              count: PAINT_FX.flakes.count,
+              colors: [palette.gold, palette.pedestal],
+              size: PAINT_FX.flakes.size,
+              speedMin: PARTICLES.speedMin * 0.4,
+              speedMax: PARTICLES.speedMax * 0.6,
+              upward: PARTICLES.upward * 0.3,
+              gravity: PARTICLES.gravity,
+              life: PARTICLES.life * 1.4,
+              shape: 'burst',
+            },
+            BOARD.pedestal.x,
+            cutY(event.layer),
+            0,
+            time,
+          );
+        }
         // Au cœur (la dernière couche), même geste en plus marqué : nuage plus gros, caméra qui s'affaisse davantage.
         const heart = event.layer >= MAX_LAYER;
         const dust = EMPTY_FX.dust;
@@ -257,6 +400,7 @@ export function createJuice(
     }
     counterX = Math.min(COUNTER_FX.maxScale - 1, Math.max(COUNTER_FX.minOffset, counterX));
     counterGlow *= Math.exp(-COUNTER_FX.glowDecay * dt);
+    counterDanger *= Math.exp(-COUNTER_FX.glowDecay * dt);
   }
 
   function applyCamera(time: number): void {
@@ -303,7 +447,8 @@ export function createJuice(
     frame.flashOpacity = clamp01(best * intensity.flash);
   }
 
-  function moneyExtra(): Num | null {
+  /** Pièces déjà arrivées pendant le vol : le compteur monte pièce par pièce. */
+  function coinsExtra(): Num | null {
     const { arrived, count, amount } = events.progress();
     if (amount === null || arrived <= 0 || count <= 0) return null;
     const key = `${arrived}/${count}/${amount.toString()}`;
@@ -312,6 +457,27 @@ export function createJuice(
       extraValue = arrived >= count ? amount : amount.mul(num(arrived)).div(num(count)).floor();
     }
     return extraValue;
+  }
+
+  /**
+   * Ce qu'il faut ajouter à l'argent réel pour l'affichage : pièces en vol, amende du piège pas encore « emportée »
+   * (le core la retire à la révélation, chaque disque qui quitte le compteur en emporte une part), prix d'un achat
+   * que le compteur n'a pas fini de descendre (il roule jusqu'au vrai montant).
+   */
+  function moneyExtra(game: Game, time: number): Num | null {
+    let total = coinsExtra();
+    const phase = game.phase;
+    if (phase.kind === 'opening' && phase.loss !== undefined) {
+      const { departed, trapCount } = events.progress();
+      const held = heldBackLoss(phase.loss, departed, trapCount);
+      if (held.gt(0)) total = total === null ? held : total.add(held);
+    }
+    if (purchase !== null) {
+      const rolling = rollingPrice(purchase.price, time - purchase.at);
+      if (rolling.gt(0)) total = total === null ? rolling : total.add(rolling);
+      else purchase = null;
+    }
+    return total;
   }
 
   function update(game: Game, alpha: number): JuiceFrame {
@@ -347,7 +513,11 @@ export function createJuice(
 
     frame.counterScale = 1 + counterX;
     frame.counterGlow = clamp01(counterGlow * intensity.flash);
-    frame.moneyExtra = moneyExtra();
+    frame.counterDanger = clamp01(counterDanger * intensity.flash);
+    frame.orderStamp = stamps;
+    frame.stampGrade = stampGrade;
+    frame.stampGolden = stampGolden;
+    frame.moneyExtra = moneyExtra(game, time);
     return frame;
   }
 

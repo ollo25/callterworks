@@ -14,6 +14,10 @@
 //   orderDelivered une commande est remplie (au début de la vente) { layer, gain, mult, golden }
 //   orderLeft    le client est parti (délai écoulé, sans pénalité) { }
 //   paint        la chaîne vient d'être peinte                { layer }
+//   trapDisc     un disque quitte le compteur (piège)        { layer, index, count, last }
+//   peek         la loupe vient de regarder dedans            { layer, content }
+//   purchase     un article vient d'être acheté               { id, price }
+//   orderStamp   la poupée livrée arrive sur la carte (fin de la vente) { layer, gain, mult, golden }
 // Pour une chaîne peinte, `content` est le contenu obtenu (pièces et trésor déjà × 3).
 import type { Content } from '../core/doll.ts';
 import {
@@ -24,11 +28,12 @@ import {
   type Game,
   type Phase,
 } from '../core/game.ts';
-import type { Num } from '../core/numbers.ts';
-import { EMPTY_FX } from '../data/feel.ts';
+import { num, type Num } from '../core/numbers.ts';
+import { EMPTY_FX, TRAP_FX } from '../data/feel.ts';
+import { SHOP } from '../data/shop.ts';
 import { TICKS_PER_SECOND } from '../data/timing.ts';
 import { intensityOf, stake, visibleCoins } from './grade.ts';
-import { coinTimes } from './openingFx.ts';
+import { coinTimes, trapDiscTimes } from './openingFx.ts';
 
 export type FeelEvent =
   | { readonly type: 'sell'; readonly layer: number; readonly gain: Num }
@@ -41,6 +46,22 @@ export type FeelEvent =
     }
   | { readonly type: 'orderLeft' }
   | { readonly type: 'paint'; readonly layer: number }
+  | {
+      readonly type: 'trapDisc';
+      readonly layer: number;
+      readonly index: number;
+      readonly count: number;
+      readonly last: boolean;
+    }
+  | { readonly type: 'peek'; readonly layer: number; readonly content: Content }
+  | { readonly type: 'purchase'; readonly id: string; readonly price: Num }
+  | {
+      readonly type: 'orderStamp';
+      readonly layer: number;
+      readonly gain: Num;
+      readonly mult: number;
+      readonly golden: boolean;
+    }
   | { readonly type: 'openStart'; readonly layer: number; readonly stake: number }
   | {
       readonly type: 'impact';
@@ -54,7 +75,7 @@ export type FeelEvent =
       readonly content: Content;
       readonly intensity: number;
     }
-  | { readonly type: 'emptyLand'; readonly layer: number }
+  | { readonly type: 'emptyLand'; readonly layer: number; readonly painted: boolean }
   | { readonly type: 'trap'; readonly layer: number; readonly amount: Num }
   | {
       readonly type: 'coinHit';
@@ -77,6 +98,9 @@ export interface CoinProgress {
   readonly arrived: number;
   readonly count: number;
   readonly amount: Num | null;
+  /** Piège : disques déjà partis du compteur et nombre de disques (0 hors piège). */
+  readonly departed: number;
+  readonly trapCount: number;
 }
 
 export interface FeelEvents {
@@ -97,6 +121,9 @@ interface Flags {
   allArrived: boolean;
   hits: boolean[];
   arrived: number;
+  stamped: boolean;
+  discs: boolean[];
+  departed: number;
 }
 
 function freshFlags(): Flags {
@@ -108,6 +135,9 @@ function freshFlags(): Flags {
     allArrived: false,
     hits: [],
     arrived: 0,
+    stamped: false,
+    discs: [],
+    departed: 0,
   };
 }
 
@@ -117,13 +147,26 @@ export function createFeelEvents(): FeelEvents {
   let flags = freshFlags();
   let currentCount = 0;
   let currentAmount: Num | null = null;
+  let currentTrapCount = 0;
   /** Compteurs de la partie déjà annoncés (null avant la première image : on n'annonce pas le passé). */
   let seenLeft: number | null = null;
   let seenPaints = 0;
+  let seenPurchases = 0;
+  let seenPeek: string | null = null;
 
   /** Annonce tout ce qui est échu à `t` ticks de la phase ; `done` = la phase est finie, on annonce le reste. */
   function scan(phase: Phase, t: number, done: boolean): void {
     if (phase.kind === 'selling') {
+      if (phase.delivery !== null && !flags.stamped && (done || t >= phase.duration)) {
+        flags.stamped = true;
+        out.push({
+          type: 'orderStamp',
+          layer: phase.slot.doll.layer,
+          gain: phase.gain,
+          mult: phase.delivery.mult,
+          golden: phase.delivery.painted,
+        });
+      }
       if (!flags.start) {
         flags.start = true;
         out.push({ type: 'sell', layer: phase.slot.doll.layer, gain: phase.gain });
@@ -161,7 +204,7 @@ export function createFeelEvents(): FeelEvents {
     if (content.kind === 'empty') {
       if (!flags.land && (done || t - revealAt >= EMPTY_FX.dropSeconds * TICKS_PER_SECOND)) {
         flags.land = true;
-        out.push({ type: 'emptyLand', layer });
+        out.push({ type: 'emptyLand', layer, painted: phase.painted });
       }
       return;
     }
@@ -169,6 +212,23 @@ export function createFeelEvents(): FeelEvents {
       if (!flags.land && (done || t >= revealAt)) {
         flags.land = true;
         out.push({ type: 'trap', layer, amount: content.amount });
+      }
+      // Chaque disque qui quitte le compteur est annoncé à son départ (le compteur « paie » disque par disque).
+      const discs = TRAP_FX.discs;
+      currentTrapCount = discs;
+      if (flags.discs.length !== discs) flags.discs = new Array<boolean>(discs).fill(false);
+      for (let i = 0; i < discs; i++) {
+        if (flags.discs[i] === true) continue;
+        if (!done && t - revealAt < trapDiscTimes(i, discs, tl).depart) continue;
+        flags.discs[i] = true;
+        flags.departed++;
+        out.push({
+          type: 'trapDisc',
+          layer,
+          index: i,
+          count: discs,
+          last: flags.departed === discs,
+        });
       }
       return;
     }
@@ -205,6 +265,20 @@ export function createFeelEvents(): FeelEvents {
       if (seenLeft === null) {
         seenLeft = game.orders.left;
         seenPaints = game.paint.uses;
+        seenPurchases = game.purchased.length;
+        seenPeek = game.peekedKey;
+      }
+      if (game.peekedKey !== seenPeek) {
+        seenPeek = game.peekedKey;
+        const slot = readableSlot(game);
+        if (game.peekedKey !== null && slot !== null) {
+          out.push({ type: 'peek', layer: slot.doll.layer, content: slot.doll.content });
+        }
+      }
+      while (game.purchased.length > seenPurchases) {
+        const id = game.purchased[seenPurchases++]!;
+        const item = SHOP.find((candidate) => candidate.id === id);
+        out.push({ type: 'purchase', id, price: num(item === undefined ? 0 : item.price) });
       }
       if (game.paint.uses > seenPaints) {
         seenPaints = game.paint.uses;
@@ -223,6 +297,7 @@ export function createFeelEvents(): FeelEvents {
         flags = freshFlags();
         currentCount = 0;
         currentAmount = null;
+        currentTrapCount = 0;
       }
       if (phase.kind === 'selling' || phase.kind === 'opening') {
         scan(phase, phaseTime(phase, alpha), false);
@@ -230,7 +305,13 @@ export function createFeelEvents(): FeelEvents {
       return out;
     },
     progress(): CoinProgress {
-      return { arrived: flags.arrived, count: currentCount, amount: currentAmount };
+      return {
+        arrived: flags.arrived,
+        count: currentCount,
+        amount: currentAmount,
+        departed: flags.departed,
+        trapCount: currentTrapCount,
+      };
     },
   };
 }

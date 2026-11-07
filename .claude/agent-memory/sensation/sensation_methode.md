@@ -20,3 +20,8 @@ Erreurs et corrections
 - Ressort du compteur : une impulsion par pièce sature ; simuler en Node avant de régler.
 - Heredoc Bash avec accents/apostrophes/`${}` échoue (le shell interprète) : outil Write ou Edit ; `rm -rf` refusé : ne pas contourner.
 - Raccourcir le vide (`emptyHold` 0.8 → 0.4) fait passer le critère 7 du simulateur (socle vide 4,1 → 5,2 %) : toute durée de `DURATIONS` touche l'économie, lancer `npm run sim` ; correctif trouvé = tapis 3,65 → 3,6 (fiche boucle-de-base dit 3,65 : à valider par le chef/l'équilibreur).
+
+Étape 4 (nouveautés)
+- Méthode : état de jeu posé en page (`window.__matriochka.game` : phase `choice`, `purchased.push`, `game.money.constructor` pour Decimal) + `KeyboardEvent` sur `window` : une capture par scénario, planche Pillow `py sheet.py` avec recadrage. Marche très bien, pas besoin de graine.
+- Compteur qui « paie » : le core retire l'amende à la révélation, l'affichage ajoute `heldBackLoss` qui décroît à chaque disque parti (événement `trapDisc`) ; achat : `rollingPrice`. Tampon « Livré » synchronisé par un compteur dans `JuiceFrame` (`orderStamp`), la carte garde l'ancienne commande pendant le vol.
+- Erreurs : heredoc Bash avec apostrophes dans un script JS échoue encore (utiliser Write/Edit) ; `python -` sans entrée bloque (TaskStop) ; `\`` copié dans un commentaire via Edit reste littéral.

@@ -193,6 +193,24 @@ export const TRAP_FX = {
   arcHeight: 0.8,
   /** Éclats du nuage à l'apparition du ressort. */
   puff: { count: 8, size: 0.16, speed: 0.5, rise: 0.4, gravity: -0.2, life: 0.7 },
+  /**
+   * « Boing » : le ressort jaillit vite (part de la révélation), puis sa longueur oscille (dépassement en part de la
+   * longueur, décroissance en 1/s, fréquence en Hz) pendant que la tête s'allonge / s'écrase (part, volume gardé).
+   */
+  riseShare: 0.4,
+  boingOvershoot: 0.4,
+  boingDecay: 4.5,
+  boingHz: 3.4,
+  headStretch: 0.3,
+  /** Chaque disque qui quitte le compteur : coup vers le bas du ressort du compteur (négatif) et lueur « danger ». */
+  counterDip: 0.5,
+  dangerGlow: 1,
+  /** Mélange maximal de la couleur « danger » dans le fond du compteur (0 à 1) : le texte reste lisible. */
+  dangerMix: 0.45,
+  /** Secousse de la caméra au jaillissement (en plus de l'affaissement). */
+  popShake: 0.02,
+  /** Éclair « danger » très discret (opacité) au jaillissement. */
+  popFlash: 0.04,
 } as const;
 
 /** Trésor du cœur : le plus fort de tout le jeu, et le seul à utiliser la couleur « rare ». */
@@ -396,3 +414,107 @@ export const PARTICLES = {
 
 /** Intensité d'accessibilité par défaut (0 à 1) : secousse (caméra, rebond du compteur) et éclair (éclair, lueurs). */
 export const ACCESS_DEFAULTS = { shake: 1, flash: 1 } as const;
+
+// ---------------------------------------------------------------------------------------------------------------
+// Étape 4 : sensation des nouveautés (loupe, commande livrée, peinture dorée, achat). Plages de départ, à régler.
+// Aucune de ces valeurs ne change une durée de la chronologie (DURATIONS) : aucun temps de décision rallongé.
+// ---------------------------------------------------------------------------------------------------------------
+
+/**
+ * Loupe : la moitié haute devient translucide (opacité finale, durée du fondu) et laisse voir une silhouette du
+ * contenu (petite poupée, tas de disques, ressort) ; une lentille (anneau + manche) apparaît devant la poupée, balaie
+ * un peu, puis disparaît. Tailles en part de la hauteur de la poupée regardée.
+ */
+export const PEEK_FX = {
+  ghostOpacity: 0.28,
+  ghostSeconds: 0.2,
+  /** Silhouette : échelle de la petite poupée, hauteur de son pied au-dessus de la coupe, flottement (hauteur, Hz). */
+  dollScale: 0.36,
+  lift: 0.04,
+  bob: 0.012,
+  bobHz: 1.3,
+  /** Disques : rayon (part de la hauteur de poupée), nombre maximal, pile (épaisseur relative), rotation (rad/s). */
+  coinRadius: 0.1,
+  coinsMax: 5,
+  coinSpin: 1.2,
+  /** Ressort comprimé : échelle (part de la hauteur) et longueur et oscillation (Hz, amplitude en part de la longueur). */
+  trapScale: 1,
+  trapCoil: 0.2,
+  trapHz: 3,
+  trapAmp: 0.12,
+  /** Lentille : rayon, épaisseur du tore, longueur du manche, avance vers la caméra (parts de la hauteur). */
+  lensRadius: 0.3,
+  lensTube: 0.03,
+  lensHandle: 0.3,
+  lensFront: 0.45,
+  lensLift: 0.22,
+  lensTilt: 1.5,
+  /** Lentille : arrivée (s, avec dépassement), durée totale (s), balayage latéral (part de la hauteur, Hz). */
+  lensIn: 0.16,
+  lensOvershoot: 1.18,
+  lensSeconds: 0.7,
+  lensSweep: 0.14,
+  lensSweepHz: 1.4,
+  lensOpacity: 0.95,
+  /** Étincelles au moment de regarder : nombre, taille. */
+  sparkles: { count: 7, size: 0.045 },
+} as const;
+
+/**
+ * Commande livrée : la poupée file vers la carte (arc, rotation en tours, échelle d'arrivée), puis le tampon « Livré »
+ * tombe sur la carte et le montant arrive au compteur. Graduation par le multiplicateur de la commande (de 1 au
+ * maximum `multMax`) : plus il est grand, plus il y a d'éclats et de secousse ; une commande dorée a sa gerbe or.
+ * `targetNdc` : repli (écran normalisé) tant que l'interface n'a pas donné la position réelle de la carte.
+ */
+export const DELIVERY_FX = {
+  targetNdc: [-0.72, 0.72],
+  arcHeight: 0.9,
+  spinTurns: 0.75,
+  endScale: 0.18,
+  flightPower: 2,
+  multMax: 4,
+  /** Éclats à l'arrivée sur la carte : nombre à mult 1 et au maximum, taille, supplément des commandes dorées. */
+  particlesMin: 6,
+  particlesMax: 16,
+  particleSize: 0.06,
+  goldenExtra: 8,
+  /** Secousse de la caméra à l'arrivée (à mult 1 et au maximum) et éclair or d'une commande dorée. */
+  shakeMin: 0.01,
+  shakeMax: 0.04,
+  goldenFlash: 0.1,
+  /** Coup de ressort du compteur à l'arrivée du montant (à mult 1 et au maximum). */
+  counterKickMin: 1,
+  counterKickMax: 2.4,
+  /** Taille du « +N × M » (multiple de la police de base) à mult 1 et au maximum. */
+  amountScaleMin: 1.15,
+  amountScaleMax: 1.6,
+} as const;
+
+/**
+ * Peinture dorée : un anneau d'or balaie la poupée du haut vers le bas (durée, épaisseur, marge au-dessus de la
+ * silhouette) ; la moitié haute passe à l'or dès le début (`upperAt`, part du balayage), la moitié basse quand
+ * l'anneau passe la coupe. Une brillance (émissive) retombe ensuite. Écailles d'or d'un vide peint : nombre, taille.
+ */
+export const PAINT_FX = {
+  sweepSeconds: 0.35,
+  ringTube: 0.035,
+  ringMargin: 0.04,
+  ringOpacity: 0.95,
+  /** Part de la hauteur couverte par l'anneau (il s'arrête près du pied). */
+  sweepSpan: 0.95,
+  upperAt: 0.08,
+  glintStrength: 0.55,
+  glintSeconds: 0.6,
+  sparkles: { count: 12, size: 0.05 },
+  flash: 0.08,
+  punch: 0.015,
+  flakes: { count: 18, size: 0.1 },
+} as const;
+
+/** Achat : le compteur descend en roulant (s), coup de ressort vers le bas du compteur (négatif). */
+export const PURCHASE_FX = {
+  rollSeconds: 0.45,
+  counterDip: 1.5,
+  /** Paliers du compteur qui roule (le texte n'est réécrit que lorsque la valeur change). */
+  rollSteps: 24,
+} as const;

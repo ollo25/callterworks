@@ -15,6 +15,8 @@
 
 - developpeur, 4b : carnet de commandes (src/core/orders.ts, flux de hasard à part), peinture dorée (touche P, pots, × 3 sur la chaîne), commandes dorées, boutique complète (sans tapis express). Peinture lisible sans couleur : rayures obliques, badge « [× 3] ». Carte de commande en haut à gauche.
 
+- sensation, étape 4 : piège (ressort « boing », compteur qui baisse disque par disque), loupe (moitié haute translucide, silhouette du contenu, lentille), commande livrée (poupée qui file vers la carte, tampon LIVRÉ, gradué × 1 à × 4), peinture (anneau d'or qui descend), achat (tampon ACHETÉ, compteur qui roule). Événements ajoutés : trapDisc, peek, purchase, orderStamp ; emptyLand.painted. Appels de rendu 13 au repos, 22 max ; 0 erreur console ; 270 tests.
+
 ## Problèmes rencontrés
 
 - Relecteur 4a : 6 écarts (matériau du piège hors style, seuils du simulateur en dur, « −N » du piège faux si achat pendant l'ouverture, docs). Corrigés : perte calculée et retirée à la révélation (`phase.loss`), affichée telle quelle ; test d'achat avant/après révélation.

@@ -92,3 +92,44 @@ export const UI_FLOAT = {
 
 /** Bulle « Dedans » après une vente : pixels par unité de hauteur de poupée (silhouette), largeur relative. */
 export const UI_BUBBLE = { pxPerUnit: 70, widthRatio: 0.76 } as const;
+
+/**
+ * Tampon « Livré » sur la carte de commande : il tombe (échelle de départ, inclinaison finale en degrés), dépasse
+ * un peu sa taille, puis se pose (durée en s, part de la durée au dépassement, échelle du dépassement, bordure en px).
+ * La carte fait un petit rebond au même instant (échelle).
+ */
+export const UI_STAMP = {
+  fromScale: 2.6,
+  tiltDegrees: -7,
+  seconds: 0.32,
+  overshootAt: 55,
+  overshootScale: 0.92,
+  settleAt: 78,
+  settleScale: 1.06,
+  border: 3,
+  cardBump: 1.07,
+  cardBumpSeconds: 0.3,
+  /** Le tampon grossit avec la graduation de la commande (de 0 à 1) : échelle finale en plus. */
+  gradeScale: 0.25,
+  /** Client parti : discret, la carte glisse (px) et s'estompe sans tampon. */
+  leaveSlidePx: 16,
+  leaveSeconds: 1.2,
+  /** Sûreté : au bout de ce délai (s), le tampon tombe même si l'événement d'arrivée n'est pas venu. */
+  waitSeconds: 1.2,
+} as const;
+
+/** « −N » du piège : secousse horizontale amortie (amplitude en px, durée en s, nombre d'allers-retours). */
+export const UI_LOSS_SHAKE = { px: 7, seconds: 0.55, swings: 4 } as const;
+
+/**
+ * Achat en boutique : la carte achetée se tamponne « Acheté » (même chute que le tampon de commande), reste un
+ * instant, puis monte et s'efface (durée totale en s, part où elle commence à partir, montée en px).
+ */
+export const UI_PURCHASE = {
+  seconds: 0.9,
+  stampAt: 18,
+  leaveFrom: 55,
+  risePx: 36,
+  stampFont: 26,
+  tiltDegrees: -9,
+} as const;

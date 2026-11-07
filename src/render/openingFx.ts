@@ -3,18 +3,24 @@
 // Réglages dans data/feel.ts.
 import type { Content } from '../core/doll.ts';
 import { ticksFor, type OpeningTimeline } from '../core/game.ts';
+import { num, type Num } from '../core/numbers.ts';
 import { MAX_LAYER } from '../data/balance.ts';
+import { DOLL_CUT } from '../data/board.ts';
 import {
   AMPLITUDES,
   ANTICIPATION,
   COIN_FLIGHT,
+  DELIVERY_FX,
   DURATIONS,
   EMPTY_FX,
   EMPTY_HEART_FX,
+  PAINT_FX,
+  PEEK_FX,
+  PURCHASE_FX,
   TRAP_FX,
 } from '../data/feel.ts';
 import { TICKS_PER_SECOND } from '../data/timing.ts';
-import { clamp01, impactFor, stake } from './grade.ts';
+import { clamp01, impactFor, lerp, stake } from './grade.ts';
 
 const DEG = Math.PI / 180;
 
@@ -170,4 +176,123 @@ export function coinTimes(
   const burstStart = wave * gap;
   const flightStart = burstStart + tl.reveal + offset;
   return { wave, burstStart, flightStart, arrive: flightStart + (flightSpan - spread) };
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Étape 4 : fonctions pures de la sensation des nouveautés (piège, loupe, commande livrée, peinture, achat).
+// ---------------------------------------------------------------------------------------------------------------
+
+/** « Boing » du ressort du piège à `since` ticks de la révélation : `grow` (0..1) sort, `wobble` oscille ensuite. */
+export function trapBoing(since: number, tl: OpeningTimeline): { grow: number; wobble: number } {
+  const riseTicks = Math.max(1, tl.reveal * TRAP_FX.riseShare);
+  const grow = easeOut(clamp01(since / riseTicks));
+  if (since < riseTicks) return { grow, wobble: 0 };
+  const seconds = (since - riseTicks) / TICKS_PER_SECOND;
+  const wobble =
+    TRAP_FX.boingOvershoot *
+    Math.exp(-TRAP_FX.boingDecay * seconds) *
+    Math.sin(2 * Math.PI * TRAP_FX.boingHz * seconds);
+  return { grow, wobble };
+}
+
+/**
+ * Part de l'amende encore affichée au compteur : le core retire tout à la révélation, mais chaque disque qui quitte
+ * le compteur « emporte » sa part. À l'arrivée du dernier disque il ne reste rien (jamais de reste d'arrondi).
+ */
+export function heldBackLoss(loss: Num, departed: number, count: number): Num {
+  if (count <= 0 || departed >= count || !loss.gt(0)) return num(0);
+  return loss
+    .mul(num(count - departed))
+    .div(num(count))
+    .floor();
+}
+
+/** Prix d'un achat encore affiché au compteur, `age` secondes après l'achat : le compteur roule jusqu'au vrai montant. */
+export function rollingPrice(price: Num, age: number): Num {
+  const left = 1 - clamp01(age / PURCHASE_FX.rollSeconds);
+  if (left <= 0) return num(0);
+  const step = Math.ceil(left * PURCHASE_FX.rollSteps) / PURCHASE_FX.rollSteps;
+  return price.mul(num(step)).floor();
+}
+
+/** Rayon de la silhouette de la poupée (hauteur normalisée 0..1, profil par défaut), par interpolation. */
+export function profileRadius(profile: readonly (readonly [number, number])[], y: number): number {
+  const target = clamp01(y);
+  for (let i = 1; i < profile.length; i++) {
+    const [r0, y0] = profile[i - 1]!;
+    const [r1, y1] = profile[i]!;
+    if (target <= y1) return y1 === y0 ? r1 : r0 + ((r1 - r0) * (target - y0)) / (y1 - y0);
+  }
+  return profile.at(-1)![0];
+}
+
+/** Opacité de la moitié haute d'une poupée regardée : de 1 (opaque) à `PEEK_FX.ghostOpacity`. */
+export function peekOpacity(age: number): number {
+  return lerp(1, PEEK_FX.ghostOpacity, clamp01(age / PEEK_FX.ghostSeconds));
+}
+
+/** Lentille de la loupe `age` secondes après l'appui : échelle (avec dépassement), balayage latéral, opacité. */
+export function lensPose(age: number): {
+  visible: boolean;
+  scale: number;
+  sweep: number;
+  opacity: number;
+} {
+  if (age < 0 || age >= PEEK_FX.lensSeconds)
+    return { visible: false, scale: 0, sweep: 0, opacity: 0 };
+  const u = clamp01(age / PEEK_FX.lensIn);
+  // Arrivée : de 0 au dépassement, puis retour à 1 (même ressort amorti que le reste).
+  const scale =
+    u < 1
+      ? easeOut(u) * PEEK_FX.lensOvershoot
+      : 1 + (PEEK_FX.lensOvershoot - 1) * spring(age - PEEK_FX.lensIn, 14, 2.5);
+  const out = clamp01((PEEK_FX.lensSeconds - age) / (PEEK_FX.lensSeconds * 0.35));
+  return {
+    visible: true,
+    scale,
+    sweep: Math.sin(2 * Math.PI * PEEK_FX.lensSweepHz * age) * PEEK_FX.lensSweep,
+    opacity: PEEK_FX.lensOpacity * out,
+  };
+}
+
+/** Pose de la poupée livrée à une commande, `p` = avancement de la vente (0..1) : trajet, arc, rotation, échelle. */
+export function deliveryPose(p: number): {
+  travel: number;
+  arc: number;
+  spin: number;
+  scale: number;
+} {
+  const u = clamp01(p);
+  const travel = u ** DELIVERY_FX.flightPower;
+  return {
+    travel,
+    arc: 4 * u * (1 - u),
+    spin: travel * DELIVERY_FX.spinTurns * Math.PI * 2,
+    scale: lerp(1, DELIVERY_FX.endScale, travel),
+  };
+}
+
+/** Graduation d'une commande livrée : 0 (multiplicateur 1) à 1 (`DELIVERY_FX.multMax`). */
+export function deliveryGrade(mult: number): number {
+  return clamp01((mult - 1) / Math.max(1e-9, DELIVERY_FX.multMax - 1));
+}
+
+/** Pinceau d'or `age` secondes après la peinture : moitiés déjà dorées, position de l'anneau (0 haut → 1 bas), brillance. */
+export function paintLook(age: number): {
+  sweeping: boolean;
+  upper: boolean;
+  lower: boolean;
+  ring: number;
+  glint: number;
+} {
+  const u = clamp01(age / PAINT_FX.sweepSeconds);
+  const ring = u * PAINT_FX.sweepSpan;
+  // La coupe est à la hauteur DOLL_CUT (depuis le pied) : l'anneau la passe quand il est descendu sous cette hauteur.
+  const lower = u >= 1 || 1 - ring <= DOLL_CUT;
+  const glint =
+    age < 0
+      ? 0
+      : PAINT_FX.glintStrength *
+        clamp01(1 - (age - PAINT_FX.sweepSeconds * 0.5) / PAINT_FX.glintSeconds);
+  return { sweeping: age >= 0 && u < 1, upper: u >= PAINT_FX.upperAt, lower, ring, glint };
 }

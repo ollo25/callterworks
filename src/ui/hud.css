@@ -367,3 +367,89 @@
   font-size: 0.55em;
   font-weight: 700;
 }
+
+/* Compteur : lueur « danger » quand un disque du piège le quitte (le mélange est borné : le texte reste lisible). */
+.hud .counter {
+  background: color-mix(
+    in srgb,
+    var(--danger) calc(var(--danger-glow, 0) * var(--danger-mix)),
+    color-mix(in srgb, var(--reward) calc(var(--glow, 0) * 100%), var(--ui-panel))
+  );
+}
+
+/* « −N » du piège : secousse amortie. */
+.hud .float .loss-shake {
+  display: inline-block;
+  animation: hud-loss-shake var(--loss-shake) linear both;
+}
+
+/* Commande livrée : la carte garde l'ancienne commande (atténuée), un tampon « Livré » tombe dessus, la carte rebondit. */
+.hud .order .order-in {
+  position: relative;
+}
+.hud .order.delivered .order-in > :not(.order-stamp) {
+  opacity: 0.45;
+}
+.hud .order .order-stamp {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  padding: 2px 16px;
+  font-size: var(--fs-order);
+  font-weight: 900;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  background: var(--ui-panel);
+  border: var(--stamp-border) solid var(--ui-text);
+  border-radius: var(--ui-button-radius);
+  animation: hud-stamp var(--stamp-seconds) ease-out both;
+}
+.hud .order .order-stamp.gold {
+  background: var(--gold);
+}
+.hud .order.bump {
+  animation: hud-card-bump var(--card-bump-seconds) ease-out;
+}
+/* Client parti : discret, sans tampon. */
+.hud .order.left .order-in {
+  animation: hud-leave var(--leave-seconds) ease-in forwards;
+  font-weight: 400;
+}
+
+/* Achat : la carte achetée est copiée sur place, tamponnée « Acheté », puis monte et s'efface. */
+.hud .purchase-ghost {
+  position: absolute;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  overflow: visible;
+  animation: hud-purchase var(--purchase-seconds) ease-in both;
+}
+.hud .purchase-ghost .name {
+  font-size: var(--fs-shop-name);
+  font-weight: 700;
+}
+.hud .purchase-ghost .effect {
+  font-size: var(--fs-shop-effect);
+}
+.hud .purchase-ghost .price {
+  font-size: var(--fs-shop-price);
+  font-weight: 700;
+}
+.hud .purchase-stamp {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  padding: 2px 18px;
+  font-size: var(--fs-purchase-stamp);
+  font-weight: 900;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  background: var(--ui-panel);
+  border: var(--stamp-border) solid var(--ui-text);
+  border-radius: var(--ui-button-radius);
+  opacity: 0;
+  animation: hud-purchase-stamp var(--stamp-seconds) ease-out both;
+}
