@@ -12,13 +12,15 @@ import {
 } from 'three';
 import { BUMP_REPEAT, DOLL_PROFILE } from '../data/board.ts';
 import type { StyleSpec, SurfaceSpec } from '../data/styles/types.ts';
-import { paintBump, paintDoll, paintGround, toonGradient } from './paint.ts';
+import { paintBump, paintDoll, paintGround, paintStripes, toonGradient } from './paint.ts';
 
 export interface StyleKit {
   readonly style: StyleSpec;
   readonly floor: Material;
   /** Corps de la poupée (peint si le style a une peinture). */
   readonly doll: Material;
+  /** Corps d'une poupée peinte en or (rayures obliques sur la peinture du style). */
+  readonly dollGold: Material;
   /** Pastilles de note. */
   readonly dot: Material;
   /** Billes en relief de la tête (couleurs par sommet). */
@@ -129,6 +131,15 @@ export function createStyleKit(style: StyleSpec): StyleKit {
     map: dollMap,
     bumpMap: bumpCopy(BUMP_REPEAT.doll),
   });
+  const goldMap =
+    dollStyle.paint === null
+      ? keep(paintStripes(palette.doll, palette.gold, palette.dollDot))
+      : keep(paintDoll(dollStyle.paint, dollStyle.profile ?? DOLL_PROFILE, palette.gold));
+  const dollGold = material(surfaces.doll, {
+    color: 0xffffff,
+    map: goldMap,
+    bumpMap: bumpCopy(BUMP_REPEAT.doll),
+  });
   const dot = material({ ...surfaces.doll, bump: 0 }, { color: palette.dollDot });
   const bead = material({ ...surfaces.doll, bump: 0 }, { color: 0xffffff, vertexColors: true });
   const pedestal = material(surfaces.pedestal, {
@@ -166,6 +177,7 @@ export function createStyleKit(style: StyleSpec): StyleKit {
     style,
     floor,
     doll,
+    dollGold,
     dot,
     bead,
     pedestal,

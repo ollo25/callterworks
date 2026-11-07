@@ -23,6 +23,7 @@ export const PAPIER: StyleSpec = {
     uiButtonDisabled: 0xe6dcc6,
     uiBar: 0x1b2440,
     uiDoll: 0x1f8a8a,
+    gold: 0xd9a21b,
     reward: 0xffc400,
     rare: 0x7a3fd1,
     danger: 0xe12d2d,

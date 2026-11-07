@@ -24,7 +24,19 @@ export const UI_SIZES = {
   peekWidth: 160,
   peekFont: 17,
   tipFont: 15,
+  /** Carte de commande (≥ 360 × 64 px) : titre, ligne « couche / × M » (≥ 16 px), délai (≥ 12 px). */
+  orderWidth: 360,
+  orderFont: 18,
+  orderSubFont: 16,
+  orderLeftFont: 13,
+  /** Bouton Peindre (≥ 120 × 56 px, texte ≥ 16 px), pots et recharge (≥ 12 px). */
+  paintWidth: 132,
+  paintFont: 17,
+  paintSubFont: 12,
 } as const;
+
+/** Carte de commande : durée (s) du message « Livré » ou « Le client est parti » avant le retour de la carte. */
+export const UI_ORDER = { noticeSeconds: 1.6 } as const;
 
 /** Barre « prochaine livraison » : largeur et hauteur (px). */
 export const UI_BAR = { width: 180, height: 8 } as const;

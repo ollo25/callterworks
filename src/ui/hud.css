@@ -214,7 +214,7 @@
 /* Boutique (en bas à droite : à gauche elle cacherait la file de poupées) : carte achetable = contour plein ET texte « Acheter N » ; trop chère = contour fin ET « encore N ». */
 .hud .shop {
   position: absolute;
-  right: 24px;
+  right: 14px;
   bottom: 28px;
   display: flex;
   flex-direction: column;
@@ -291,4 +291,75 @@
   animation-name: hud-bubble;
   animation-timing-function: linear;
   animation-fill-mode: both;
+}
+
+/* Carte de commande (sous le compteur) : jamais la couleur seule. Dorée = bordure à rayures ET mot « dorée » ;
+   poupée qui correspond = contour épais qui pulse ET marque « ✓ » sur l'étiquette. */
+.hud .order {
+  position: absolute;
+  top: 84px;
+  left: 20px;
+  width: var(--order-width);
+  box-sizing: border-box;
+}
+.hud .order .order-in {
+  min-height: 52px;
+  line-height: 1.25;
+}
+.hud .order .order-title {
+  font-size: var(--fs-order);
+  font-weight: 700;
+}
+.hud .order .order-sub {
+  font-size: var(--fs-order-sub);
+  font-weight: 700;
+}
+.hud .order .order-left {
+  font-size: var(--fs-order-left);
+}
+.hud .order.golden {
+  padding: 5px;
+  background: repeating-linear-gradient(135deg, var(--gold) 0 8px, var(--ui-border) 8px 12px);
+  border-radius: var(--ui-panel-radius);
+}
+.hud .order.match .order-in {
+  border-width: 5px;
+  animation: hud-order-pulse 0.9s ease-in-out infinite alternate;
+}
+@keyframes hud-order-pulse {
+  from {
+    transform: scale(1);
+  }
+  to {
+    transform: scale(1.03);
+  }
+}
+
+/* « Livrer » : contour double. */
+.hud button.deliver {
+  border-style: double;
+  border-width: 6px;
+}
+
+/* Peinture dorée : à droite d'« Ouvrir ». */
+.hud button.paint {
+  position: absolute;
+  left: 100%;
+  margin-left: 8px;
+  width: var(--paint-width);
+  font-size: var(--fs-paint);
+  white-space: nowrap;
+}
+.hud button.paint .pots {
+  font-size: var(--fs-button-sub);
+  font-weight: 400;
+}
+.hud button.paint .sub {
+  font-size: var(--fs-paint-sub);
+}
+
+/* Multiplicateur après un montant (« × 3 », « × 2 »). */
+.hud .float .mult {
+  font-size: 0.55em;
+  font-weight: 700;
 }

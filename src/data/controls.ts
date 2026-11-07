@@ -1,10 +1,11 @@
 // Touches associées aux actions (valeurs de KeyboardEvent.code). Données pures.
-// Manette (plus tard) : A = ouvrir, X = vendre. Loupe : L ; boutique : touches 1, 2, 3 (les 3 articles montrés).
+// Manette (plus tard) : A = ouvrir, X = vendre. Loupe : L ; peinture dorée : P ; boutique : touches 1, 2, 3 (les 3 articles montrés).
 
 export const KEYS = {
   sell: ['KeyV', 'ArrowLeft'],
   open: ['Space', 'KeyO', 'ArrowRight'],
   peek: ['KeyL'],
+  paint: ['KeyP'],
   /** Dans l'ordre : article 1, 2, 3 de la boutique. */
   buy: ['Digit1', 'Digit2', 'Digit3'],
 } as const;

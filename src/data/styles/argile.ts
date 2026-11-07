@@ -23,6 +23,7 @@ export const ARGILE: StyleSpec = {
     uiButtonDisabled: 0xe3dccd,
     uiBar: 0x4a3f5a,
     uiDoll: 0x3fa7e0,
+    gold: 0xd9a21b,
     reward: 0xffd21f,
     rare: 0x8a4fe0,
     danger: 0xe53935,

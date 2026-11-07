@@ -1,31 +1,44 @@
 // Critères P0 à P7 de la progression (fiche docs/mecaniques/progression-15-min.md §6.4) et suite de parties qui les mesure.
-// 4a : seuls les critères calculables avec le piège, la boutique, le tapis rapide et la loupe sont évalués ;
-// ceux qui dépendent des commandes, de la peinture ou des commandes dorées (4b) sont marqués « non évalué ».
+// 4b : tous les critères sont évalués (loupe, carnet, peinture, commandes dorées). « non évalué » reste possible
+// pour D1 quand les parties de comparaison de la peinture ne sont pas fournies.
+import { roundHalfUp } from '../core/numbers.ts';
 import {
   DELIVERY,
   LOUPE,
+  NOTES,
+  ORDERS,
+  PAINT,
   PLAYER_PROFILES,
   PROGRESS_CRITERIA,
   SIM,
   SIM_PROGRESS,
 } from '../data/balance.ts';
-import { LOUPE_ID } from '../data/shop.ts';
+import {
+  GOLDEN_ORDERS_ID,
+  LOUPE_ID,
+  ORDERS_ID,
+  PATIENT_ORDERS_ID,
+  PAINT_ID,
+  SECOND_POT_ID,
+  SHOP,
+} from '../data/shop.ts';
 import { TICKS_PER_SECOND } from '../data/timing.ts';
 import {
   buyTick,
   earnedBetween,
   idleShareBetween,
+  runProgress,
   runSeeds,
   type ProfileName,
   type ProgressReport,
   type Policy,
 } from './progress.ts';
-import { optimalTable, peekGainTable } from './strategies.ts';
+import { bestValue, optimalTable, peekGainTable } from './strategies.ts';
 
 export interface ProgressCriterion {
   readonly id: string;
   readonly title: string;
-  /** null = non évalué (dépend de l'étape 4b). */
+  /** null = non évalué (données manquantes). */
   readonly ok: boolean | null;
   readonly detail: string;
 }
@@ -40,8 +53,11 @@ export interface Series {
 
 export type Suite = Record<string, Series>;
 
-/** Articles de la loupe : retirés ensemble pour la mesure « sans cet outil ». */
+/** Articles retirés ensemble pour la mesure « sans cet outil » (l'outil et ce qui n'a de sens qu'avec lui). */
 export const LOUPE_ITEMS = [LOUPE_ID, 'loupe-recharge', 'loupe-grande'] as const;
+export const ORDER_ITEMS = [ORDERS_ID, GOLDEN_ORDERS_ID, PATIENT_ORDERS_ID] as const;
+export const PAINT_ITEMS = [PAINT_ID, SECOND_POT_ID, GOLDEN_ORDERS_ID] as const;
+export const NOVELTIES = [LOUPE_ID, ORDERS_ID, PAINT_ID, GOLDEN_ORDERS_ID] as const;
 
 const TICKS_MIN = TICKS_PER_SECOND * 60;
 
@@ -74,6 +90,9 @@ export function runSuite(seed: number = SIM.seed): Suite {
     make('pose sans loupe', 'pose', 'optimale+', { exclude: LOUPE_ITEMS }),
     make('presse instantané', 'presse', 'optimale+', { instantWhenEmpty: true }),
     make('presse belles+ instantané', 'presse', 'belles+', { instantWhenEmpty: true }),
+    make('pose sans commandes', 'pose', 'optimale+', { exclude: ORDER_ITEMS }),
+    make('pose sans peinture', 'pose', 'optimale+', { exclude: PAINT_ITEMS }),
+    make('pose sans dorées', 'pose', 'optimale+', { exclude: [GOLDEN_ORDERS_ID] }),
   ];
   return Object.fromEntries(series.map((s) => [s.label, s]));
 }
@@ -102,7 +121,7 @@ function earnedAtEnd(series: Series): number[] {
   return series.reports.map((r) => earnedBetween(r, 0, r.ticks));
 }
 
-export function checkProgressCriteria(suite: Suite): ProgressCriterion[] {
+export function checkProgressCriteria(suite: Suite, variants?: PaintVariants): ProgressCriterion[] {
   const out: ProgressCriterion[] = [];
   const P = PROGRESS_CRITERIA;
   const pose = suite['pose']!;
@@ -125,12 +144,28 @@ export function checkProgressCriteria(suite: Suite): ProgressCriterion[] {
     detail: `posé : médiane ${fmt(median(poseFirst))} s, pire ${fmt(worst(poseFirst))} s ; lent : médiane ${fmt(median(lentFirst))} s, pire ${fmt(worst(lentFirst))} s`,
   });
 
-  // P2 : nouveautés, 4b.
+  // P2 : nouveautés (instants 0, Loupe, Carnet, Peinture, Commandes dorées, fin) : chaque écart, pire graine.
+  const noveltyGaps = (s: Series): number[] =>
+    s.reports.map((r) => {
+      const instants = [0, ...NOVELTIES.map((id) => buyTick(r, id) ?? Infinity), r.ticks];
+      let gap = 0;
+      for (let i = 1; i < instants.length; i++)
+        gap = Math.max(gap, instants[i]! - instants[i - 1]!);
+      return seconds(gap);
+    });
+  const poseGaps = noveltyGaps(pose);
+  const lentGaps = noveltyGaps(lent);
+  const noveltyCell = (s: Series): string =>
+    NOVELTIES.map((id) => {
+      const values = s.reports.map((r) => seconds(buyTick(r, id) ?? Infinity));
+      return `${id} ${clock(median(values))}/${clock(worst(values))}`;
+    }).join(' · ');
+  const okP2 = worst(poseGaps) <= P.noveltyGapSeconds && worst(lentGaps) <= P.noveltyGapSeconds;
   out.push({
     id: 'P2',
-    title: `Nouveautés : écart ≤ ${clock(PROGRESS_CRITERIA.noveltyGapSeconds)} entre 0, Loupe, Carnet, Peinture, Commandes dorées, 15:00`,
-    ok: null,
-    detail: `non évalué en 4a (une seule nouveauté achetable) ; Loupe : médiane posé ${clock(median(pose.reports.map((r) => seconds(buyTick(r, LOUPE_ID) ?? Infinity))))}, lent ${clock(median(lent.reports.map((r) => seconds(buyTick(r, LOUPE_ID) ?? Infinity))))}`,
+    title: `Nouveautés : écart ≤ ${clock(P.noveltyGapSeconds)} entre 0, Loupe, Carnet, Peinture, Commandes dorées, 15:00 (pire graine, posé et lent)`,
+    ok: okP2,
+    detail: `plus grand écart : posé ${clock(worst(poseGaps))} (médiane ${clock(median(poseGaps))}), lent ${clock(worst(lentGaps))} (médiane ${clock(median(lentGaps))}) ; achats médiane/pire — posé : ${noveltyCell(pose)} ; lent : ${noveltyCell(lent)}`,
   });
 
   // P3 : attente sans choix.
@@ -148,7 +183,7 @@ export function checkProgressCriteria(suite: Suite): ProgressCriterion[] {
     id: 'P3',
     title: `Attente sans choix : (a) plus longue attente continue socle vide ≤ ${fmt(interval + P.idleMarginSeconds)} s, tous profils ; (b) écart entre deux achats ≤ ${clock(P.buyGapPoseSeconds)} (posé, médiane) et ≤ ${clock(P.buyGapLentSeconds)} (lent, pire)`,
     ok: okA && okB,
-    detail: `(a) ${longest.map((l) => `${l.label} ${fmt(l.seconds)} s`).join(', ')} ${okA ? 'OK' : 'ÉCHEC'} ; (b) posé ${clock(poseGap)}, lent ${clock(lentGap)} ${okB ? 'OK' : 'ÉCHEC'} (4a : 4 articles, les achats de 4b comblent les écarts)`,
+    detail: `(a) ${longest.map((l) => `${l.label} ${fmt(l.seconds)} s`).join(', ')} ${okA ? 'OK' : 'ÉCHEC'} ; (b) posé ${clock(poseGap)}, lent ${clock(lentGap)} ${okB ? 'OK' : 'ÉCHEC'}`,
   });
 
   // P4 : attente du joueur pressé après Tapis rapide.
@@ -181,40 +216,183 @@ export function checkProgressCriteria(suite: Suite): ProgressCriterion[] {
     detail: `posé ${fmt(median(earnedAtEnd(pose)), 0)} / ${fmt(median(earnedAtEnd(suite['pose belles+']!)), 0)} = ${fmt(poseRatio, 3)} ; pressé ${fmt(median(earnedAtEnd(presse)), 0)} / ${fmt(median(earnedAtEnd(suite['presse belles+']!)), 0)} = ${fmt(presseRatio, 3)}`,
   });
 
-  // P6 : chaque outil rapporte (la loupe en 4a).
-  const without = suite['pose sans loupe']!;
-  let withSum = 0;
-  let withoutSum = 0;
-  pose.reports.forEach((r, k) => {
-    const from = buyTick(r, LOUPE_ID) ?? r.ticks;
-    withSum += earnedBetween(r, from, r.ticks);
-    withoutSum += earnedBetween(without.reports[k]!, from, r.ticks);
-  });
-  const loupeGain = withSum / withoutSum - 1;
+  // P6 : chaque outil rapporte (pièces gagnées de l'achat à 15:00, contre la même partie sans l'outil).
+  const toolGain = (
+    without: Series,
+    id: string,
+  ): { gain: number; withAvg: number; withoutAvg: number } => {
+    let withSum = 0;
+    let withoutSum = 0;
+    pose.reports.forEach((r, k) => {
+      const from = buyTick(r, id) ?? r.ticks;
+      withSum += earnedBetween(r, from, r.ticks);
+      withoutSum += earnedBetween(without.reports[k]!, from, r.ticks);
+    });
+    const n = pose.reports.length;
+    return { gain: withSum / withoutSum - 1, withAvg: withSum / n, withoutAvg: withoutSum / n };
+  };
+  const gains6 = [
+    {
+      name: 'loupe',
+      id: LOUPE_ID,
+      min: P.loupeGainMin,
+      ...toolGain(suite['pose sans loupe']!, LOUPE_ID),
+    },
+    {
+      name: 'commandes',
+      id: ORDERS_ID,
+      min: P.ordersGainMin,
+      ...toolGain(suite['pose sans commandes']!, ORDERS_ID),
+    },
+    {
+      name: 'peinture',
+      id: PAINT_ID,
+      min: P.paintGainMin,
+      ...toolGain(suite['pose sans peinture']!, PAINT_ID),
+    },
+    {
+      name: 'commandes dorées',
+      id: GOLDEN_ORDERS_ID,
+      min: P.goldenGainMin,
+      ...toolGain(suite['pose sans dorées']!, GOLDEN_ORDERS_ID),
+    },
+  ];
   out.push({
     id: 'P6',
-    title: `Chaque outil rapporte (optimale+ posé, de l'achat à 15:00, contre la même partie sans l'outil) : loupe ≥ +${P.loupeGainMin * 100} % (commandes, peinture, commandes dorées : 4b)`,
-    ok: loupeGain >= P.loupeGainMin,
-    detail: `loupe ${loupeGain >= 0 ? '+' : ''}${fmt(loupeGain * 100, 1)} % (${fmt(withSum / pose.reports.length, 0)} contre ${fmt(withoutSum / pose.reports.length, 0)} pièces par partie) ; commandes, peinture, commandes dorées : non évalué en 4a`,
+    title: `Chaque outil rapporte (optimale+ posé, de l'achat à 15:00, contre la même partie sans l'outil) : ${gains6.map((g) => `${g.name} ≥ +${fmt(g.min * 100, 0)} %`).join(', ')}`,
+    ok: gains6.every((g) => g.gain >= g.min),
+    detail: gains6
+      .map(
+        (g) =>
+          `${g.name} ${g.gain >= 0 ? '+' : ''}${fmt(g.gain * 100, 1)} % (${fmt(g.withAvg, 0)} contre ${fmt(g.withoutAvg, 0)}) ${g.gain >= g.min ? 'OK' : 'ÉCHEC'}`,
+      )
+      .join(' ; '),
   });
 
-  // P7 : choix réels (calcul statique de la loupe, L1).
+  // P7 : choix réels. L1 : loupe ; C1, C2 : commandes ; D1 : peinture.
   const gains = peekGainTable(optimalTable());
   const cells = gains.flatMap((row, l) =>
     row.map((g, n) => ({ layer: l + 1, note: n + 1, gain: g.toNumber() })),
   );
   const best = cells.reduce((a, c) => (c.gain > a ? c.gain : a), 0);
   const good = cells.filter((c) => c.gain >= P.loupeCellShare * best);
+  const okL1 = good.length >= P.loupeCellsMin;
+  const orderCells = orderChoiceCells();
+  const tight = orderCells.filter((c) => c.relGap < P.orderTightGap);
+  const keep = orderCells.filter((c) => c.keepBetter);
+  const okC1 = tight.length >= P.orderTightCellsMin;
+  const okC2 = keep.length >= P.orderKeepCellsMin;
+  const label = (c: OrderCell): string =>
+    `${c.order} ${NOTES[c.note - 1]!.name} (livrer ${c.deliver} contre ${fmt(c.keepValue)} : ${c.deliver >= c.keepValue ? '+' : ''}${fmt((c.deliver / c.keepValue - 1) * 100, 1)} %)`;
+  const d1 = variants === undefined ? null : paintVariantGap(variants);
+  const okD1 = d1 === null ? null : d1.gap < P.paintVariantGapMax;
+  const parts = [okL1, okC1, okC2, ...(okD1 === null ? [] : [okD1])];
   out.push({
     id: 'P7',
-    title: `Choix réels : loupe (L1) au moins ${P.loupeCellsMin} cases (couche, note) avec G ≥ ${P.loupeCellShare} × le meilleur G (commandes C1–C2, peinture D1 : 4b)`,
-    ok: good.length >= P.loupeCellsMin,
-    detail: `${good.length} cases sur ${cells.length} (meilleur G ${fmt(best)}) : ${good
-      .sort((a, b) => b.gain - a.gain)
-      .map((c) => `c${c.layer} note ${c.note} (${fmt(c.gain)})`)
-      .join(', ')}`,
+    title: `Choix réels : L1 loupe ≥ ${P.loupeCellsMin} cases avec G ≥ ${P.loupeCellShare} × le meilleur G ; C1 commandes ≥ ${P.orderTightCellsMin} cases où livrer et ne pas livrer sont à moins de ${P.orderTightGap * 100} % ; C2 ≥ ${P.orderKeepCellsMin} case où ne pas livrer vaut mieux ; D1 peinture : peindre au cœur et à la couche 4 à moins de ${P.paintVariantGapMax * 100} %`,
+    ok: parts.every(Boolean),
+    detail:
+      `L1 ${okL1 ? 'OK' : 'ÉCHEC'} : ${good.length} cases sur ${cells.length} (meilleur G ${fmt(best)}) : ${good
+        .sort((a, b) => b.gain - a.gain)
+        .map((c) => `c${c.layer} note ${c.note} (${fmt(c.gain)})`)
+        .join(', ')} ; ` +
+      `C1 ${okC1 ? 'OK' : 'ÉCHEC'} : ${tight.length} cases serrées : ${tight.map(label).join(', ')} ; ` +
+      `C2 ${okC2 ? 'OK' : 'ÉCHEC'} : ${keep.length} case(s) où ne pas livrer vaut mieux : ${keep.map(label).join(', ')} ; ` +
+      (d1 === null
+        ? 'D1 non évalué (parties de comparaison de la peinture non fournies)'
+        : `D1 ${okD1 ? 'OK' : 'ÉCHEC'} : gain de la peinture par poupée — au cœur ${fmt(d1.heart, 2)}, à la couche 4 ${fmt(d1.c4, 2)} (écart ${pct(d1.gap)}, ${d1.dolls} poupées par partie, ${d1.seeds} partie(s) de ${SIM_PROGRESS.paintVariantMinutes} min, 1 pot) ; pots utilisés par partie : cœur ${fmt(d1.heartUses, 0)}, couche 4 ${fmt(d1.c4Uses, 0)}`),
   });
   return out;
+}
+
+/** Une case (commande, note) du choix « livrer ou continuer ». */
+export interface OrderCell {
+  readonly order: string;
+  readonly note: number;
+  /** `arrondi(M × prix)`. */
+  readonly deliver: number;
+  /** Valeur de ne pas livrer : le meilleur de vendre au prix ou d'ouvrir (table sans commande, peinte pour une dorée). */
+  readonly keepValue: number;
+  readonly relGap: number;
+  readonly keepBetter: boolean;
+}
+
+/** Calcul statique des commandes (critères C1 et C2) : pour chaque commande et chaque note qui la remplit. */
+export function orderChoiceCells(): OrderCell[] {
+  const cells: OrderCell[] = [];
+  for (const spec of [...ORDERS.table, ...ORDERS.golden]) {
+    const table = optimalTable({ factor: spec.painted ? PAINT.factor : 1 });
+    for (let note = spec.minNote; note <= NOTES.length; note++) {
+      const entry = table[spec.layer - 1]![note - 1]!;
+      const deliver = roundHalfUp(entry.price.mul(spec.mult)).toNumber();
+      const keepValue = bestValue(entry).toNumber();
+      cells.push({
+        order: spec.id,
+        note,
+        deliver,
+        keepValue,
+        relGap: Math.abs(deliver - keepValue) / keepValue,
+        keepBetter: keepValue > deliver,
+      });
+    }
+  }
+  return cells;
+}
+
+/** Parties de comparaison de la peinture (D1) : sans peinture, peinte seulement au cœur, seulement à la couche 4. */
+export interface PaintVariants {
+  readonly base: ProgressReport[];
+  readonly heart: ProgressReport[];
+  readonly c4: ProgressReport[];
+}
+
+/** Lance les parties de D1 : 1 pot, aucun achat, aucune commande, sur de longues parties (poupées par minutes). */
+export function runPaintVariants(
+  seed: number = SIM.seed,
+  seeds: number = SIM_PROGRESS.paintVariantSeeds,
+): PaintVariants {
+  const common = {
+    profile: 'pose' as const,
+    policy: 'optimale+' as const,
+    minutes: SIM_PROGRESS.paintVariantMinutes,
+    noBuy: true,
+  };
+  const each = (options: Partial<Parameters<typeof runProgress>[0]>): ProgressReport[] =>
+    Array.from({ length: seeds }, (_, k) => runProgress({ ...common, ...options, seed: seed + k }));
+  return {
+    base: each({ owned: [] }),
+    heart: each({ owned: [PAINT_ID], paintRule: 'coeur' }),
+    c4: each({ owned: [PAINT_ID], paintRule: 'c4' }),
+  };
+}
+
+/** Gain par poupée de chaque variante (pièces gagnées de plus que sans peinture, par poupée posée) et écart relatif. */
+export function paintVariantGap(v: PaintVariants): {
+  heart: number;
+  c4: number;
+  gap: number;
+  dolls: number;
+  seeds: number;
+  heartUses: number;
+  c4Uses: number;
+} {
+  const total = (list: ProgressReport[]): number =>
+    list.reduce((s, r) => s + r.earned[r.ticks]!, 0);
+  const dolls = v.base.reduce((s, r) => s + r.chains, 0);
+  const heart = (total(v.heart) - total(v.base)) / dolls;
+  const c4 = (total(v.c4) - total(v.base)) / dolls;
+  const gap = Math.abs(heart - c4) / Math.max(heart, c4);
+  const mean = (list: ProgressReport[], pick: (r: ProgressReport) => number): number =>
+    list.reduce((s, r) => s + pick(r), 0) / list.length;
+  return {
+    heart,
+    c4,
+    gap,
+    dolls: Math.round(dolls / v.base.length),
+    seeds: v.base.length,
+    heartUses: mean(v.heart, (r) => r.paintUses),
+    c4Uses: mean(v.c4, (r) => r.paintUses),
+  };
 }
 
 /** Ligne d'information sans seuil : livraison immédiate (§3.2) et rapport belles/optimale par minute du joueur pressé. */
@@ -233,7 +411,7 @@ export function infoLines(suite: Suite): string[] {
 /** Tableau d'une série : minutes des achats, gains cumulés, rythme, attente, usage de la loupe (médiane / pire graine). */
 export function seriesLines(series: Series): string[] {
   const r = series.reports;
-  const ids = [LOUPE_ID, 'tapis-rapide', 'loupe-recharge', 'loupe-grande'];
+  const ids = SHOP.map((item) => item.id);
   const buyCell = (id: string): string => {
     const values = r.map((x) => seconds(buyTick(x, id) ?? Infinity));
     return `${id} ${clock(median(values))}/${clock(worst(values))}`;
@@ -266,6 +444,40 @@ export function seriesLines(series: Series): string[] {
   );
   lines.push(
     `  loupe : ${fmt(median(r.map((x) => x.peeks)), 0)} regards par partie, ${fmt(seconds(median(r.map((x) => x.loupeFullTicks))), 0)} s passées pleine ; pièges ouverts ${fmt(median(r.map((x) => x.trapsOpened)), 0)}, évités ${fmt(median(r.map((x) => x.trapsAvoided)), 0)} (médiane, maximum ${LOUPE.max} charges de base)`,
+  );
+  const uses = r.map((x) => x.paintUses);
+  const painted = r.reduce(
+    (s, x) => s + Object.values(x.paintedOutcomes).reduce((a, b) => a + b, 0),
+    0,
+  );
+  const outcomes: Record<string, number> = {};
+  for (const x of r)
+    for (const [k, n] of Object.entries(x.paintedOutcomes)) outcomes[k] = (outcomes[k] ?? 0) + n;
+  const gainPerPot = r.reduce((s, x) => s + x.paintedGain, 0) / Math.max(1, painted);
+  lines.push(
+    `  peinture : ${fmt(median(uses), 0)} pots utilisés par partie (médiane), ${fmt(seconds(median(r.map((x) => x.paintFullTicks))), 0)} s passées avec le pot plein ; issues (20 parties) : ${
+      Object.entries(outcomes)
+        .map(([k, n]) => `${k} ${n}`)
+        .join(', ') || 'aucune'
+    } ; gain moyen d'une chaîne peinte (de la peinture à la fin) ${fmt(gainPerPot, 1)} pièces`,
+  );
+  const filled = r.map((x) => x.ordersFilled);
+  const left = r.map((x) => x.ordersLeft);
+  const byId: Record<string, { filled: number; left: number }> = {};
+  for (const x of r) {
+    for (const [id, s] of Object.entries(x.ordersById)) {
+      const cell = (byId[id] ??= { filled: 0, left: 0 });
+      cell.filled += s.filled;
+      cell.left += s.left;
+    }
+  }
+  lines.push(
+    `  commandes : ${fmt(median(filled), 0)} remplies, ${fmt(median(left), 0)} parties par partie (médiane) ; par type (20 parties, remplies/parties) : ${
+      Object.entries(byId)
+        .sort(([a], [b]) => a.localeCompare(b))
+        .map(([id, s]) => `${id} ${s.filled}/${s.left}`)
+        .join(' ') || 'aucune'
+    }`,
   );
   return lines;
 }

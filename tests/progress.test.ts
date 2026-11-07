@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { PLAYER_PROFILES, SIM_PROGRESS } from '../src/data/balance.ts';
+import { orderOf } from '../src/core/orders.ts';
+import { ORDERS, PAINT, PLAYER_PROFILES, SIM_PROGRESS } from '../src/data/balance.ts';
 import {
   buyTick,
   earnedBetween,
@@ -7,8 +8,15 @@ import {
   runProgress,
   runSeeds,
 } from '../src/sim/progress.ts';
-import { buyGaps, median, worst } from '../src/sim/progressCriteria.ts';
-import { optimalTable, peekGainTable } from '../src/sim/strategies.ts';
+import {
+  buyGaps,
+  median,
+  orderChoiceCells,
+  paintVariantGap,
+  runPaintVariants,
+  worst,
+} from '../src/sim/progressCriteria.ts';
+import { optimalTable, peekGainTable, tableFor } from '../src/sim/strategies.ts';
 
 const SEED = 20261107;
 
@@ -134,5 +142,137 @@ describe('statistiques', () => {
     expect(median([1, 2, 3, 4])).toBe(2.5);
     expect(Number.isNaN(median([]))).toBe(true);
     expect(worst([1, 9, 4])).toBe(9);
+  });
+});
+
+describe('table optimale avec peinture (fiche peinture-doree.md §4)', () => {
+  it('valeurs d’ouverture peintes : c5 173,4 · c4 116,3 · c3 78,1 · c2 55,9 · c1 41,7', () => {
+    const table = optimalTable({ factor: PAINT.factor });
+    [41.7, 55.9, 78.1, 116.3, 173.4].forEach((value, k) => {
+      expect(table[k]![0]!.openValue.toNumber()).toBeCloseTo(value, 0);
+    });
+  });
+
+  it('peinte, on ouvre toutes les notes à toutes les couches (même la Superbe du cœur)', () => {
+    const table = optimalTable({ factor: PAINT.factor });
+    for (const row of table) for (const entry of row) expect(entry.open).toBe(true);
+  });
+
+  it('gain de peindre G_P : cœur +115,6 (Abîmée), +42,4 (Superbe) ; couche 4 +67,5 ; couche 3 +43,9', () => {
+    const plain = optimalTable();
+    const gilded = optimalTable({ factor: PAINT.factor });
+    const gain = (layer: number, note: number): number => {
+      const a = plain[layer - 1]![note - 1]!;
+      const b = gilded[layer - 1]![note - 1]!;
+      const best = (e: typeof a): number => (e.open ? e.openValue : e.sellValue).toNumber();
+      return best(b) - best(a);
+    };
+    expect(gain(5, 1)).toBeCloseTo(115.6, 0);
+    expect(gain(5, 5)).toBeCloseTo(42.4, 0);
+    expect(gain(4, 1)).toBeCloseTo(67.5, 0);
+    expect(gain(3, 1)).toBeCloseTo(43.9, 0);
+  });
+});
+
+describe('tables avec commande (fiche commandes.md §2.1 et §4)', () => {
+  const o2 = orderOf(ORDERS.table[1]!);
+  const o1 = orderOf(ORDERS.table[0]!);
+  const o4 = orderOf(ORDERS.table[3]!);
+
+  it('livrer remplace vendre : la Belle de couche 3 vaut 52 avec o2', () => {
+    const entry = tableFor(o2, false)[2]![2]!;
+    expect(entry.deliver).toBe(true);
+    expect(entry.sellValue.toNumber()).toBe(52);
+    expect(entry.open).toBe(false);
+  });
+
+  it('o2 fait ouvrir la Superbe de couche 2 (≈ 36 contre 32), ce qu’on ne fait pas sans commande', () => {
+    expect(optimalTable()[1]![4]!.open).toBe(false);
+    const entry = tableFor(o2, false)[1]![4]!;
+    expect(entry.open).toBe(true);
+    expect(entry.openValue.toNumber()).toBeGreaterThan(32);
+    expect(entry.openValue.toNumber()).toBeLessThan(40);
+  });
+
+  it('cas serrés : la Belle de couche 2 pour o1 (24 contre 24,6 : on ouvre), celle de couche 4 pour o4 (53 contre 48,8 : on livre)', () => {
+    const c2 = tableFor(o1, false)[1]![2]!;
+    expect(c2.sellValue.toNumber()).toBe(24);
+    expect(c2.open).toBe(true);
+    const c4 = tableFor(o4, false)[3]![2]!;
+    expect(c4.sellValue.toNumber()).toBe(53);
+    expect(c4.open).toBe(false);
+  });
+
+  it('une commande dorée ne change rien tant que la chaîne n’est pas peinte', () => {
+    const g1 = orderOf(ORDERS.golden[0]!);
+    expect(tableFor(g1, false)).toBe(tableFor(null, false));
+    const painted = tableFor(g1, true)[3]![2]!;
+    expect(painted.deliver).toBe(true);
+    expect(painted.sellValue.toNumber()).toBe(164); // Belle de couche 4 : 41 × 4
+  });
+
+  it('critères C1 et C2 de la fiche : au moins 2 cases serrées, au moins 1 case où ne pas livrer vaut mieux', () => {
+    const cells = orderChoiceCells();
+    expect(cells.filter((c) => c.relGap < 0.15).length).toBeGreaterThanOrEqual(2);
+    expect(cells.some((c) => c.keepBetter && c.order === 'o1' && c.note === 3)).toBe(true);
+  });
+});
+
+describe('mode progression : commandes, peinture', () => {
+  const full = runProgress({ seed: SEED, profile: 'pose', policy: 'optimale+' });
+
+  it('achète le carnet, la peinture et les commandes dorées dans l’ordre de la liste', () => {
+    const ids = full.buys.map((b) => b.id);
+    expect(ids.indexOf('carnet')).toBeGreaterThan(ids.indexOf('loupe-recharge'));
+    expect(ids.indexOf('peinture-doree')).toBeGreaterThan(ids.indexOf('carnet'));
+    expect(ids.indexOf('commandes-dorees')).toBeGreaterThan(ids.indexOf('second-pot'));
+  });
+
+  it('remplit des commandes, utilise la peinture, et le gain d’une chaîne peinte est compté', () => {
+    expect(full.ordersFilled).toBeGreaterThan(0);
+    expect(full.paintUses).toBeGreaterThan(0);
+    expect(Object.values(full.paintedOutcomes).reduce((a, b) => a + b, 0)).toBeGreaterThan(0);
+    expect(full.chains).toBeGreaterThan(100);
+  });
+
+  it('sans le carnet dans la boutique : aucune commande, jamais achetée', () => {
+    const r = runProgress({
+      seed: SEED,
+      profile: 'pose',
+      policy: 'optimale+',
+      exclude: ['carnet', 'commandes-dorees', 'clients-patients'],
+    });
+    expect(buyTick(r, 'carnet')).toBeNull();
+    expect(r.ordersFilled + r.ordersLeft).toBe(0);
+  });
+
+  it('articles donnés au départ, sans achat : la peinture sert, rien n’est acheté', () => {
+    const r = runProgress({
+      seed: SEED,
+      profile: 'pose',
+      policy: 'optimale+',
+      owned: ['peinture-doree'],
+      noBuy: true,
+      minutes: 10,
+    });
+    expect(r.buys.length).toBe(0);
+    expect(r.paintUses).toBeGreaterThan(0);
+  });
+
+  it('le marteleur ne peint pas et ne livre aucune commande (il ouvre toujours)', () => {
+    const r = runProgress({ seed: SEED, profile: 'marteleur', policy: 'ouvrir' });
+    expect(r.paintUses).toBe(0);
+    expect(r.ordersFilled).toBe(0);
+  });
+
+  it('comparaison D1 : mêmes parties, mêmes poupées ; la peinture rapporte quelque chose dans les deux variantes', () => {
+    const variants = runPaintVariants(SEED, 1);
+    expect(variants.base.length).toBe(1);
+    const gap = paintVariantGap(variants);
+    expect(gap.heart).toBeGreaterThan(0);
+    expect(gap.c4).toBeGreaterThan(0);
+    expect(gap.gap).toBeGreaterThanOrEqual(0);
+    expect(gap.gap).toBeLessThan(1);
+    expect(variants.base[0]!.paintUses).toBe(0);
   });
 });

@@ -61,6 +61,60 @@ export const DELIVERY: {
  */
 export const LOUPE = { startCharges: 3, max: 3, rechargeDolls: 8, lastPeekLayer: 4 } as const;
 
+/**
+ * Peinture dorée (fiche peinture-doree.md) : facteur sur les pièces et le trésor trouvés dans la chaîne peinte, pots au
+ * départ de l'achat, maximum de base (« Second pot » le monte) et poupées posées entre deux pots.
+ */
+export const PAINT = { factor: 3, startPots: 1, max: 1, rechargeDolls: 15 } as const;
+
+/** Une commande de client (fiche commandes.md) : couche exacte, note minimale, multiplicateur du prix, délai en poupées posées. */
+export interface OrderSpec {
+  readonly id: string;
+  readonly layer: number;
+  /** Note minimale (1 à NOTES.length). */
+  readonly minNote: number;
+  readonly mult: number;
+  readonly delay: number;
+  /** Vrai : la chaîne doit être peinte pour livrer (commande dorée). */
+  readonly painted: boolean;
+  /** Poids du tirage dans sa table. */
+  readonly weight: number;
+}
+
+/**
+ * Carnet de commandes (fiche commandes.md) : une commande à la fois. `gap` = poupées posées entre une commande finie
+ * (remplie ou partie) et la suivante ; `firstGap` = idem à l'achat du carnet ; `goldenShare` = part des commandes
+ * dorées après « Commandes dorées » ; `patientFactor` = délai × facteur (arrondi au supérieur) après « Clients patients » ;
+ * `seedSalt` mêle la graine pour que les commandes aient leur propre flux, sans toucher aux poupées.
+ */
+export const ORDERS = {
+  gap: 2,
+  firstGap: 0,
+  goldenShare: 1 / 3,
+  patientFactor: 1.5,
+  seedSalt: 0x6f7264,
+  table: [
+    { id: 'o1', layer: 2, minNote: 3, mult: 1.5, delay: 10, painted: false, weight: 0.15 },
+    { id: 'o2', layer: 3, minNote: 3, mult: 2, delay: 12, painted: false, weight: 0.25 },
+    { id: 'o3', layer: 3, minNote: 4, mult: 2, delay: 14, painted: false, weight: 0.15 },
+    { id: 'o4', layer: 4, minNote: 3, mult: 1.3, delay: 15, painted: false, weight: 0.2 },
+    { id: 'o5', layer: 4, minNote: 4, mult: 2, delay: 18, painted: false, weight: 0.1 },
+    { id: 'o6', layer: 5, minNote: 2, mult: 1.5, delay: 20, painted: false, weight: 0.15 },
+  ],
+  golden: [
+    { id: 'g1', layer: 4, minNote: 3, mult: 4, delay: 20, painted: true, weight: 0.5 },
+    { id: 'g2', layer: 3, minNote: 4, mult: 4, delay: 20, painted: true, weight: 0.5 },
+  ],
+} as const satisfies {
+  readonly gap: number;
+  readonly firstGap: number;
+  readonly goldenShare: number;
+  readonly patientFactor: number;
+  readonly seedSalt: number;
+  readonly table: readonly OrderSpec[];
+  readonly golden: readonly OrderSpec[];
+};
+
 /** Simulateur : poupées par stratégie, graine fixe, temps de décision du joueur par choix (s). */
 export const SIM = { dolls: 10000, seed: 20261107, decisionSeconds: 0.8 } as const;
 
@@ -77,6 +131,15 @@ export const SIM_PROGRESS = {
   sliceMinutes: 3,
   /** Gain minimal (pièces) d'une charge de loupe pour la dépenser quand la loupe n'est pas pleine (fiche loupe.md §5). */
   peekGainThreshold: 8,
+  /** Peinture (fiche peinture-doree.md §5) : gain minimal de peindre ; seuil si le pot est plein depuis `paintFullDolls` poupées ; seuil avec une commande dorée active. */
+  paintGainThreshold: 60,
+  paintGainThresholdFull: 40,
+  paintFullDolls: 15,
+  paintGainThresholdGolden: 40,
+  /** D1 : variantes `peindre-coeur` (cœur seulement, seuil) et `peindre-c4` (couche 4 seulement) ; poupées visées (minutes de jeu déduites). */
+  paintHeartThreshold: 85,
+  paintVariantMinutes: 600,
+  paintVariantSeeds: 2,
 } as const;
 
 /**
@@ -132,8 +195,17 @@ export const PROGRESS_CRITERIA = {
   idleMarteleurMax: 0.35,
   /** P5 : optimale+ ≥ ce rapport × belles+ (pièces à 15:00, médiane) pour pose et presse. */
   readingPaysMin: 1.08,
-  /** P6 : gain minimal de la loupe (rapport − 1), de la minute d'achat à 15:00. */
+  /** P6 : gain minimal (rapport − 1), de la minute d'achat à 15:00 : loupe, commandes, peinture, commandes dorées. */
   loupeGainMin: 0.04,
+  ordersGainMin: 0.08,
+  paintGainMin: 0.1,
+  goldenGainMin: 0.02,
+  /** P7 C1 : cases (commande, note) où livrer et ne pas livrer sont à moins de cet écart relatif, et nombre minimal de telles cases ; C2 : cases où ne pas livrer vaut mieux. */
+  orderTightGap: 0.15,
+  orderTightCellsMin: 2,
+  orderKeepCellsMin: 1,
+  /** P7 D1 : écart relatif maximal entre le gain par poupée de « peindre au cœur » et de « peindre à la couche 4 ». */
+  paintVariantGapMax: 0.15,
   /** P7 L1 : au moins ce nombre de cases (couche, note) avec G ≥ part × meilleur G. */
   loupeCellsMin: 3,
   loupeCellShare: 0.6,

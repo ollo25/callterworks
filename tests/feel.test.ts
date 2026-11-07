@@ -29,6 +29,7 @@ function opening(content: Content, layer = MAX_LAYER): Game {
     elapsed: 0,
     duration: openingTimeline(content.kind).total,
     rushed: false,
+    painted: false,
   };
   return game;
 }

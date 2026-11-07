@@ -23,6 +23,7 @@ import { TICKS_PER_SECOND } from '../data/timing.ts';
 import { dollHeight, type Content, type Doll } from '../core/doll.ts';
 import {
   approachingDoll,
+  openedContent,
   openingTimeline,
   phaseTime,
   type Game,
@@ -46,8 +47,11 @@ interface DollView {
   readonly lowerGroup: Group;
   readonly upperPivot: Group;
   readonly dots: Mesh;
+  /** Moitiés du corps : leur matériau change quand la chaîne est peinte en or. */
+  readonly bodies: readonly Mesh[];
   key: string;
   stamp: number;
+  gilded: boolean;
 }
 
 /** Position horizontale lissée d'une poupée qui glisse vers sa place. */
@@ -190,7 +194,16 @@ export function createBoard(scene: Scene, camera: PerspectiveCamera, kit: StyleK
     }
     root.add(lowerGroup, upperPivot);
     group.add(root);
-    const view: DollView = { root, lowerGroup, upperPivot, dots, key: '', stamp: 0 };
+    const view: DollView = {
+      root,
+      lowerGroup,
+      upperPivot,
+      dots,
+      bodies: [lower, upper],
+      key: '',
+      stamp: 0,
+      gilded: false,
+    };
     allViews.push(view);
     return view;
   }
@@ -209,7 +222,7 @@ export function createBoard(scene: Scene, camera: PerspectiveCamera, kit: StyleK
   }
 
   /** La vue de la poupée `key` (créée ou reprise de la réserve), marquée « utilisée » à cette image. */
-  function acquire(key: string, note: number): DollView {
+  function acquire(key: string, note: number, gilded = false): DollView {
     let view = active.get(key);
     if (view === undefined) {
       view = free.pop() ?? createView();
@@ -219,6 +232,10 @@ export function createBoard(scene: Scene, camera: PerspectiveCamera, kit: StyleK
       active.set(key, view);
     }
     view.stamp = frame;
+    if (view.gilded !== gilded) {
+      view.gilded = gilded;
+      for (const body of view.bodies) body.material = gilded ? kit.dollGold : kit.doll;
+    }
     return view;
   }
 
@@ -244,7 +261,7 @@ export function createBoard(scene: Scene, camera: PerspectiveCamera, kit: StyleK
   }
 
   /** Poupée de couche 1 qui glisse vers `targetX` (file et arrivée sur le socle). */
-  function travel(slot: Slot, targetX: number, dt: number): void {
+  function travel(slot: Slot, targetX: number, dt: number, gilded = false): void {
     let t = travels.get(slot.index);
     if (t === undefined) {
       t = { x: BOARD.spawnX, stamp: frame };
@@ -252,7 +269,7 @@ export function createBoard(scene: Scene, camera: PerspectiveCamera, kit: StyleK
     }
     t.x += (targetX - t.x) * (1 - Math.exp(-AMPLITUDES.slideRate * dt));
     t.stamp = frame;
-    setBase(acquire(slotKey(slot), slot.doll.note), t.x, slot.doll.layer);
+    setBase(acquire(slotKey(slot), slot.doll.note, gilded), t.x, slot.doll.layer);
   }
 
   const dummy = new Object3D();
@@ -398,11 +415,15 @@ export function createBoard(scene: Scene, camera: PerspectiveCamera, kit: StyleK
       case 'idle':
         break;
       case 'arriving':
-        travel(phase.slot, BOARD.pedestal.x, dt);
+        travel(phase.slot, BOARD.pedestal.x, dt, game.painted);
         break;
       case 'choice': {
         const { slot } = phase;
-        setBase(acquire(slotKey(slot), slot.doll.note), BOARD.pedestal.x, slot.doll.layer);
+        setBase(
+          acquire(slotKey(slot), slot.doll.note, game.painted),
+          BOARD.pedestal.x,
+          slot.doll.layer,
+        );
         break;
       }
       case 'selling': {
@@ -410,7 +431,7 @@ export function createBoard(scene: Scene, camera: PerspectiveCamera, kit: StyleK
         const p = clamp01(phaseTime(phase, alpha) / phase.duration);
         const e = p ** AMPLITUDES.sellEasePower;
         setBase(
-          acquire(slotKey(slot), slot.doll.note),
+          acquire(slotKey(slot), slot.doll.note, phase.painted),
           BOARD.pedestal.x + e * AMPLITUDES.sellSlide,
           slot.doll.layer,
           1 - e * (1 - AMPLITUDES.sellEndScale),
@@ -419,11 +440,11 @@ export function createBoard(scene: Scene, camera: PerspectiveCamera, kit: StyleK
       }
       case 'opening': {
         const { slot } = phase;
-        const content = slot.doll.content;
+        const content = openedContent(phase); // pièces et trésor déjà × 3 si la chaîne est peinte
         const kind = content.kind;
         const tl = openingTimeline(kind);
         const t = phaseTime(phase, alpha); // ticks de la phase, à la vitesse de la phase (écourtée ou non)
-        const view = acquire(slotKey(slot), slot.doll.note);
+        const view = acquire(slotKey(slot), slot.doll.note, phase.painted);
 
         // Anticipation (tremblement, tassement), impact (étirement, pause), séparation, retombée du vide :
         // toute la pose vient de openingPose (graduée par la couche, jamais par le contenu avant la révélation).
@@ -451,7 +472,11 @@ export function createBoard(scene: Scene, camera: PerspectiveCamera, kit: StyleK
           const reveal = clamp01((t - revealStart) / tl.reveal);
           if (content.kind === 'doll') {
             const inner = content.doll;
-            const innerView = acquire(slotKey({ index: slot.index, doll: inner }), inner.note);
+            const innerView = acquire(
+              slotKey({ index: slot.index, doll: inner }),
+              inner.note,
+              game.painted,
+            );
             const e = easeOut(reveal);
             const s = AMPLITUDES.innerStartScale + (1 - AMPLITUDES.innerStartScale) * e;
             setBase(innerView, BOARD.pedestal.x, inner.layer, s);

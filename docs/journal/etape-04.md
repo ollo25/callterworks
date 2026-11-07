@@ -13,12 +13,16 @@
 
 - developpeur, 4a : piège (couches 2 et 3, amende Decimal, `subFloorZero` contre −0), boutique (src/data/shop.ts, 4 articles : loupe 100, tapis rapide 250, recharge 400, grande 600), loupe (touche L, 3 charges), simulateur de progression (profils pose, lent, presse, marteleur ; 20 graines × 15 min). Boutique en bas à droite (cachait la file à gauche).
 
+- developpeur, 4b : carnet de commandes (src/core/orders.ts, flux de hasard à part), peinture dorée (touche P, pots, × 3 sur la chaîne), commandes dorées, boutique complète (sans tapis express). Peinture lisible sans couleur : rayures obliques, badge « [× 3] ». Carte de commande en haut à gauche.
+
 ## Problèmes rencontrés
 
 - Relecteur 4a : 6 écarts (matériau du piège hors style, seuils du simulateur en dur, « −N » du piège faux si achat pendant l'ouverture, docs). Corrigés : perte calculée et retirée à la révélation (`phase.loss`), affichée telle quelle ; test d'achat avant/après révélation.
 
 ## Résultats mesurés
 - 4a : 203 tests. Simulateur : P0 OK (7/7 avec piège) ; P1 ÉCHEC (lent, pire graine 78,3 s) ; P2 non évalué (4b) ; P3 ÉCHEC (lent : 4:34 entre deux achats, limite 3:30) ; P4 ÉCHEC (presse 22,1 %, marteleur 41,2 %) ; P5 ÉCHEC pour pose (0,987) ; P6 OK (loupe +9,4 %) ; P7 OK. Réglages laissés à l'equilibreur après 4b (boutique complète).
+
+- 4b : 255 tests. Simulateur : P0 OK ; P1 ÉCHEC (lent 78,3 s) ; P2 ÉCHEC (posé 5:58) ; P3 ÉCHEC (posé 2:49 / 2:30, lent 4:23 / 3:30) ; P4 ÉCHEC (pressé 19,4 %, marteleur 41,2 %) ; P5 ÉCHEC (posé 0,926) ; P6 ÉCHEC (commandes +3,7 %, dorées −2,1 %) ; P7 L1, C1, C2 OK, D1 ÉCHEC (17,3 % pour 15 %).
 
 ## Fichiers modifiés
 - 4a : src/core/{game,doll,numbers}.ts ; src/data/{shop (nouveau),balance,feel,texts,ui,controls}.ts ; src/input/controls.ts ; src/main.ts ; src/render/{board,styleKit,openingFx,feelEvents,juice,grade}.ts ; src/ui/hud.{ts,css} ; src/sim/{progress,progressCriteria (nouveaux),strategies,run,simulate}.ts ; tests/{shop,progress (nouveaux),doll,feel,numbers}.test.ts ; docs/architecture.md, docs/environnement.md. 204 tests.

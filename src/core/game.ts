@@ -1,16 +1,32 @@
 // État de la partie et règles : file, tapis, vendre / ouvrir, animations comptées en ticks.
 // Pur : aucune dépendance au rendu. L'état est un objet simple (sérialisable), modifié par `step` et `act`.
-import { DELIVERY, LOUPE } from '../data/balance.ts';
+import { DELIVERY, LOUPE, ORDERS, PAINT } from '../data/balance.ts';
 import { DURATIONS, INPUT } from '../data/feel.ts';
-import { LOUPE_ID, SHOP, SHOP_VISIBLE, type ShopItem } from '../data/shop.ts';
+import {
+  GOLDEN_ORDERS_ID,
+  LOUPE_ID,
+  ORDERS_ID,
+  PAINT_ID,
+  PATIENT_ORDERS_ID,
+  SHOP,
+  SHOP_VISIBLE,
+  type ShopItem,
+} from '../data/shop.ts';
 import { TICKS_PER_SECOND } from '../data/timing.ts';
 import { drawDoll, salePrice, type Content, type Doll } from './doll.ts';
-import { num, subFloorZero, type Num } from './numbers.ts';
+import { num, roundHalfUp, subFloorZero, type Num } from './numbers.ts';
+import {
+  createOrdersState,
+  drawOrder,
+  fillsOrder,
+  type Order,
+  type OrdersState,
+} from './orders.ts';
 
 export type Action = 'sell' | 'open';
 
-/** Toute commande du joueur : un choix (vendre, ouvrir), la loupe, ou l'achat de l'article n° 1 à 3 de la boutique. */
-export type Command = Action | 'peek' | 'buy1' | 'buy2' | 'buy3';
+/** Toute commande du joueur : un choix (vendre, ouvrir), la loupe, la peinture, ou l'achat de l'article n° 1 à 3 de la boutique. */
+export type Command = Action | 'peek' | 'paint' | 'buy1' | 'buy2' | 'buy3';
 
 /**
  * Effet d'un appui : `executed` (le choix commence), `held` (retenu pendant la fenêtre de lecture, joué au début du
@@ -32,13 +48,26 @@ export type Phase =
   | { kind: 'idle' }
   | { kind: 'arriving'; slot: Slot; elapsed: number; duration: number }
   | { kind: 'choice'; slot: Slot }
-  | { kind: 'selling'; slot: Slot; gain: Num; elapsed: number; duration: number; rushed: boolean }
+  | {
+      kind: 'selling';
+      slot: Slot;
+      gain: Num;
+      elapsed: number;
+      duration: number;
+      rushed: boolean;
+      /** La chaîne était peinte quand on a vendu (la peinture est perdue, le prix n'est pas multiplié). */
+      painted: boolean;
+      /** Commande remplie par cette vente (Vendre devenu Livrer), sinon null. */
+      delivery: Order | null;
+    }
   | {
       kind: 'opening';
       slot: Slot;
       elapsed: number;
       duration: number;
       rushed: boolean;
+      /** La chaîne est peinte : pièces et trésor × `PAINT.factor` (voir `openedContent`). */
+      painted: boolean;
       /** Piège : argent réellement retiré, fixé à la révélation (c'est le montant affiché). */
       loss?: Num;
     };
@@ -71,6 +100,12 @@ export interface Game {
   peekedKey: string | null;
   /** Vrai dès qu'un piège a été ouvert (la bulle d'aide du premier piège ne se montre qu'une fois). */
   seenTrap: boolean;
+  /** Peinture dorée : pots restants, poupées posées depuis la dernière recharge (gelé quand c'est plein), pots utilisés. */
+  paint: { pots: number; counter: number; uses: number };
+  /** La chaîne en cours (poupée posée et tout ce qu'elle contient) est peinte. */
+  painted: boolean;
+  /** Carnet de commandes (fiche commandes.md). */
+  orders: OrdersState;
 }
 
 /** Durée en ticks (entier ≥ 0) d'une durée en secondes. */
@@ -105,11 +140,14 @@ export function openingTimeline(kind: Content['kind']): OpeningTimeline {
   return { shake, split, reveal, tail, total: shake + split + reveal + tail };
 }
 
-export function createGame(seed: number, options: { instantWhenEmpty?: boolean } = {}): Game {
+export function createGame(
+  seed: number,
+  options: { instantWhenEmpty?: boolean; owned?: readonly string[] } = {},
+): Game {
   const first: Slot = { index: 0, doll: drawDoll(seed, 0) };
   const queue: Slot[] = [];
   for (let i = 1; i <= DELIVERY.startQueue; i++) queue.push({ index: i, doll: drawDoll(seed, i) });
-  return {
+  const game: Game = {
     seed,
     money: num(0),
     nextIndex: DELIVERY.startQueue + 1,
@@ -130,7 +168,15 @@ export function createGame(seed: number, options: { instantWhenEmpty?: boolean }
     loupe: { charges: LOUPE.startCharges, counter: 0 },
     peekedKey: null,
     seenTrap: false,
+    paint: { pots: 0, counter: 0, uses: 0 },
+    painted: false,
+    orders: createOrdersState(),
   };
+  // Articles donnés au départ (mesures du simulateur) : même effet qu'un achat, sans le prix.
+  const given = SHOP.filter((item) => (options.owned ?? []).includes(item.id));
+  for (const item of given) game.purchased.push(item.id);
+  for (const item of given) applyItem(game, item);
+  return game;
 }
 
 /** Clé d'une poupée posée : numéro de livraison et couche (une poupée intérieure est une autre poupée). */
@@ -187,10 +233,21 @@ export function buy(game: Game, position: number): boolean {
   if (item === undefined || !canAfford(game, item)) return false;
   game.money = subFloorZero(game.money, num(item.price));
   game.purchased.push(item.id);
-  if (item.change.type === 'beltInterval') {
-    game.beltInterval = Math.min(game.beltInterval, ticksFor(item.change.seconds));
-  }
+  applyItem(game, item);
   return true;
+}
+
+/** Effet immédiat d'un article qui vient d'être ajouté à `purchased`. */
+function applyItem(game: Game, item: ShopItem): void {
+  const change = item.change;
+  if (change.type === 'beltInterval') {
+    game.beltInterval = Math.min(game.beltInterval, ticksFor(change.seconds));
+  } else if (change.type === 'tool' && change.tool === 'peinture') {
+    game.paint.pots = Math.min(paintMax(game), Math.max(game.paint.pots, PAINT.startPots));
+  } else if (change.type === 'tool' && change.tool === 'carnet') {
+    game.orders.gap = ORDERS.firstGap;
+    if (game.orders.gap <= 0) startOrder(game);
+  }
 }
 
 /**
@@ -221,18 +278,117 @@ export function peekedContent(game: Game): Content | null {
   return slot.doll.content;
 }
 
-/** Une poupée vient d'être posée sur le socle depuis la file : la loupe avance vers sa prochaine charge. */
+/** Pots de peinture au maximum : celui de base, ou celui d'un palier acheté (le plus grand). */
+export function paintMax(game: Game): number {
+  let max: number = PAINT.max;
+  for (const item of SHOP) {
+    if (item.change.type === 'paintMax' && owns(game, item.id))
+      max = Math.max(max, item.change.max);
+  }
+  return max;
+}
+
+/** Tire la prochaine commande du carnet (numéro `orders.count`). */
+function startOrder(game: Game): void {
+  const order = drawOrder(game.seed, game.orders.count, {
+    golden: owns(game, GOLDEN_ORDERS_ID),
+    patient: owns(game, PATIENT_ORDERS_ID),
+  });
+  game.orders.count++;
+  game.orders.active = { order, remaining: order.delay };
+}
+
+/** La commande en cours est finie (remplie ou partie) : le prochain client viendra dans `ORDERS.gap` poupées. */
+function endOrder(game: Game, outcome: 'filled' | 'left'): void {
+  const active = game.orders.active;
+  if (active === null) return;
+  const stats = (game.orders.stats[active.order.id] ??= { filled: 0, left: 0 });
+  stats[outcome]++;
+  game.orders[outcome]++;
+  game.orders.active = null;
+  game.orders.gap = ORDERS.gap;
+}
+
+/** Une poupée vient d'être posée sur le socle depuis la file : la loupe, les pots et les commandes avancent. */
 function onDollPlaced(game: Game): void {
-  if (!owns(game, LOUPE_ID)) return;
-  if (game.loupe.charges >= loupeMax(game)) {
-    game.loupe.counter = 0;
-    return;
+  if (owns(game, LOUPE_ID)) {
+    if (game.loupe.charges >= loupeMax(game)) {
+      game.loupe.counter = 0;
+    } else {
+      game.loupe.counter++;
+      if (game.loupe.counter >= loupeRechargeDolls(game)) {
+        game.loupe.charges++;
+        game.loupe.counter = 0;
+      }
+    }
   }
-  game.loupe.counter++;
-  if (game.loupe.counter >= loupeRechargeDolls(game)) {
-    game.loupe.charges++;
-    game.loupe.counter = 0;
+  if (owns(game, PAINT_ID)) {
+    if (game.paint.pots >= paintMax(game)) {
+      game.paint.counter = 0;
+    } else {
+      game.paint.counter++;
+      if (game.paint.counter >= PAINT.rechargeDolls) {
+        game.paint.pots++;
+        game.paint.counter = 0;
+      }
+    }
   }
+  if (owns(game, ORDERS_ID)) {
+    const active = game.orders.active;
+    if (active !== null) {
+      active.remaining--;
+      if (active.remaining <= 0) endOrder(game, 'left');
+    } else {
+      game.orders.gap--;
+      if (game.orders.gap <= 0) startOrder(game);
+    }
+  }
+}
+
+/** La commande en cours que cette poupée (lisible) remplirait si on la vendait, sinon null. */
+export function matchingOrder(game: Game, slot: Slot): Order | null {
+  const active = game.orders.active;
+  if (active === null || !fillsOrder(active.order, slot.doll, game.painted)) return null;
+  return active.order;
+}
+
+/** Ce que rapporterait la vente de cette poupée : son prix, ou `arrondi(M × prix)` si elle remplit la commande. */
+export function sellGain(game: Game, slot: Slot): Num {
+  const order = matchingOrder(game, slot);
+  const price = slotPrice(slot);
+  return order === null ? price : roundHalfUp(price.mul(order.mult));
+}
+
+/** Vrai si la peinture peut s'appliquer maintenant : achetée, un pot, chaîne pas déjà peinte, poupée lisible depuis 0,25 s. */
+export function canPaint(game: Game): boolean {
+  if (!owns(game, PAINT_ID) || game.paint.pots <= 0 || game.painted) return false;
+  if (readableSlot(game) === null) return false;
+  return game.tick - game.readTick >= ticksFor(INPUT.minReadSeconds);
+}
+
+/** Peint la chaîne : un pot en moins. La phase et `pending` ne changent pas (il faut encore choisir). */
+export function paint(game: Game): boolean {
+  if (!canPaint(game)) return false;
+  game.paint.pots--;
+  game.paint.uses++;
+  game.painted = true;
+  return true;
+}
+
+const OPENED = new WeakMap<object, Content>();
+
+/** Contenu réellement obtenu à l'ouverture : pièces et trésor × `PAINT.factor` si la chaîne est peinte (arrondi à l'entier). */
+export function openedContent(phase: Extract<Phase, { kind: 'opening' }>): Content {
+  const content = phase.slot.doll.content;
+  if (!phase.painted || (content.kind !== 'coins' && content.kind !== 'treasure')) return content;
+  const cached = OPENED.get(phase);
+  if (cached !== undefined) return cached;
+  const result: Content = {
+    kind: content.kind,
+    amount: roundHalfUp(content.amount.mul(PAINT.factor)),
+  };
+  OPENED.set(phase, result);
+  return result;
 }
 
 /** Prix de vente de la poupée posée. */
@@ -297,14 +453,18 @@ export function phaseTime(phase: Phase, alpha: number): number {
 /** Commence le choix `action` sur `slot` (vente ou ouverture). */
 function begin(game: Game, slot: Slot, action: Action): void {
   if (action === 'sell') {
+    const delivery = matchingOrder(game, slot);
     game.phase = {
       kind: 'selling',
       slot,
-      gain: slotPrice(slot),
+      gain: sellGain(game, slot),
       elapsed: 0,
       duration: ticksFor(DURATIONS.sell),
       rushed: false,
+      painted: game.painted,
+      delivery,
     };
+    if (delivery !== null) endOrder(game, 'filled');
   } else {
     game.phase = {
       kind: 'opening',
@@ -312,6 +472,7 @@ function begin(game: Game, slot: Slot, action: Action): void {
       elapsed: 0,
       duration: openingTimeline(slot.doll.content.kind).total,
       rushed: false,
+      painted: game.painted,
     };
   }
 }
@@ -365,6 +526,9 @@ export function perform(game: Game, command: Command): void {
     case 'peek':
       peek(game);
       return;
+    case 'paint':
+      paint(game);
+      return;
     case 'buy1':
       buy(game, 0);
       return;
@@ -384,6 +548,7 @@ function finishPhase(game: Game, phase: Exclude<Phase, { kind: 'idle' | 'choice'
       return;
     case 'selling':
       game.money = game.money.add(phase.gain);
+      game.painted = false; // fin de chaîne : la peinture disparaît
       game.phase = { kind: 'idle' };
       return;
     case 'opening': {
@@ -392,11 +557,13 @@ function finishPhase(game: Game, phase: Exclude<Phase, { kind: 'idle' | 'choice'
         startChoice(game, { index: phase.slot.index, doll: content.doll });
         return;
       }
-      if (content.kind === 'coins' || content.kind === 'treasure') {
-        game.money = game.money.add(content.amount);
-      } else if (content.kind === 'trap') {
+      const opened = openedContent(phase);
+      if (opened.kind === 'coins' || opened.kind === 'treasure') {
+        game.money = game.money.add(opened.amount);
+      } else if (opened.kind === 'trap') {
         game.seenTrap = true; // l'amende a déjà été retirée à la révélation
       }
+      game.painted = false; // fin de chaîne : la peinture disparaît (vide compris : le pot est perdu)
       game.phase = { kind: 'idle' };
       return;
     }

@@ -1,14 +1,17 @@
 // Mode progression du simulateur (fiche docs/mecaniques/progression-15-min.md §6) : un joueur simulé joue 15 minutes
-// avec le même core que le jeu (tapis, file, animations, boutique, loupe), selon un profil et une politique.
+// avec le même core que le jeu (tapis, file, animations, boutique, loupe, commandes, peinture), selon un profil et une politique.
 // N'importe jamais render/ ni ui/.
 import {
   act,
   buy,
   canAfford,
+  canPaint,
   createGame,
   isRushable,
   loupeMax,
   owns,
+  paint,
+  paintMax,
   peek,
   peekedContent,
   readableSlot,
@@ -19,17 +22,30 @@ import {
   type Game,
 } from '../core/game.ts';
 import { num } from '../core/numbers.ts';
-import { LOUPE, NOTES, PLAYER_PROFILES, SIM_PROGRESS } from '../data/balance.ts';
+import { LOUPE, NOTES, PAINT, PLAYER_PROFILES, SIM_PROGRESS } from '../data/balance.ts';
 import { INPUT } from '../data/feel.ts';
-import { LOUPE_ID } from '../data/shop.ts';
+import { LOUPE_ID, PAINT_ID } from '../data/shop.ts';
 import { TICKS_PER_SECOND } from '../data/timing.ts';
 import type { Action } from '../core/game.ts';
-import { contentValue, optimalTable, peekGainTable } from './strategies.ts';
+import {
+  bestValue,
+  contentValue,
+  optimalTable,
+  peekGainTable,
+  tableFor,
+  type OptimalEntry,
+} from './strategies.ts';
 
 export type ProfileName = keyof typeof PLAYER_PROFILES;
 
 /** Politique de décision : table optimale ou « belles » (note ≥ 4), avec les mêmes politiques d'outil ; `ouvrir` = marteleur. */
 export type Policy = 'optimale+' | 'belles+' | 'ouvrir';
+
+/**
+ * Règle de peinture : `auto` = fiche peinture-doree.md §5 (gain de peindre au-dessus d'un seuil) ; `coeur` et `c4` =
+ * variantes du critère D1 (peindre seulement au cœur, ou seulement à la couche 4).
+ */
+export type PaintRule = 'auto' | 'coeur' | 'c4';
 
 export interface ProgressOptions {
   readonly seed: number;
@@ -41,6 +57,11 @@ export interface ProgressOptions {
   readonly exclude?: readonly string[];
   /** Option de mesure : livraison immédiate si le socle et la file sont vides. */
   readonly instantWhenEmpty?: boolean;
+  /** Articles possédés dès le départ (critère D1 : la peinture sans passer par la boutique). */
+  readonly owned?: readonly string[];
+  /** Aucun achat en boutique (critère D1). */
+  readonly noBuy?: boolean;
+  readonly paintRule?: PaintRule;
 }
 
 export interface ProgressReport {
@@ -60,6 +81,17 @@ export interface ProgressReport {
   readonly loupeFullTicks: number;
   readonly trapsAvoided: number;
   readonly trapsOpened: number;
+  /** Poupées livrées posées sur le socle (chaînes commencées). */
+  readonly chains: number;
+  /** Peinture : pots utilisés, ticks passés avec le pot plein, chaînes peintes, gain de leurs chaînes, issues. */
+  readonly paintUses: number;
+  readonly paintFullTicks: number;
+  readonly paintedGain: number;
+  readonly paintedOutcomes: Readonly<Record<string, number>>;
+  /** Commandes remplies / parties (total, par identifiant), dont dorées remplies. */
+  readonly ordersFilled: number;
+  readonly ordersLeft: number;
+  readonly ordersById: Readonly<Record<string, { filled: number; left: number }>>;
 }
 
 /** Pièces gagnées entre deux ticks. */
@@ -84,34 +116,74 @@ const PEEK_THRESHOLD = num(SIM_PROGRESS.peekGainThreshold);
 
 const TABLE = optimalTable();
 const GAINS = peekGainTable(TABLE);
+const GAINS_PAINTED = peekGainTable(optimalTable({ factor: PAINT.factor }), PAINT.factor);
 /** Note (≥) à partir de laquelle `belles+` vend sans regarder. */
 const BELLES_NOTE = NOTES.length - 1;
 
+/** La table de la chaîne en cours : peinte ou non, avec la commande active si elle peut être remplie. */
+function currentTable(game: Game): OptimalEntry[][] {
+  return tableFor(game.orders.active?.order ?? null, game.painted);
+}
+
 function decide(
+  game: Game,
   policy: Policy,
   layer: number,
   note: number,
   seen: ReturnType<typeof peekedContent>,
 ): Action {
   if (policy === 'ouvrir') return 'open';
+  const table = currentTable(game);
+  const entry = table[layer - 1]![note - 1]!;
   if (seen !== null) {
-    // Contenu connu : ouvrir seulement si sa valeur dépasse le prix de vente.
-    const price = TABLE[layer - 1]![note - 1]!.price;
-    return contentValue(TABLE, layer, seen).gt(price) ? 'open' : 'sell';
+    // Contenu connu : ouvrir seulement si sa valeur dépasse ce que rapporte la vente (livraison comprise).
+    const factor = game.painted ? PAINT.factor : 1;
+    return contentValue(table, layer, seen, factor).gt(entry.sellValue) ? 'open' : 'sell';
   }
-  if (policy === 'belles+') return note >= BELLES_NOTE ? 'sell' : 'open';
-  return TABLE[layer - 1]![note - 1]!.open ? 'open' : 'sell';
+  if (policy === 'belles+' && !game.painted) {
+    // Livre une commande quand c'est au moins aussi bon qu'ouvrir ; sinon vend les belles, ouvre le reste.
+    if (entry.deliver && entry.sellValue.gte(entry.openValue)) return 'sell';
+    return note >= BELLES_NOTE ? 'sell' : 'open';
+  }
+  return entry.open ? 'open' : 'sell';
+}
+
+/**
+ * Gain de peindre cette poupée maintenant (fiche peinture-doree.md §4) : valeur de la chaîne peinte moins valeur de la
+ * chaîne non peinte, avec la commande active des deux côtés et, si la poupée a été regardée, son contenu connu.
+ */
+function paintGain(
+  game: Game,
+  layer: number,
+  note: number,
+  seen: ReturnType<typeof peekedContent>,
+) {
+  const order = game.orders.active?.order ?? null;
+  const plain = tableFor(order, false);
+  const gilded = tableFor(order, true);
+  const ep = plain[layer - 1]![note - 1]!;
+  const eg = gilded[layer - 1]![note - 1]!;
+  if (seen === null) return bestValue(eg).sub(bestValue(ep));
+  const valuePlain = contentValue(plain, layer, seen);
+  const valueGilded = contentValue(gilded, layer, seen, PAINT.factor);
+  const a = ep.sellValue.gt(valuePlain) ? ep.sellValue : valuePlain;
+  const b = eg.sellValue.gt(valueGilded) ? eg.sellValue : valueGilded;
+  return b.sub(a);
 }
 
 export function runProgress(options: ProgressOptions): ProgressReport {
   const profile = PLAYER_PROFILES[options.profile];
   const total = ticksFor((options.minutes ?? SIM_PROGRESS.minutes) * 60);
-  const game: Game = createGame(options.seed, { instantWhenEmpty: options.instantWhenEmpty });
+  const game: Game = createGame(options.seed, {
+    instantWhenEmpty: options.instantWhenEmpty,
+    owned: options.owned,
+  });
   const exclude = new Set(options.exclude ?? []);
   const readTicks = ticksFor(INPUT.minReadSeconds);
   const decisionTicks = Math.max(ticksFor(profile.decisionSeconds), readTicks);
   const toolTicks = ticksFor(SIM_PROGRESS.toolReadSeconds);
   const useTools = options.policy !== 'ouvrir';
+  const paintRule = options.paintRule ?? 'auto';
 
   const earned = new Float64Array(total + 1);
   const idle = new Uint32Array(total + 1);
@@ -124,6 +196,12 @@ export function runProgress(options: ProgressOptions): ProgressReport {
   let loupeFullTicks = 0;
   let trapsAvoided = 0;
   let trapsOpened = 0;
+  let chains = 0;
+  let paintFullTicks = 0;
+  let paintedGain = 0;
+  let paintStartEarned = 0;
+  let fullDolls = 0;
+  const paintedOutcomes: Record<string, number> = {};
 
   let lastKey = '';
   let decided = true;
@@ -132,6 +210,7 @@ export function runProgress(options: ProgressOptions): ProgressReport {
 
   /** Achète le premier article achetable parmi les visibles (hors exclus), tant qu'il y en a. */
   const buyAll = (): void => {
+    if (options.noBuy === true) return;
     for (;;) {
       const shown = visibleShop(game);
       const position = shown.findIndex((item) => !exclude.has(item.id) && canAfford(game, item));
@@ -147,20 +226,52 @@ export function runProgress(options: ProgressOptions): ProgressReport {
   const wantsPeek = (layer: number, note: number): boolean => {
     if (!useTools || !owns(game, LOUPE_ID) || game.loupe.charges <= 0) return false;
     if (layer > LOUPE.lastPeekLayer) return false;
-    const gain = GAINS[layer - 1]![note - 1]!;
+    const gain = (game.painted ? GAINS_PAINTED : GAINS)[layer - 1]![note - 1]!;
     const full = game.loupe.charges >= loupeMax(game);
     return full ? gain.gt(0) : gain.gte(PEEK_THRESHOLD);
   };
 
+  /** Faut-il peindre cette poupée ? Le gain de peindre atteint le seuil (fiche peinture-doree.md §5). */
+  const wantsPaint = (layer: number, note: number): boolean => {
+    if (!useTools || !canPaint(game)) return false;
+    const gain = paintGain(game, layer, note, peekedContent(game));
+    if (paintRule === 'coeur') return layer === 5 && gain.gte(SIM_PROGRESS.paintHeartThreshold);
+    if (paintRule === 'c4') return layer === 4 && gain.gte(SIM_PROGRESS.paintGainThreshold);
+    const golden = game.orders.active?.order.painted === true;
+    const threshold = golden
+      ? SIM_PROGRESS.paintGainThresholdGolden
+      : fullDolls >= SIM_PROGRESS.paintFullDolls
+        ? SIM_PROGRESS.paintGainThresholdFull
+        : SIM_PROGRESS.paintGainThreshold;
+    return gain.gte(threshold);
+  };
+
   for (let t = 1; t <= total; t++) {
+    const wasPainted = game.painted;
+    const before = game.phase;
     step(game);
     buyAll();
+
+    if (wasPainted && !game.painted) {
+      // Fin d'une chaîne peinte : issue et gain de la chaîne (de la peinture à la fin).
+      const outcome =
+        before.kind === 'selling'
+          ? before.delivery === null
+            ? 'vendue'
+            : 'livrée'
+          : before.kind === 'opening'
+            ? before.slot.doll.content.kind
+            : 'autre';
+      paintedOutcomes[outcome] = (paintedOutcomes[outcome] ?? 0) + 1;
+      paintedGain += game.money.toNumber() + spent - paintStartEarned;
+    }
 
     if (game.phase.kind === 'idle') {
       idleRun++;
       longestIdle = Math.max(longestIdle, idleRun);
     } else idleRun = 0;
     if (owns(game, LOUPE_ID) && game.loupe.charges >= loupeMax(game)) loupeFullTicks++;
+    if (owns(game, PAINT_ID) && game.paint.pots >= paintMax(game)) paintFullTicks++;
     if (firstTrapTick === null && game.seenTrap) firstTrapTick = game.tick;
 
     // Profil qui écourte : un tick après le début de chaque phase écourtable, par le même `act`.
@@ -183,21 +294,29 @@ export function runProgress(options: ProgressOptions): ProgressReport {
         decided = false;
         looked = false;
         extra = 0;
+        if (slot.doll.layer === 1) {
+          chains++;
+          fullDolls = owns(game, PAINT_ID) && game.paint.pots >= paintMax(game) ? fullDolls + 1 : 0;
+        }
       }
       const age = game.tick - game.readTick;
       if (!decided) {
-        // Regarder : dès que la poupée est lisible depuis le délai minimal ; lire le résultat prend du temps.
+        // Outils : dès que la poupée est lisible depuis le délai minimal ; lire le résultat prend du temps.
         if (!looked && age >= readTicks) {
           looked = true;
           if (wantsPeek(slot.doll.layer, slot.doll.note) && peek(game)) {
-            extra = toolTicks;
+            extra += toolTicks;
             peeks++;
+          }
+          if (wantsPaint(slot.doll.layer, slot.doll.note) && paint(game)) {
+            extra += toolTicks;
+            paintStartEarned = game.money.toNumber() + spent;
           }
         }
         if (age >= decisionTicks + extra) {
           decided = true;
           const seen = peekedContent(game);
-          const action = decide(options.policy, slot.doll.layer, slot.doll.note, seen);
+          const action = decide(game, options.policy, slot.doll.layer, slot.doll.note, seen);
           if (slot.doll.content.kind === 'trap') {
             if (action === 'open') trapsOpened++;
             else if (seen !== null) trapsAvoided++;
@@ -222,6 +341,14 @@ export function runProgress(options: ProgressOptions): ProgressReport {
     loupeFullTicks,
     trapsAvoided,
     trapsOpened,
+    chains,
+    paintUses: game.paint.uses,
+    paintFullTicks,
+    paintedGain,
+    paintedOutcomes,
+    ordersFilled: game.orders.filled,
+    ordersLeft: game.orders.left,
+    ordersById: game.orders.stats,
   };
 }
 

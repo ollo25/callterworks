@@ -287,7 +287,14 @@ describe('loupe', () => {
     game.money = num(5000);
     expect(loupeRechargeDolls(game)).toBe(8);
     expect(loupeMax(game)).toBe(3);
-    for (let i = 0; i < 6; i++) buy(game, 0);
+    for (const id of ['tapis-rapide', 'loupe-recharge', 'loupe-grande']) {
+      expect(
+        buy(
+          game,
+          visibleShop(game).findIndex((item) => item.id === id),
+        ),
+      ).toBe(true);
+    }
     expect(game.purchased).toEqual(['loupe', 'tapis-rapide', 'loupe-recharge', 'loupe-grande']);
     expect(loupeRechargeDolls(game)).toBe(5);
     expect(loupeMax(game)).toBe(4);

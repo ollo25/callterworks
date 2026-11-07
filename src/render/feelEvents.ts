@@ -11,8 +11,19 @@
 //   trap         le piège jaillit (au moment de la révélation)  { amount }
 //   coinHit      une pièce arrive au compteur            { content, index, count, last, intensity }
 //   coinsArrived la dernière pièce est arrivée           { content, intensity }
+//   orderDelivered une commande est remplie (au début de la vente) { layer, gain, mult, golden }
+//   orderLeft    le client est parti (délai écoulé, sans pénalité) { }
+//   paint        la chaîne vient d'être peinte                { layer }
+// Pour une chaîne peinte, `content` est le contenu obtenu (pièces et trésor déjà × 3).
 import type { Content } from '../core/doll.ts';
-import { openingTimeline, phaseTime, type Game, type Phase } from '../core/game.ts';
+import {
+  openedContent,
+  openingTimeline,
+  phaseTime,
+  readableSlot,
+  type Game,
+  type Phase,
+} from '../core/game.ts';
 import type { Num } from '../core/numbers.ts';
 import { EMPTY_FX } from '../data/feel.ts';
 import { TICKS_PER_SECOND } from '../data/timing.ts';
@@ -21,6 +32,15 @@ import { coinTimes } from './openingFx.ts';
 
 export type FeelEvent =
   | { readonly type: 'sell'; readonly layer: number; readonly gain: Num }
+  | {
+      readonly type: 'orderDelivered';
+      readonly layer: number;
+      readonly gain: Num;
+      readonly mult: number;
+      readonly golden: boolean;
+    }
+  | { readonly type: 'orderLeft' }
+  | { readonly type: 'paint'; readonly layer: number }
   | { readonly type: 'openStart'; readonly layer: number; readonly stake: number }
   | {
       readonly type: 'impact';
@@ -97,6 +117,9 @@ export function createFeelEvents(): FeelEvents {
   let flags = freshFlags();
   let currentCount = 0;
   let currentAmount: Num | null = null;
+  /** Compteurs de la partie déjà annoncés (null avant la première image : on n'annonce pas le passé). */
+  let seenLeft: number | null = null;
+  let seenPaints = 0;
 
   /** Annonce tout ce qui est échu à `t` ticks de la phase ; `done` = la phase est finie, on annonce le reste. */
   function scan(phase: Phase, t: number, done: boolean): void {
@@ -104,11 +127,21 @@ export function createFeelEvents(): FeelEvents {
       if (!flags.start) {
         flags.start = true;
         out.push({ type: 'sell', layer: phase.slot.doll.layer, gain: phase.gain });
+        if (phase.delivery !== null) {
+          out.push({
+            type: 'orderDelivered',
+            layer: phase.slot.doll.layer,
+            gain: phase.gain,
+            mult: phase.delivery.mult,
+            golden: phase.delivery.painted,
+          });
+        }
       }
       return;
     }
     if (phase.kind !== 'opening') return;
-    const { layer, content } = phase.slot.doll;
+    const { layer } = phase.slot.doll;
+    const content = openedContent(phase);
     const tl = openingTimeline(content.kind);
     const intensity = intensityOf(content);
     const revealAt = tl.shake + tl.split;
@@ -169,6 +202,19 @@ export function createFeelEvents(): FeelEvents {
   return {
     update(game, alpha) {
       out.length = 0;
+      if (seenLeft === null) {
+        seenLeft = game.orders.left;
+        seenPaints = game.paint.uses;
+      }
+      if (game.paint.uses > seenPaints) {
+        seenPaints = game.paint.uses;
+        const slot = readableSlot(game);
+        out.push({ type: 'paint', layer: slot === null ? 0 : slot.doll.layer });
+      }
+      if (game.orders.left > seenLeft) {
+        seenLeft = game.orders.left;
+        out.push({ type: 'orderLeft' });
+      }
       const phase = game.phase;
       if (phase !== current) {
         // La phase précédente est finie : on annonce ce qui n'a pas été vu entre deux images, puis on repart à zéro.

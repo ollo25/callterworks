@@ -23,6 +23,7 @@ export const BOIS: StyleSpec = {
     uiButtonDisabled: 0xd9c7a0,
     uiBar: 0x5a3a22,
     uiDoll: 0xc92d2a,
+    gold: 0xd9a21b,
     reward: 0xffb800,
     rare: 0x14c8b4,
     danger: 0x7b2fbf,

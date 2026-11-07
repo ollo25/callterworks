@@ -11,7 +11,7 @@ import {
   UnsignedByteType,
 } from 'three';
 import { createRng, type Rng } from '../core/rng.ts';
-import { DOLL_CUT, DOLL_LAYOUT, TEXTURE_SIZES } from '../data/board.ts';
+import { DOLL_CUT, DOLL_LAYOUT, GILD_STRIPES, TEXTURE_SIZES } from '../data/board.ts';
 import type { DollPaint, GroundSpec } from '../data/styles/types.ts';
 import { radiusAt, type Profile } from './dollGeometry.ts';
 
@@ -54,11 +54,52 @@ function toTexture(canvas: HTMLCanvasElement, repeat: number | null): CanvasText
   return texture;
 }
 
+/** Rayures obliques (or, liseré sombre) sur tout le canvas : une poupée peinte se lit même sans couleur. */
+function drawGildedStripes(
+  ctx: CanvasRenderingContext2D,
+  W: number,
+  H: number,
+  gold: number,
+  line: number,
+): void {
+  const { width, period, alpha, lineAlpha } = GILD_STRIPES;
+  ctx.save();
+  ctx.lineCap = 'butt';
+  for (let x = -H; x < W + H; x += period) {
+    ctx.beginPath();
+    ctx.moveTo(x, H);
+    ctx.lineTo(x + H, 0);
+    ctx.lineWidth = width;
+    ctx.strokeStyle = css(gold, alpha);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(x + period / 2, H);
+    ctx.lineTo(x + period / 2 + H, 0);
+    ctx.lineWidth = 4;
+    ctx.strokeStyle = css(line, lineAlpha);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+/** Texture de rayures seules (style sans peinture de poupée) : fond de la couleur de base, rayures dorées. */
+export function paintStripes(base: number, gold: number, line: number): CanvasTexture {
+  const { canvas, ctx } = makeCanvas(TEXTURE_SIZES.dollWidth, TEXTURE_SIZES.dollHeight);
+  ctx.fillStyle = css(base);
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  drawGildedStripes(ctx, canvas.width, canvas.height, gold, line);
+  return toTexture(canvas, null);
+}
+
 /**
  * Peinture de la poupée : abscisse = tour (0° au centre à gauche et à droite : la face avant est sur la couture,
  * donc chaque motif est dessiné aussi décalé d'un tour), ordonnée = hauteur normalisée (en haut du canvas = tête).
  */
-export function paintDoll(paint: DollPaint, profile: Profile): CanvasTexture {
+export function paintDoll(
+  paint: DollPaint,
+  profile: Profile,
+  gilded: number | null = null,
+): CanvasTexture {
   const W = TEXTURE_SIZES.dollWidth;
   const H = TEXTURE_SIZES.dollHeight;
   const { canvas, ctx } = makeCanvas(W, H);
@@ -187,6 +228,9 @@ export function paintDoll(paint: DollPaint, profile: Profile): CanvasTexture {
     ctx.strokeStyle = css(paint.line);
     ctx.stroke();
   });
+
+  // Poupée peinte en or : rayures par-dessus tout (visage compris).
+  if (gilded !== null) drawGildedStripes(ctx, W, H, gilded, paint.line);
 
   return toTexture(canvas, null);
 }

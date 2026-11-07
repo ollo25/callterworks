@@ -3,7 +3,13 @@
 import { contentOdds, drawDoll, trapFine } from '../core/doll.ts';
 import { MAX_LAYER, NOTES, SIM, SIM_DEMO, SIM_PROGRESS } from '../data/balance.ts';
 import { checkCriteria } from './criteria.ts';
-import { checkProgressCriteria, infoLines, runSuite, seriesLines } from './progressCriteria.ts';
+import {
+  checkProgressCriteria,
+  infoLines,
+  runPaintVariants,
+  runSuite,
+  seriesLines,
+} from './progressCriteria.ts';
 import {
   minutesPerTreasure,
   perMinute,
@@ -123,6 +129,7 @@ console.log(
   `Mode progression : ${SIM_PROGRESS.minutes} min de jeu, ${SIM_PROGRESS.seeds} graines (de ${options.seed} à ${options.seed + SIM_PROGRESS.seeds - 1}).`,
 );
 const suite = runSuite(options.seed);
+const variants = runPaintVariants(options.seed);
 for (const series of Object.values(suite)) {
   for (const line of seriesLines(series)) console.log(line);
 }
@@ -132,7 +139,7 @@ for (const line of infoLines(suite)) console.log(`  ${line}`);
 console.log('');
 console.log('Critères de progression :');
 let progressFailures = 0;
-for (const c of checkProgressCriteria(suite)) {
+for (const c of checkProgressCriteria(suite, variants)) {
   if (c.ok === false) progressFailures++;
   console.log(`${c.ok === null ? 'N/A   ' : c.ok ? 'OK    ' : 'ÉCHEC '} ${c.id}. ${c.title}`);
   console.log(`         ${c.detail}`);

@@ -23,6 +23,7 @@ export const LAQUE: StyleSpec = {
     uiButtonDisabled: 0x3a2a2c,
     uiBar: 0xd4a537,
     uiDoll: 0x120c0e,
+    gold: 0xe0b53a,
     reward: 0xffd23a,
     rare: 0x35e0ff,
     danger: 0x6be04a,

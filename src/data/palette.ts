@@ -28,6 +28,8 @@ export interface Palette {
   uiBar: number;
   /** Silhouette de poupée dans la bulle d'après-vente. */
   uiDoll: number;
+  /** Peinture dorée (poupée peinte) : teinte des rayures. Le sens est porté aussi par les rayures et le badge « × 3 ». */
+  gold: number;
   /** Couleurs RÉSERVÉES (jamais utilisées pour un décor) : récompense, rare, danger. */
   reward: number;
   rare: number;
@@ -56,6 +58,7 @@ export const PALETTE: Palette = {
   uiBar: 0x2b2e33,
   uiDoll: 0xd9dbde,
   // Pas de couleurs réservées en gris : le style choisi les fixera.
+  gold: 0xb59a4a,
   reward: 0x9a9da2,
   rare: 0x9a9da2,
   danger: 0x9a9da2,

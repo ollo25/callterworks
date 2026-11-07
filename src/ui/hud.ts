@@ -13,14 +13,19 @@ import {
 } from '../core/doll.ts';
 import {
   canAfford,
+  canPaint,
   canPeek,
   isRushable,
   loupeMax,
   loupeRechargeDolls,
+  matchingOrder,
+  openedContent,
   openingTimeline,
   owns,
+  paintMax,
   peekedContent,
   readableSlot,
+  sellGain,
   slotKey,
   slotPrice,
   ticksFor,
@@ -30,14 +35,14 @@ import {
   type Game,
   type Slot,
 } from '../core/game.ts';
-import { formatNum, num } from '../core/numbers.ts';
-import { DELIVERY, LOUPE, MAX_LAYER, NOTES } from '../data/balance.ts';
+import { formatNum, num, roundHalfUp } from '../core/numbers.ts';
+import { DELIVERY, LOUPE, MAX_LAYER, NOTES, PAINT } from '../data/balance.ts';
 import { DURATIONS, EMPTY_HEART_FX, INPUT, NUMBER_HOLD, NUMBER_POP } from '../data/feel.ts';
-import { LOUPE_ID, SHOP, SHOP_VISIBLE } from '../data/shop.ts';
+import { LOUPE_ID, ORDERS_ID, PAINT_ID, SHOP, SHOP_VISIBLE } from '../data/shop.ts';
 import type { StyleSpec } from '../data/styles/types.ts';
 import { TEXTS } from '../data/texts.ts';
 import { TICKS_PER_SECOND } from '../data/timing.ts';
-import { UI_BAR, UI_BUBBLE, UI_FLOAT, UI_SIZES } from '../data/ui.ts';
+import { UI_BAR, UI_BUBBLE, UI_FLOAT, UI_ORDER, UI_SIZES } from '../data/ui.ts';
 import { amountFontPx } from '../render/grade.ts';
 import type { JuiceFrame } from '../render/juice.ts';
 import { createQuipPicker, isHeart } from './quips.ts';
@@ -70,6 +75,11 @@ function percent(p: number): string {
 /** Secondes avec une décimale et une virgule (« 2,1 »). */
 function seconds(ticks: number): string {
   return (Math.max(0, ticks) / TICKS_PER_SECOND).toFixed(1).replace('.', ',');
+}
+
+/** Multiplicateur avec une virgule (« 1,5 »). */
+function times(mult: number): string {
+  return String(mult).replace('.', ',');
 }
 
 function noteDots(note: number): string {
@@ -115,6 +125,14 @@ export function createHud(
     '--peek-width': `${UI_SIZES.peekWidth}px`,
     '--fs-peek': `${UI_SIZES.peekFont}px`,
     '--fs-tip': `${UI_SIZES.tipFont}px`,
+    '--gold': cssColor(PALETTE.gold),
+    '--order-width': `${UI_SIZES.orderWidth}px`,
+    '--fs-order': `${UI_SIZES.orderFont}px`,
+    '--fs-order-sub': `${UI_SIZES.orderSubFont}px`,
+    '--fs-order-left': `${UI_SIZES.orderLeftFont}px`,
+    '--paint-width': `${UI_SIZES.paintWidth}px`,
+    '--fs-paint': `${UI_SIZES.paintFont}px`,
+    '--fs-paint-sub': `${UI_SIZES.paintSubFont}px`,
     '--danger': cssColor(PALETTE.danger),
     '--trap-word-top': `${UI_FLOAT.trapWordTop}%`,
     '--trap-amount-top': `${UI_FLOAT.trapAmountTop}%`,
@@ -176,7 +194,20 @@ export function createHud(
   peekButton.style.display = 'none';
   peekButton.addEventListener('mousedown', (e) => e.preventDefault());
   peekButton.addEventListener('click', () => onAction('peek'));
-  actions.append(peekButton, sellButton, openButton);
+  // Peinture dorée : bouton à droite d'« Ouvrir », caché tant qu'elle n'est pas achetée.
+  const paintButton = el('button', 'paint');
+  paintButton.type = 'button';
+  paintButton.tabIndex = -1;
+  paintButton.style.display = 'none';
+  paintButton.addEventListener('mousedown', (e) => e.preventDefault());
+  paintButton.addEventListener('click', () => onAction('paint'));
+  actions.append(peekButton, sellButton, openButton, paintButton);
+
+  // Carte de commande (sous le compteur) : cachée tant que le carnet n'est pas acheté.
+  const order = el('div', 'order');
+  const orderIn = el('div', 'order-in panel');
+  order.append(orderIn);
+  order.style.display = 'none';
 
   // Boutique : les articles non achetés les plus proches, sous le compteur.
   const shop = el('div', 'shop');
@@ -191,7 +222,7 @@ export function createHud(
     shop.append(card);
   }
 
-  root.append(flash, counter, shop, label, wait, inside, queue, actions);
+  root.append(flash, counter, order, shop, label, wait, inside, queue, actions);
 
   // Animations des textes qui jaillissent et de la bulle : instants et montée viennent de data/ (les pourcentages
   // d'un @keyframes ne peuvent pas être des variables CSS, on écrit donc la règle ici).
@@ -254,6 +285,11 @@ export function createHud(
   let buttonSignature = '';
   let shopSignature = '';
   let peekSignature = '';
+  let paintSignature = '';
+  let orderSignature = '';
+  /** Compteurs de commandes déjà vus (null avant la première image) et message temporaire de la carte. */
+  let seenOrders: { filled: number; left: number } | null = null;
+  let orderNotice: { text: string; until: number } | null = null;
   /** Nombre d'achats déjà vus (une bulle d'aide à l'achat d'une nouveauté) et bulles déjà montrées. */
   let seenPurchases = 0;
   const tipped = { trap: false };
@@ -292,18 +328,26 @@ export function createHud(
    * Remplit l'étiquette et le panneau « Dedans » pour cette poupée (seulement si elle change). Poupée regardée à la
    * loupe (`seen`) : titre « Loupe : … », la ligne du contenu est encadrée et les autres sont barrées (jamais la couleur seule).
    */
-  function setInfo(slot: Slot, seen: Content | null): void {
-    const key = `${slotKey(slot)}|${seen === null ? '' : seen.kind}`;
+  function setInfo(slot: Slot, seen: Content | null, painted: boolean, matches: boolean): void {
+    const key = `${slotKey(slot)}|${seen === null ? '' : seen.kind}|${painted ? 1 : 0}|${matches ? 1 : 0}`;
     if (key === shown.slotKey) return;
     shown.slotKey = key;
     const { layer, note } = slot.doll;
-    noteLine.textContent = `${NOTES[note - 1]!.name} ${noteDots(note)}${seen === null ? '' : ` ${TEXTS.iconPeeked}`}`;
+    const marks =
+      (seen === null ? '' : ` ${TEXTS.iconPeeked}`) +
+      (painted ? ` [${TEXTS.paintBadge}]` : '') +
+      (matches ? ` ${TEXTS.orderMatch}` : '');
+    noteLine.textContent = `${NOTES[note - 1]!.name} ${noteDots(note)}${marks}`;
     insideTitle.textContent =
       seen === null ? TEXTS.inside : `${TEXTS.peekTitle} ${peekText(layer, seen)}`;
     layerLine.textContent =
       layer >= MAX_LAYER ? TEXTS.layerCore : `${TEXTS.layer} ${layer} / ${MAX_LAYER}`;
     const odds = contentOdds(layer);
     const lines: { kind: Content['kind']; text: string }[] = [];
+    // Chaîne peinte : les montants affichés sont ceux qu'on obtiendrait (× `PAINT.factor`), avec le badge.
+    const scaled = (n: ReturnType<typeof num>): ReturnType<typeof num> =>
+      painted ? roundHalfUp(n.mul(PAINT.factor)) : n;
+    const badge = painted ? ` ${TEXTS.paintBadge}` : '';
     if (odds.doll > 0) {
       const name = layer === MAX_LAYER - 1 ? TEXTS.heartRow : TEXTS.dollRow;
       const low = formatNum(salePrice(layer + 1, 1));
@@ -317,13 +361,13 @@ export function createHud(
       const t = treasureBounds();
       lines.push({
         kind: 'treasure',
-        text: `${TEXTS.iconTreasure} ${TEXTS.treasureRow} — ${percent(odds.treasure)} — ${formatNum(t.min)} ${TEXTS.to} ${formatNum(t.max)}`,
+        text: `${TEXTS.iconTreasure} ${TEXTS.treasureRow} — ${percent(odds.treasure)} — ${formatNum(scaled(t.min))} ${TEXTS.to} ${formatNum(scaled(t.max))}${painted ? ` ${TEXTS.paintBadge}` : ''}`,
       });
     }
     const coins = coinBounds(layer);
     lines.push({
       kind: 'coins',
-      text: `${TEXTS.iconCoins} ${TEXTS.coinsRow} — ${percent(odds.coins)} — ${formatNum(coins.min)} ${TEXTS.to} ${formatNum(coins.max)}`,
+      text: `${TEXTS.iconCoins} ${TEXTS.coinsRow} — ${percent(odds.coins)} — ${formatNum(scaled(coins.min))} ${TEXTS.to} ${formatNum(scaled(coins.max))}${badge}`,
     });
     if (odds.trap > 0) {
       lines.push({
@@ -349,16 +393,32 @@ export function createHud(
    * `held` = appui retenu (bouton enfoncé, sous-titre « retenu »). Sans poupée lisible : « » plus vite » si
    * un appui peut écourter la phase, sinon « … » grisé (queue du trésor, socle vide).
    */
-  function setButtons(slot: Slot | null, held: Action | null, rushable: boolean): void {
+  function setButtons(game: Game, slot: Slot | null, held: Action | null, rushable: boolean): void {
     const price = slot === null ? '' : formatNum(slotPrice(slot));
     const mode = slot !== null ? 'read' : rushable ? 'rush' : 'busy';
-    const signature = `${mode}|${price}|${held ?? ''}`;
+    // Commande remplie par cette poupée : « Vendre » devient « Livrer » (prix de la commande, contour double).
+    const delivery = slot === null ? null : matchingOrder(game, slot);
+    const gain = slot === null || delivery === null ? price : formatNum(sellGain(game, slot));
+    const loses = game.painted && delivery === null;
+    const signature = `${mode}|${price}|${held ?? ''}|${gain}|${delivery === null ? '' : delivery.mult}|${loses ? 1 : 0}`;
     if (signature === buttonSignature) return;
     buttonSignature = signature;
     if (mode === 'read') {
+      const sellSub =
+        held === 'sell'
+          ? TEXTS.held
+          : delivery !== null
+            ? `${TEXTS.deliverSub} ${times(delivery.mult)}`
+            : loses
+              ? TEXTS.paintLosesSub
+              : '';
       sellButton.replaceChildren(
-        el('span', undefined, `[${TEXTS.keySell}] ${TEXTS.sell} ${price}`),
-        el('span', 'sub', held === 'sell' ? TEXTS.held : ''),
+        el(
+          'span',
+          undefined,
+          `[${TEXTS.keySell}] ${delivery === null ? TEXTS.sell : TEXTS.deliver} ${gain}`,
+        ),
+        el('span', 'sub', sellSub),
       );
       openButton.replaceChildren(
         el('span', undefined, `[${TEXTS.keyOpen}] ${TEXTS.open}`),
@@ -374,6 +434,7 @@ export function createHud(
       }
     }
     sellButton.classList.toggle('held', mode === 'read' && held === 'sell');
+    sellButton.classList.toggle('deliver', mode === 'read' && delivery !== null);
     openButton.classList.toggle('held', mode === 'read' && held === 'open');
     sellButton.disabled = mode === 'busy';
     openButton.disabled = mode === 'busy';
@@ -403,6 +464,8 @@ export function createHud(
     trapWord?: boolean;
     /** Montant perdu (« −N ») : fond « danger » ; le signe moins porte le sens, pas la couleur. */
     loss?: boolean;
+    /** Petit multiplicateur après le montant (« × 3 » d'une chaîne peinte, « × 2 » d'une commande). */
+    mult?: string;
   }
 
   function spawnFloat(
@@ -421,6 +484,7 @@ export function createHud(
     if (options.trapWord === true) classes.push('trap-word');
     if (options.loss === true) classes.push('loss');
     const node = el('div', classes.join(' '), text);
+    if (options.mult !== undefined) node.append(el('span', 'mult', ` ${options.mult}`));
     if (options.quip !== undefined) node.append(el('div', 'quip', options.quip));
     node.style.setProperty('--s', String(options.scale ?? 1));
     if (options.fontPx !== undefined) node.style.fontSize = `${options.fontPx}px`;
@@ -541,8 +605,115 @@ export function createHud(
   function onPhaseChange(game: Game): void {
     const phase = game.phase;
     if (phase.kind === 'selling') {
-      spawnFloat(`+${formatNum(phase.gain)}`, 0, DURATIONS.floatText, { gain: true });
+      spawnFloat(`+${formatNum(phase.gain)}`, 0, DURATIONS.floatText, {
+        gain: true,
+        mult:
+          phase.delivery === null ? undefined : `${TEXTS.orderTimes} ${times(phase.delivery.mult)}`,
+      });
       spawnBubble(phase.slot.doll.content);
+    }
+  }
+
+  /** Bouton Peindre : pots en pastilles, recharge « +1 dans N poupées » ou « plein » ; masqué avant l'achat. */
+  function updatePaint(game: Game): void {
+    const owned = owns(game, PAINT_ID);
+    paintButton.style.display = owned ? '' : 'none';
+    if (!owned) return;
+    const max = paintMax(game);
+    const pots = game.paint.pots;
+    const left = PAINT.rechargeDolls - game.paint.counter;
+    const can = canPaint(game);
+    const signature = `${max}|${pots}|${left}|${can ? 1 : 0}|${game.painted ? 1 : 0}`;
+    if (signature === paintSignature) return;
+    paintSignature = signature;
+    const dots = TEXTS.dotFull.repeat(pots) + TEXTS.dotEmpty.repeat(Math.max(0, max - pots));
+    let sub: string;
+    if (game.painted) sub = TEXTS.paintDone;
+    else if (pots >= max) sub = TEXTS.paintFull;
+    else
+      sub = `${TEXTS.paintRechargeIn} ${left} ${left === 1 ? TEXTS.peekDollsOne : TEXTS.peekDollsMany}`;
+    paintButton.replaceChildren(
+      el('span', undefined, `[${TEXTS.keyPaint}] ${TEXTS.paint}`),
+      el('span', 'pots', pots === 0 && !game.painted ? `${dots} ${TEXTS.paintNoPot}` : dots),
+      el('span', 'sub', sub),
+    );
+    paintButton.disabled = !can;
+  }
+
+  /** Texte « Belle ou mieux » (la Superbe n'a pas de « mieux »). */
+  function wantedNote(minNote: number): string {
+    const name = NOTES[minNote - 1]!.name;
+    return minNote >= NOTES.length ? name : `${name} ${TEXTS.orderOrBetter}`;
+  }
+
+  /**
+   * Carte de commande : « Belle ou mieux ●●●○○ », « couche 3 · × 2 », « encore 9 poupées » ; commande dorée = bordure à
+   * rayures ET mot « dorée » ; la poupée qui correspond fait pulser la carte (contour épais) ET marque « ✓ ». Entre deux
+   * clients : « Prochain client dans N poupées ». Message « Livré » / « Le client est parti » quelques secondes.
+   */
+  function updateOrder(game: Game, matches: boolean): void {
+    const owned = owns(game, ORDERS_ID);
+    order.style.display = owned ? '' : 'none';
+    if (!owned) return;
+    const stats = game.orders;
+    if (seenOrders === null) seenOrders = { filled: stats.filled, left: stats.left };
+    if (stats.filled > seenOrders.filled) {
+      seenOrders.filled = stats.filled;
+      orderNotice = {
+        text: TEXTS.orderDeliveredNotice,
+        until: game.tick + ticksFor(UI_ORDER.noticeSeconds),
+      };
+    }
+    if (stats.left > seenOrders.left) {
+      seenOrders.left = stats.left;
+      orderNotice = {
+        text: TEXTS.orderLeftNotice,
+        until: game.tick + ticksFor(UI_ORDER.noticeSeconds),
+      };
+    }
+    if (orderNotice !== null && game.tick >= orderNotice.until) orderNotice = null;
+    const active = stats.active;
+    const signature =
+      orderNotice !== null
+        ? `notice|${orderNotice.text}`
+        : active === null
+          ? `gap|${stats.gap}`
+          : `${active.order.id}|${active.order.mult}|${active.remaining}|${matches ? 1 : 0}`;
+    if (signature === orderSignature) return;
+    orderSignature = signature;
+    order.classList.toggle(
+      'golden',
+      active !== null && orderNotice === null && active.order.painted,
+    );
+    order.classList.toggle('match', matches && orderNotice === null);
+    if (orderNotice !== null) {
+      orderIn.replaceChildren(el('div', 'order-title', orderNotice.text));
+    } else if (active === null) {
+      orderIn.replaceChildren(
+        el(
+          'div',
+          'order-title',
+          `${TEXTS.orderNextPrefix} ${Math.max(1, stats.gap)} ${stats.gap <= 1 ? TEXTS.peekDollsOne : TEXTS.peekDollsMany}`,
+        ),
+      );
+    } else {
+      const spec = active.order;
+      const where =
+        spec.layer >= MAX_LAYER ? TEXTS.orderHeart : `${TEXTS.orderLayer} ${spec.layer}`;
+      const children = [
+        el(
+          'div',
+          'order-title',
+          `${TEXTS.iconClient} ${wantedNote(spec.minNote)} ${noteDots(spec.minNote)}`,
+        ),
+        el('div', 'order-sub', `${where} · ${TEXTS.orderTimes} ${times(spec.mult)}`),
+        el(
+          'div',
+          'order-left',
+          `${active.remaining <= 1 ? TEXTS.orderLeftOne : `${TEXTS.orderLeftPrefix} ${active.remaining} ${TEXTS.peekDollsMany}`}${spec.painted ? ` · ${TEXTS.orderGolden} — ${TEXTS.orderNeedsPaint}` : ''}`,
+        ),
+      ];
+      orderIn.replaceChildren(...children);
     }
   }
 
@@ -555,7 +726,9 @@ export function createHud(
     game: Game,
     phase: Extract<Game['phase'], { kind: 'opening' }>,
   ): void {
-    const { content, layer, note } = phase.slot.doll;
+    const { layer, note } = phase.slot.doll;
+    const content = openedContent(phase); // pièces et trésor déjà × 3 si la chaîne est peinte
+    const mult = phase.painted ? TEXTS.paintBadge : undefined;
     const tl = openingTimeline(content.kind);
     const rate = phase.rushed ? INPUT.rushRate : 1;
     // Ticks restants avant la fin de la révélation (la phase peut avoir déjà avancé de quelques ticks).
@@ -567,6 +740,7 @@ export function createHud(
         gain: true,
         fontPx: amountPx,
         holdSeconds: arriveSeconds,
+        mult,
       });
     } else if (content.kind === 'treasure') {
       spawnFloat(TEXTS.treasureFloat, 0, DURATIONS.treasureText, {
@@ -581,6 +755,7 @@ export function createHud(
         treasureAmount: true,
         fontPx: amountPx,
         holdSeconds: arriveSeconds - NUMBER_HOLD.treasureDelay,
+        mult,
       });
     } else if (content.kind === 'trap') {
       // Mot « Piège », puis « −N » (ce qui est vraiment pris : jamais plus que l'argent possédé).
@@ -604,7 +779,8 @@ export function createHud(
     } else if (content.kind === 'empty') {
       const heart = isHeart(layer);
       const seconds = (revealLeft + tl.tail) / rate / TICKS_PER_SECOND + UI_FLOAT.emptyLinger;
-      spawnFloat(heart ? TEXTS.emptyHeart : TEXTS.empty, 0, seconds, {
+      const word = phase.painted ? TEXTS.emptyPainted : heart ? TEXTS.emptyHeart : TEXTS.empty;
+      spawnFloat(word, 0, seconds, {
         droop: true,
         quip: quips.next(note, layer) ?? undefined,
         fontPx: heart ? Math.round(UI_SIZES.floatFont * EMPTY_HEART_FX.wordScale) : undefined,
@@ -671,7 +847,8 @@ export function createHud(
     // Étiquette et panneau : visibles pour la poupée lisible (arrivée, posée, ou intérieure dès la révélation),
     // cachés dès que le choix est joué.
     const shownSlot = readableSlot(game);
-    if (shownSlot !== null) setInfo(shownSlot, peekedContent(game));
+    const matched = shownSlot === null ? null : matchingOrder(game, shownSlot);
+    if (shownSlot !== null) setInfo(shownSlot, peekedContent(game), game.painted, matched !== null);
     setVisible(label, shownSlot !== null);
     setVisible(inside, shownSlot !== null);
 
@@ -687,9 +864,11 @@ export function createHud(
     }
     setVisible(wait, phase.kind === 'idle');
 
-    setButtons(shownSlot, game.pending, isRushable(phase));
+    setButtons(game, shownSlot, game.pending, isRushable(phase));
     updateShop(game);
     updatePeek(game, shownSlot);
+    updatePaint(game);
+    updateOrder(game, matched !== null);
     if (game.purchased.length !== seenPurchases) {
       const bought = visiblePurchase(game, seenPurchases);
       seenPurchases = game.purchased.length;
