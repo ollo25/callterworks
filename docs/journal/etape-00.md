@@ -36,4 +36,4 @@ Retirer l'ancien jeu (Clatterworks) avec `git rm`, garder la base réutilisable 
 - Modifiés : index.html, package.json, package-lock.json, src/main.ts, src/render/scene.ts, src/sim/simulate.ts, src/audio/synth.ts, src/data/audio.ts, src/data/graphics.ts, tests/imports.test.ts, docs/architecture.md, docs/decisions.md, docs/environnement.md, docs/progress.md.
 
 - Fin : 2026-11-07 01:56. Quota à la fin : 5 h 30 %, 7 j 11 %.
-- Commit : voir `git log` (hash ajouté au commit suivant).
+- Commit : e1b694c.
