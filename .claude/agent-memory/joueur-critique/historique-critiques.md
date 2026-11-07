@@ -9,3 +9,4 @@ metadata:
 - 2026-11-07 etape 3 : (1) tresor : +N 34 px contre 28 px pour +4, visible 0,6 s, cache par les pieces, 40 arrivees au compteur sans aucun son ; (2) masher : socle vide 39 % du temps, 11 s sans choix ; (3) vide : issue normale la plus longue (1,75 s), 6 phrases, phrase de luxe sur poupee Abimee.
 **Why:** eviter de redire ou d oublier un probleme d une passe a l autre.
 **How to apply:** a la passe suivante, verifier ces points en premier.
+- 2026-11-07 etape 5 (graines 5531 lecteur 15 min, 5532 marteleur 4 min) : (1) trou 0:28-6:28 sans nouveaute, gains 78/min contre 373/min au marteleur ; (2) plus rien apres 10:09, boutique vide a 15:00, ecran identique a 0:20 ; (3) arrivee invisible (file pleine 39 %) ou attente marteleur 52 %.

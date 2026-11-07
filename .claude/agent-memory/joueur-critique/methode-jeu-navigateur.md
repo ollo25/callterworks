@@ -4,11 +4,12 @@ description: Methodes et erreurs de joueur-critique pour jouer Matriochka au nav
 metadata:
   type: feedback
 ---
-- Navigateur : script Node playwright-core (cache npx, voir docs/environnement.md) avec chromium.launch channel chrome args --mute-audio ; lire chrome://version avant le jeu. Jamais les MCP des plugins (non muets).
-- Marche (etape 3) : 3 graines x 65 s, 3 politiques (masher Espace toutes les 150 ms, reactif 350 ms, mixte avec ventes) ; enveloppe push de __matriochka.cues et .events pour horodater (performance.now) ; echantillons de phase toutes les 50 ms. Analyse par un 2e script sur rec.json. Le masher revele des attentes que la politique optimale cache.
-- Marche : mesurer .float (taille, opacite, duree visible) par getComputedStyle pour juger la graduation des nombres.
-- Planches PNG du testeur (docs/gifs/etape-NN-*.png) : moins cheres a lire que les GIF.
+- Navigateur : script Node playwright-core (cache npx 9833c18b2d85bc59) chromium.launch channel chrome args --mute-audio ; lire chrome://version avant le jeu. Jamais les MCP des plugins.
+- Marche (etape 5) : boucle Node toutes les 100 ms, page.evaluate lit game + import("/src/core/game.ts") (visibleShop, canAfford, canPeek, matchingOrder), touches par page.keyboard.press (vraies). Captures a chaque achat +1 s, chaque minute, premiers piege/commande/peinture, avec body.innerText.
+- Marche : politique joueur qui decouvre (reaction 0,9-2,2 s, loupe, achat 3-8 s apres) + marteleur (Espace 150 ms) en parallele, 2 navigateurs. Comparer gains par minute et part du socle vide.
+- Marche : mesurer .float (taille, opacite, duree) par getComputedStyle pour la graduation des nombres.
 - Erreur : detecter TRESOR via innerText donne un faux instant. Correction : lire game.phase.slot.doll.content.
-- Pas de Write/Edit : memoire via Bash heredoc quote sans apostrophes. Background auto apres 180 s : attendre la notification.
+- Erreur : heredoc Bash long (script de 100 lignes) echoue (unexpected EOF). Correction : ecrire par morceaux de 25 lignes avec cat >>, puis node --check.
+- Erreur : cues et events gardent 200 entrees seulement ; pour 15 min, deduire pieges des baisses d argent hors achat.
 **Why:** quota et regle navigateur muet de l utilisateur (2026-11-07).
 **How to apply:** reprendre ces scripts a chaque passe ; voir [[historique-critiques]].
