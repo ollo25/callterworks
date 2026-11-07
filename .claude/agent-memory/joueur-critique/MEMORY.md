@@ -1,0 +1,2 @@
+- [Methode navigateur](methode-jeu-navigateur.md) — script de jeu 150 s, pieges (TRESOR dans le DOM, pas de Write)
+- [Historique critiques](historique-critiques.md) — problemes signales par passe et statut

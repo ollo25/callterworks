@@ -39,6 +39,9 @@ core : poupée, tirage à graine, vendre / ouvrir, argent en Decimal ; data : pr
 - Créés : src/core/{rng,doll,game}.ts ; src/data/{balance,feel,board,controls,ui,texts}.ts ; src/input/controls.ts ; src/render/{board,dollGeometry}.ts ; src/ui/{hud.ts,hud.css} ; src/sim/{strategies,run,criteria}.ts ; tests/{rng,doll,game,sim}.test.ts ; docs/mecaniques/boucle-de-base.md ; docs/gifs/etape-01*.
 - Modifiés : src/main.ts, src/core/numbers.ts, src/data/palette.ts, src/render/scene.ts, src/sim/simulate.ts, tests/numbers.test.ts, docs/architecture.md, docs/environnement.md, docs/decisions.md, docs/progress.md, mémoires d'agents.
 
+- joueur-critique, 2e passage (150 s, graine 289) : attente morte réglée (socle vide 3,1 %) ; choix réflexe à moitié réglé (« Ouvrir sauf ●●●●● » aux couches 1 à 3) ; profondeur réglée (ouvrir/vendre 1,49). Nouveaux problèmes : (1) boutons bloqués « … » environ 55 % du temps, appui non retenu (1,85 s entre deux décisions d'une chaîne) ; (2) la poupée du cœur fait environ 60 px, pastilles presque illisibles ; (3) le trésor récompense « tout ouvrir » (172 trésors) plus que l'optimale (37, un toutes les 22 min). Petit défaut : compteur en « K » dès 1 000 (numbers.ts). Question pour l'humain : « À quel moment as-tu vraiment hésité ? Montre la couche. »
+
 ## Reprendre ici
-- Quota à la fin : 5 h 88 %, 7 j 21 % (remise à zéro du 5 h à 03:20, heure de Paris).
-- État : étape 1 commitée (872a39d), tests verts. Reste : 2e passage du `joueur-critique` sur la révision 1 (ses 3 problèmes à traiter ou à reporter), puis l'étape 2 [HUMAIN] (l'artiste propose 3 ou 4 styles, puis arrêt pour le choix).
+- Arrêt pour quota : 5 h 92 % (seuil 90 %), 7 j 21 %, lu à 03:13 ; remise à zéro du 5 h à 03:20 (heure de Paris).
+- État : étape 1 commitée (872a39d), tests verts (111). 2e passage du joueur-critique fait (ci-dessus), ses 3 problèmes ne sont pas encore traités.
+- Prochaine action : 2e aller-retour (sur 3) : concepteur (problème 3 : repli de la fiche, trésor 15 % et 3,5 à 6,5 × ; problème 1 : appui retenu ou animation écourtée), developpeur (appui retenu, taille minimale de la poupée du cœur ou caméra qui se rapproche, seuil d'affichage des grands nombres), testeur. Puis étape 2 [HUMAIN].
