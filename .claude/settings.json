@@ -29,6 +29,6 @@
   },
   "statusLine": {
     "type": "command",
-    "command": "node C:/Users/User/Documents/clatterworks/.claude/statusline.mjs"
+    "command": "node C:/Users/User/Documents/matriochka/.claude/statusline.mjs"
   }
 }

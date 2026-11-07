@@ -45,7 +45,7 @@ TypeScript strict, Vite, Three.js (InstancedMesh), Rapier (seulement entonnoir �
 7. Performances : limite d'images, 10 i/s fenêtre inactive, aucun rendu fenêtre cachée. Billes affichées plafonnées par un budget.
 8. Texte d'interface lisible à 1280×800 (≥ 12 px) ; toute commande passe par une action (souris, clavier, manette).
 9. Sauvegarde versionnée avec migrations ; écriture sûre (fichier temporaire puis remplacement).
-10. Aucun asset (image, son, texte de jeu) généré par IA.
+10. Visuels du jeu (DA, textures, objets, modèles) : l'IA est autorisée. Tout contenu IA visible par les joueurs est noté dans docs/ia-a-declarer.md (déclaration Steam obligatoire). Page Steam et marketing : décision reportée.
 11. Tout import relatif finit par `.ts` (`'./numbers.ts'`) : Node exécute le simulateur sans résolution d'extension. Vérifié par `tests/imports.test.ts`.
 
 ## Règle absolue : aucune supposition technique
@@ -115,6 +115,9 @@ Pour chaque étape (ou sous-étape comme 8b), tiens un fichier `docs/journal/eta
 - **Fichiers modifiés** et **hash du commit**.
 - En cas d'arrêt (quota, blocage) : section « Reprendre ici » avec l'état exact et la prochaine action.
   Ne mets jamais dans le journal de suppositions présentées comme des faits.
+
+## Commandes refusées : ne jamais contourner
+Si une commande est refusée (permissions de `.claude/settings.json`, ou refus de la session), ne la contourne **jamais** par un autre moyen : autre commande, script Node ou Python, autre outil. Un refus est une limite voulue par l'utilisateur. Arrête cette action, note-la dans le journal de l'étape (« Refusé : … ; contournement non tenté »), et continue sans elle. Une suppression de fichier ou l'arrêt d'un processus que tu ne peux pas faire, signale-le à l'utilisateur à la fin de l'étape.
 
 ## Ne pas faire tester l'utilisateur à ta place
 

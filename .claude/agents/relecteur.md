@@ -14,7 +14,7 @@ Lance `git diff` et `git status`, puis vérifie :
 3. Argent et valeurs de billes en Decimal (via numbers.ts), jamais en number.
 4. Imports relatifs en .ts.
 5. Toute nouvelle règle de core/ a un test.
-6. Aucun asset (image, son, texte de jeu) généré par IA.
+6. Visuels du jeu (DA, textures, objets, modèles) : l'IA est autorisée. Tout contenu IA visible par les joueurs est noté dans docs/ia-a-declarer.md (déclaration Steam obligatoire). Page Steam et marketing : décision reportée.
 7. Les docs concernées (progress.md, decisions.md, architecture.md) sont à jour.
 
 Réponse : « OK » ou la liste des problèmes, chacun avec fichier:ligne et la règle enfreinte. Rien d'autre.

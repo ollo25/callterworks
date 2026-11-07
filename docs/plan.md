@@ -189,3 +189,5 @@ Pistes à explorer à ce moment-là :
 
 - **Remplacer les plateaux carrés abstraits par des surfaces réelles** (étagères d'atelier, table de cuisine, pile de livres, rebord de fenêtre…), avec la même logique de grille. Chaque lieu (cuisine, atelier, jardin…) a ses surfaces.
 - Garder des références compatibles avec une 3D stylisée faite en code et des packs low-poly : sinon l'agent ne pourra pas les reproduire.
+- **Recette low-poly stylée** (techniques de rendu, sans outil externe) : ombrage plat (flat shading), palette limitée et cohérente, éclairage en dégradé doux ou toon, occlusion ambiante (SSAO), ombres douces, léger brouillard de profondeur, contour en post-traitement, bloom discret sur les éléments lumineux. Comparer avant/après par captures, et garder ≥ 60 i/s.
+- Modèles complexes : packs low-poly libres (Kenney, Quaternius, Poly Pizza), licence de chaque modèle vérifiée.
