@@ -3,6 +3,117 @@
 Auteur : concepteur, 2026-11-07. Toutes les valeurs sont des **cibles de départ** : l'équilibreur les règle au simulateur ; tout changement est noté dans docs/decisions.md (ancienne valeur, nouvelle, raison).
 Les chiffres d'espérance de cette fiche sont **calculés à la main, non simulés** : le simulateur fait foi.
 
+## Valeurs finales après réglage (2026-11-07) — font foi sur les chiffres ci-dessous
+
+Réglées par l'equilibreur au simulateur et par le chef de projet (docs/decisions.md) ; la source exacte reste `src/data/`.
+- Tapis : **3,65 s** (et non 3,6 s).
+- Cœur : trésor **22 %**, de **2,4 à 4,0 × base(5)** (157 à 262 pièces) ; pièces 30 % ; vide **48 %**. P × moyenne du trésor inchangé (≈ 46), donc la politique optimale est la même.
+- Plongée de la caméra : **× 0,82** par couche (repli de §R2 : cœur à 125 px avec 0,85).
+
+## Révision 2 (2026-11-07) — pour le développeur
+
+Origine : 2e passage du joueur-critique (150 s, graine 289), fin de docs/journal/etape-01.md. Là où le corps de la fiche contredit cette révision, **la Révision 2 fait foi** (les lignes principales du corps sont déjà corrigées et marquées « R2 »). Calculs **à la main, non simulés**.
+
+| # | Changement | Avant → après | Nature |
+|---|---|---|---|
+| S1 | **Appui retenu** pendant la fenêtre de lecture (§R2.1) | appui ignoré → retenu (1 action), exécuté au début du choix | [CODE] core (`act`, 2 champs d'état), ui (état « retenu »), tests · [RÉGLAGE] `minReadSeconds` 0,25 dans `feel.ts` |
+| S2 | **Appui qui écourte** hors fenêtre de lecture (§R2.1) | appui ignoré → reste de la phase joué × 3 | [CODE] core (vitesse de phase), render (lit la même progression), ui (« » plus vite ») · [RÉGLAGE] `rushRate` 3 |
+| S3 | Simulateur : le temps de décision part de **l'apparition de l'étiquette**, l'action passe par le même tampon | décision comptée depuis le début du choix → depuis le début de la fenêtre de lecture | [CODE] `src/sim/run.ts` |
+| S4 | Tapis | 4,5 s → **3,6 s** (plage permise à l'équilibreur : 3,2 à 4,2 s) | [RÉGLAGE] `DELIVERY.intervalSeconds` |
+| S5 | Rétrécissement par couche | × 0,8 → **× 0,85** | [RÉGLAGE] `DOLL_HEIGHT.shrink` |
+| S6 | **Plongée de la caméra** vers la poupée posée, à chaque couche (§R2.2) | caméra fixe → avance de × 0,85 par couche | [CODE] render (caméra), ui (indicateur de file ancré à l'écran) · [RÉGLAGE] `CAMERA_DIVE` dans `graphics.ts` |
+| S7 | Trésor : plus fréquent, même espérance | 10 %, 5 à 9 × base(5) = 328–590 → **18 %, 2,9 à 4,9 × base(5) = 190–321** ; vide du cœur 60 → **52 %** | [RÉGLAGE] `CONTENT_ODDS[4]`, `TREASURE_RANGE` |
+| S8 | Critère 4c | ≥ 25 trésors / 10 000 → **≤ 10 min de jeu par trésor** (optimale) | [CODE] sim (minutes par trésor, imprimées pour chaque stratégie) · [RÉGLAGE] `SIM_CRITERIA` |
+| S9 | Compteur : abréviation | « K » dès 1 000 → nombre entier jusqu'à 999 999, groupé par 3 (« 12 345 »), suffixes dès **1 000 000** | [CODE] `src/core/numbers.ts` (`SUFFIX_THRESHOLD`, séparateur de groupes = espace insécable U+00A0 déjà défini), `tests/numbers.test.ts` |
+
+### R2.1 Appuis pendant les animations (S1, S2, S3)
+
+**Fenêtre de lecture** = moment où la poupée sur laquelle on va décider est **déjà affichée avec son étiquette** :
+- phase `arriving` en entier (l'étiquette apparaît au début de l'arrivée, inchangé) ;
+- phase `opening` d'une poupée qui contient une poupée : **du début de la révélation** (0,4 s) jusqu'à la fin. L'étiquette et le panneau de la poupée intérieure apparaissent **au début de la révélation** (avant : à la fin).
+
+**Règles de `act` (core)** — deux nouveaux champs d'état sérialisables : `readTick` (tick d'apparition de la poupée lisible) et `pending` (`'sell' | 'open' | null`).
+1. **Délai de lecture minimal** : tout appui arrivé moins de **0,25 s** après `readTick` est ignoré (protège du double appui : on ne décide jamais sur une poupée vue moins de 0,25 s).
+2. **Dans la fenêtre de lecture** (après 0,25 s) : l'appui est **retenu** (`pending`). Un nouvel appui **remplace** le précédent (on peut se corriger). Au tick où le choix commence, `pending` est exécuté **dans le même tick**, puis remis à `null`.
+3. **Pendant le choix** : comme aujourd'hui (exécution immédiate), sous réserve de la règle 1.
+4. **Hors fenêtre** (tremblement et séparation de l'ouverture, vente, vol des pièces, vide gardé) : l'appui **écourte** la phase en cours : le reste se joue **3 fois plus vite** (`elapsed` avance de 3 par tick ; la durée totale ne change pas, donc le rendu garde sa progression). Une fois par phase ; les appuis suivants n'ont aucun effet. **Rien n'est retenu.** Si la phase écourtée débouche sur une fenêtre de lecture (ouverture → poupée intérieure), la vitesse × 3 continue jusqu'à la fin de la phase ; la règle 1 s'applique.
+5. **Jamais écourté** : la queue du trésor (1,4 s, environ toutes les 9 min : c'est la récompense) et la livraison (fenêtre de lecture). Au début de la queue du trésor, la vitesse revient à × 1.
+6. Socle vide : aucun effet (inchangé).
+7. Le tapis n'est jamais accéléré.
+
+**Boutons** (texte ≥ 18 px, sous-titre ≥ 12 px) :
+- fenêtre de lecture et choix : boutons normaux, avec le prix **de la poupée lisible** (« Vendre 21 ») ; appui retenu : le bouton reste enfoncé (contour épais **et** sous-titre « retenu »), l'autre reste cliquable ;
+- phases qu'on peut écourter : les deux boutons affichent « » » avec le sous-titre « plus vite » (actifs, non grisés) ;
+- grisés **et** « … » seulement pendant la queue du trésor et le socle vide.
+
+**Durées obtenues (calcul à la main)** : Ouvrir → choix suivant = 1,0 s sans écourter (inchangé), mais la décision se prend pendant la révélation ; avec un appui pendant le tremblement (à 0,05 s) : révélation à 0,23 s, choix à 0,37 s, décision possible dès 0,48 s. Entre deux décisions d'une chaîne, le joueur qui lit en 0,8 s passe de ≈ 1,85 s à ≈ 1,4 s sans écourter, ≈ 1,05 s en écourtant. Part du temps en « … » (jeu optimal, 0,8 s par décision) : ≈ 55 % → **≤ 10 %** (socle vide ≈ 3 % + queues de trésor < 1 %).
+
+**Simulateur (S3)** : le joueur simulé commence à lire à `readTick` et appelle `act` à `readTick + 0,8 s` ; si c'est encore la fenêtre de lecture, l'action est retenue par le core, exactement comme en jeu. Le joueur simulé n'écourte jamais (prudent : écourter aide surtout les longues chaînes, donc l'optimale). Les couches atteintes se comptent à `readTick`.
+
+**Effet sur les critères (calcul à la main, non simulé)** — gain de temps par poupée ≈ 0,6 s (arrivée) + 0,4 s × (décisions sur une poupée intérieure) :
+| Stratégie | s / poupée avant | après (≈) |
+|---|---|---|
+| optimale (2,19 décisions) | ≈ 4,7 | ≈ 3,7 |
+| belles (1,70) | ≈ 3,6 | ≈ 2,7 |
+| vendre | ≈ 1,8 | ≈ 1,2 |
+- **Critère 7 bouge** : avec le tapis à 4,5 s, l'optimale irait plus vite que le tapis et attendrait ≈ 18 % du temps (échec). D'où S4 : tapis à **3,6 s** ≈ vitesse de l'optimale. **À risque** (marge mince) : réglage par l'équilibreur, règle ci-dessous.
+- **Critère 1 par minute** : ne se dégrade pas. Les stratégies rapides sont limitées par le tapis (vendre ≈ 0,51 × optimale par minute) ; `arret-5` descend plus que l'optimale, donc plus lente par poupée : rapport par minute ≤ rapport par poupée (0,79).
+- **Critère 6a par minute** : `belles` limitée par le tapis (3,6 s), optimale ≈ 3,7 s : ≈ 0,91 (seuil 0,95). Surveillé, pas à risque.
+- **Par poupée** : rien ne bouge (le temps ne change pas les gains).
+- **Règle pour l'équilibreur** : prendre le **plus grand** intervalle du tapis, dans [3,2 ; 4,2] s, pour lequel le critère 7 passe (le vendeur rapide doit continuer d'attendre un peu) ; vérifier 6a par minute.
+
+### R2.2 Plongée de la caméra (S5, S6)
+
+- Calcul à la main (non vérifié, à mesurer) : à 1280×800, caméra actuelle (champ 40°, distance ≈ 11,7 à la poupée), la couche 1 fait ≈ 150 px de haut et le cœur ≈ 60 px (conforme à la mesure du joueur-critique) ; pastilles du cœur ≈ 4 px.
+- **Couche d de la poupée posée** : `C(d) = (0 ; hauteur du dessus du socle + h(d)/2 ; 0)` (centre de la poupée), `k = CAMERA_DIVE.perLayer = 0,85` :
+  - position caméra = `C(d) + (CAMERA.position − C(d)) × k^(d−1)` ;
+  - point visé = `CAMERA.target + (C(d) − CAMERA.target) × (1 − k^(d−1))`.
+  - À la couche 1 : cadrage actuel, inchangé (tapis et file entiers visibles).
+- Avec `k` = rétrécissement (0,85), **la poupée posée garde ≈ 150 px à toutes les couches** ; ce sont le socle et la file qui grandissent : on voit qu'on plonge. Pastilles (rayon 0,035 × hauteur, inchangé) ≈ 10 px de diamètre.
+- **Quelle couche suit la caméra** : celle de la poupée lisible ou posée ; dès le début de la révélation d'une poupée intérieure, la caméra avance (0,4 s, en même temps que la petite poupée sort) ; pendant vente, pièces, vide et trésor, elle reste à sa couche (le trésor se voit de près) ; à la livraison suivante (ou socle vide), elle revient à la couche 1 en 0,6 s. Courbe : accélération puis ralentissement (`easeInOut`). Translation seulement, aucune rotation. Valeurs dans `CAMERA_DIVE` : `perLayer` 0,85, `inSeconds` 0,4, `outSeconds` 0,6. Une phase écourtée (S2) écourte aussi le mouvement de caméra qui l'accompagne.
+- Au cœur, seule la 1re place de la file reste (à moitié au moins) dans le cadre. L'indicateur « File n/3 » / « File pleine : tapis arrêté » et la barre de livraison sont **ancrés à l'écran** (en bas à gauche), visibles à toutes les couches. Le compte à rebours du socle vide n'est pas concerné (couche 1).
+- Le vol des pièces vise le compteur à chaque image (déjà recalculé par projection dans `board.ts`), donc il suit la caméra. Non vérifié : que l'étiquette HTML suive la poupée quand la caméra bouge ; le testeur le vérifie par capture.
+- Pourquoi pas seulement × 0,9 : le cœur ferait ≈ 95 px, pastilles ≈ 6,5 px, sous la cible. Pourquoi pas une taille minimale en pixels des pastilles : sur une poupée de 60 px, des pastilles fixes couvriraient le ventre ; c'est la poupée qu'il faut agrandir.
+
+### R2.3 Trésor (S7, S8)
+
+- Cible : en jeu optimal, **un trésor au plus toutes les 10 min**. Mesuré : 37 trésors / 10 000 poupées à ≈ 4,7 s par poupée = un toutes les ≈ 21 min.
+- Choix : **même espérance au cœur, trésor plus fréquent et plus petit**. `P × moyenne` : avant 0,10 × 459 = 45,9 ; après 0,18 × 255,5 = 46,0. La valeur d'ouverture du cœur ne bouge pas (0,18 × 255,5 + 0,30 × 39 = 57,7), donc **aucun seuil de la table optimale ne bouge** : critères 1, 2, 3, 5, 6 inchangés par poupée.
+- Trésors attendus (optimale) : 37 × 1,8 ≈ 67 / 10 000 poupées ; à ≈ 3,7 s par poupée (S3, S4) : **un toutes les ≈ 9 min**. `ouvrir` : ≈ 310 (un toutes les ≈ 1,5 min, pour 0,76 × l'optimale).
+- Gros lot encore visible : 190–321 = 3,5 à 6 fois le maximum des pièces du cœur (52), ≈ 25 ventes d'une Belle de couche 1, ≈ 13 poupées moyennes en jeu optimal (19,5 pièces).
+- **Écarté : trésor plus probable dans les poupées laides.** Cela casserait la règle qui rend le choix lisible (la note fixe le prix, jamais le contenu) et rendrait le cœur évident (laide → ouvrir, belle → vendre), donc moins de tension, sans réduire l'écart avec `ouvrir` (qui ouvre aussi les laides).
+- **Critères à risque** : 4c (≤ 10 min, attendu ≈ 9 : marge mince ; il dépend aussi du temps par poupée, donc de S3) ; 7 (via S4). Aucun autre.
+- **Leviers de l'équilibreur** : `P` du trésor dans [0,15 ; 0,22] en gardant `P × moyenne` dans [44 ; 48] (sinon le seuil du cœur bouge : au-delà de ≈ 62, la Belle du cœur passe à « ouvrir » et le critère 6c tombe à 1 note) ; le vide du cœur absorbe la différence (pièces 30 % inchangées).
+
+### R2.4 Ordre de priorité (mis à jour)
+4a > 4b > 5 > 1 > 4c > 6a > 7 > 2 > 6c > 6b > 3. Le critère sacrifié est noté dans docs/decisions.md avec sa valeur mesurée.
+
+### R2.5 Avocat du diable
+
+**Objection 1 — « Avec l'appui retenu, je martèle Espace et j'ouvre des poupées sans les avoir vues. »**
+Réponse : un appui pendant le tremblement ou la séparation **n'est jamais retenu**, il accélère seulement ; et tout appui moins de 0,25 s après l'apparition de la poupée est ignoré. Un double appui ne peut donc pas décider pour la poupée intérieure. Celui qui martèle exprès choisit de ne pas lire ; le jeu le lui permet, comme Balatro permet d'accélérer. Le bouton « retenu » montre ce qui va se passer, et on peut changer d'avis jusqu'au début du choix.
+
+**Objection 2 — « La caméra qui avance et recule à chaque poupée donne le tournis, et je perds la file de vue. »**
+Réponse : translation seule sur un même axe, 0,4 s à l'aller, 0,6 s au retour, pendant des moments où l'œil suit déjà un mouvement (sortie de la petite poupée, livraison). La file reste lisible par l'indicateur ancré à l'écran. Si le test humain dit « tournis », repli : `perLayer` 0,9 (cœur ≈ 115 px) et option « réduire les mouvements » à l'étape des options. Gain : la descente devient une **échelle** visible dans un GIF (le socle grandit à chaque couche).
+
+**Objection 3 — « Le trésor à 250, c'est moins excitant qu'à 500. »**
+Réponse : il reste ≈ 13 poupées moyennes d'un coup, avec 40 pièces et « TRÉSOR » à 32 px ; le voir toutes les 9 min au lieu de 21 compte plus pour une session de 15 min. Repli si le test humain dit « pas assez gros » : `P` 0,15 et plage 3,7 à 5,6 × base(5) (même espérance, un toutes les ≈ 11 min).
+
+### R2.6 Comment on saura que ça marche (en plus du §10)
+
+**Tests Vitest (core)** : appui à 0,1 s de `readTick` sans effet ; appui pendant la révélation retenu puis exécuté au 1er tick du choix ; second appui qui remplace le premier ; appui pendant le tremblement → choix atteint en `shake/split/reveal` restants ÷ 3 (à 1 tick près) et rien d'exécuté ; second appui pendant une phase écourtée sans effet ; queue du trésor jamais écourtée ; `formatNum(999 999)` = « 999 999 » (espaces U+00A0), `formatNum(1 000 000)` commence par « 1 » et finit par « M », `formatNum(1 234)` = « 1 234 ».
+**Simulateur** : 7 critères avec 4c nouveau ; s / poupée et minutes par trésor imprimés par stratégie.
+**Testeur (1280×800)** :
+1. Partie de 80 s, appui envoyé 0,8 s après chaque apparition d'étiquette : part du temps avec boutons « … » **≤ 10 %** ; **0 appui perdu** hors « … » et hors délai de 0,25 s.
+2. Ouvrir puis appui à +0,05 s : choix sur la poupée intérieure atteint en **≤ 0,45 s**.
+3. Graine de démonstration, captures à chaque couche 1 à 5 : hauteur à l'écran de la poupée posée **≥ 140 px** à chaque couche ; diamètre des pastilles **≥ 8 px** ; au cœur, 1re place de la file visible à moitié au moins et « File n/3 » visible ; étiquette au-dessus de la poupée à chaque couche. Si le cœur fait < 140 px : `perLayer` 0,82 ; si la file sort du cadre : 0,87.
+4. Compteur après 1 000 pièces : nombre entier, pas de « K ».
+5. GIF de 5 s : descente jusqu'au cœur avec plongée et trésor.
+
+**Questions à l'humain** (après 3 minutes) : « As-tu eu l'impression d'attendre le jeu pendant une descente ? » (réussi : non) · « As-tu ouvert une poupée sans l'avoir regardée ? » (réussi : non) · « La plongée vers le cœur t'a-t-elle gêné ? » (réussi : non ou « on s'habitue »).
+
+**Règle des 5 minutes** : inchangée (aucune amélioration à l'étape 1). Contrainte transmise à l'étape 4 : une amélioration « tapis plus rapide » ou « 2e socle » devient naturelle, puisque le joueur qui écourte rattrape le tapis.
+
 ## Révision 1 (2026-11-07) — pour le développeur
 
 Origine : rapport du joueur-critique sur l'étape 1 implémentée. Mesures avant révision (simulateur, 10 000 poupées, pièces par poupée) : vendre 10,22 · ouvrir 9,02 · arret-2 11,67 · arret-3 11,89 · arret-4 11,55 · arret-6 9,22 · belles 14,28 · optimale 14,69. Socle vide : 18,5 % du temps en optimale, 29 % en belles, 61 % en vendre ; en jeu, 34 % de 80 s devant « En attente d'une poupée ». Couche 4 atteinte par 6,4 % des poupées en optimale, couche 6 par 0,4 %.
@@ -86,10 +197,10 @@ Deux notes changent de décision selon la couche : **Très belle** (ouverte aux 
 | 2 | 65 % | 20 % | — | 15 % |
 | 3 | 62 % | 16 % | — | 22 % |
 | 4 | 62 % | 12 % | — | 26 % |
-| 5 (cœur) | 0 % | 30 % | **10 %** | 60 % |
+| 5 (cœur) | 0 % | 30 % | **18 %** (R2) | 52 % (R2) |
 
 - **Pièces, toutes couches** : entier uniforme dans `[arrondi(0,4 × base(d)), arrondi(0,8 × base(d))]` bornes incluses → c1 : 4–8 ; c2 : 6–13 ; c3 : 10–20 ; c4 : 16–33 ; c5 : 26–52.
-- **Trésor (cœur seulement)** : entier uniforme dans `[arrondi(5 × base(5)), arrondi(9 × base(5))]` = **328–590** (moyenne ≈ 459, soit ≈ 46 ventes d'une Belle de couche 1).
+- **Trésor (cœur seulement)** (R2) : entier uniforme dans `[arrondi(2,9 × base(5)), arrondi(4,9 × base(5))]` = **190–321** (moyenne ≈ 255,5, soit ≈ 25 ventes d'une Belle de couche 1).
 - **Poupée plus petite** : couche d+1, note tirée selon les poids (§3.2).
 - Le vide monte en descendant (5 → 15 → 22 → 26 → 60 %) ; la valeur monte de × 1,6 par couche.
 
@@ -106,10 +217,10 @@ Deux notes changent de décision selon la couche : **Très belle** (ouverte aux 
   - pièces ou trésor → argent += montant ; fin de la chaîne ;
   - vide → rien ; fin de la chaîne.
 - Argent : Decimal, **départ 0**. Rien à acheter à l'étape 1.
-- Pendant une animation, les deux actions sont **ignorées** (pas de mémorisation).
+- Pendant une animation (R2, §R2.1) : appui **retenu** dans la fenêtre de lecture, appui qui **écourte** hors de celle-ci ; ignoré pendant la queue du trésor, le socle vide et les 0,25 s qui suivent l'apparition d'une poupée.
 
 ### 3.7 Livraison (file d'attente)
-- Un tapis livre **une poupée toutes les 4,5 s** dans une **file visible de 3 places**. File pleine → le tapis s'arrête (le minuteur ne compte plus).
+- Un tapis livre **une poupée toutes les 3,6 s** (R2 ; avant 4,5 s) dans une **file visible de 3 places**. File pleine → le tapis s'arrête (le minuteur ne compte plus).
 - Socle libre et file non vide → la première poupée de la file vient sur le socle (0,6 s).
 - Départ : une poupée sur le socle (arrivée 0,5 s après chargement), 2 dans la file, minuteur à 0.
 - **Poupée en approche (R7)** : la prochaine poupée du tapis (numéro `nextIndex`, chaîne `drawDoll(graine, nextIndex)`, donc déjà fixée) est **toujours visible** sur le tapis tant que la file n'est pas pleine. Sa progression = `beltTicks / ticks de l'intervalle` (0 à 1). Le core fournit une **lecture pure** (aucun nouvel état à sauvegarder) : numéro, poupée, progression, tapis arrêté ou non. Non vérifié : le coût d'un `drawDoll` par image ; le développeur peut garder le résultat en cache tant que `nextIndex` ne change pas.
@@ -124,7 +235,7 @@ Affiché pour la poupée posée (pas d'achat à l'aveugle, rien de faux) :
 - **Panneau « Dedans »**, une ligne par contenu possible, chacune icône de forme + texte + pourcentage :
   - couches 1 à 3 : « Poupée plus petite — 62 % — vaut 16 à 82 » (prix min/max de la couche d+1) · « Pièces — 16 % — 10 à 20 » · « Vide — 22 % » ;
   - couche 4 : la première ligne devient « Le cœur — 62 % — vaut 26 à 131 » ;
-  - couche 5 : « Trésor — 10 % — 328 à 590 » (icône : étoile) · « Pièces — 30 % — 26 à 52 » · « Vide — 60 % ». Pas de ligne poupée.
+  - couche 5 : « Trésor — 18 % — 190 à 321 » (R2) (icône : étoile) · « Pièces — 30 % — 26 à 52 » · « Vide — 60 % ». Pas de ligne poupée.
 - **Bouton Ouvrir** : « Ouvrir » + sous-titre « renonce à 33 ».
 - Les poupées de la file **et la poupée en approche** montrent leurs pastilles de note.
 - **Non affiché** : l'espérance calculée, le contenu réel. Le joueur juge.
@@ -135,7 +246,7 @@ Durées dans `src/data/feel.ts` (le simulateur lit les mêmes) ; couleurs dans `
 
 ### 5.1 Formes
 - **Poupée** : profil `LatheGeometry` inchangé (voir code existant) ; coupe à la taille, y = 0,55.
-- **Taille** : hauteur `1,6 × 0,8^(d−1)` (1,6 ; 1,28 ; 1,02 ; 0,82 ; 0,66).
+- **Taille** (R2) : hauteur `1,6 × 0,85^(d−1)` (1,6 ; 1,36 ; 1,16 ; 0,98 ; 0,84) ; la caméra plonge d'autant (§R2.2).
 - **Pastilles de note (R10, remplacent les anneaux)** : 5 emplacements sur le ventre, face à la caméra, en arc horizontal à y = 0,30 (hauteur relative), de −40° à +40° autour de l'axe vertical, espacés régulièrement. Les n premiers (n = indice de note) sont des **disques pleins** gris foncé (rayon 0,035 × hauteur) ; les autres des **cercles fins vides** de même rayon. Se lit comme ●●●○○, pas comme des couches.
 - **Socle** : cylindre bas au centre. **File** : 3 emplacements à gauche du socle. **Tapis** : boîte longue qui prolonge la file jusqu'au bord gauche de l'écran à 1280×800. Non vérifié : que le cadrage actuel de la caméra montre ce bord ; le développeur le vérifie par une capture.
 - **Pièces** : disques plats gris moyen. **Trésor** : mêmes disques, en gerbe (§5.4). **Vide** : rien dans la moitié basse + texte.
@@ -146,7 +257,7 @@ Durées dans `src/data/feel.ts` (le simulateur lit les mêmes) ; couleurs dans `
 - **Cycle de vie de l'étiquette et du panneau (R9)** :
   - début de l'arrivée sur le socle : ils apparaissent (fondu 0,12 s) pour la poupée qui arrive ; on peut lire pendant qu'elle glisse ; boutons inactifs (« … ») jusqu'à la fin de l'arrivée ;
   - appui sur Vendre ou Ouvrir : ils disparaissent **immédiatement** (fondu 0,12 s) ;
-  - fin de la révélation d'une poupée plus petite : ils réapparaissent pour elle ;
+  - **début** de la révélation d'une poupée plus petite (R2 ; avant : fin) : ils réapparaissent pour elle ;
   - pièces, trésor, vide, socle vide : aucun (seul le texte de résultat).
 - **Sous la file** : barre fine « prochaine livraison » + « File 2/3 » ou « File pleine : tapis arrêté » (≥ 12 px).
 - **Socle vide (R7)** : à la place de « En attente d'une poupée », texte « Prochaine poupée dans 2,1 s » (une décimale, virgule ; ≥ 16 px) ; la poupée en approche est visible sur le tapis.
@@ -154,7 +265,7 @@ Durées dans `src/data/feel.ts` (le simulateur lit les mêmes) ; couleurs dans `
   - poupée → silhouette grise de la poupée intérieure (à sa taille) + « Dedans : une Belle (16) » (nom de note + son prix de vente) ;
   - pièces → « Dedans : 12 pièces » ; vide → « Dedans : vide » ; trésor → « Dedans : TRÉSOR 512 ».
   - Elle ne bloque rien : la poupée suivante arrive et les boutons s'activent comme d'habitude. Texte ≥ 14 px.
-- Deux boutons en bas au centre, ≥ 160 × 56 px, texte ≥ 18 px : « [←] Vendre 33 » et « [Espace] Ouvrir / renonce à 33 ». Pendant les animations : grisés **et** texte « … ».
+- Deux boutons en bas au centre, ≥ 160 × 56 px, texte ≥ 18 px : « [←] Vendre 33 » et « [Espace] Ouvrir / renonce à 33 ». Pendant les animations : états du §R2.1 (normal / « retenu » / « » plus vite » / grisé « … »).
 
 ### 5.3 Commandes
 Inchangées : actions `vendre` (clic, V, flèche gauche) et `ouvrir` (clic, Espace, O, flèche droite). Manette plus tard : A = ouvrir, X = vendre.
@@ -179,7 +290,7 @@ Nouvelles valeurs dans `feel.ts` : `treasureTail` 1,4 ; `saleReveal` 1,2 (dont f
 
 ### 6.1 Protocole
 - **10 000 poupées livrées** par stratégie, graine fixe ; la poupée i est la même pour toutes les stratégies.
-- Modèle de temps : `T_decision = 0,8 s` par choix + durées du §5.4 (trésor compris) + tapis du §3.7.
+- Modèle de temps : `T_decision = 0,8 s` par choix, **compté depuis l'apparition de l'étiquette** et passant par l'appui retenu (R2, §R2.1) + durées du §5.4 (trésor compris) + tapis du §3.7.
 - Sorties par stratégie : pièces par poupée (moyenne, écart type), pièces par minute, part des poupées à 0, taux d'atteinte des couches 2 à 5, **nombre de trésors**, temps moyen par poupée, part du temps « file pleine », part du temps socle vide.
 - **[CODE] Graines de démonstration** : le simulateur imprime 3 graines pour lesquelles la poupée n° 0, jouée par `optimale`, atteint le cœur et donne un trésor (recherche sur les graines 1, 2, 3…) ; le testeur s'en sert avec `?seed=N` pour le GIF.
 - **Pour information (sans critère)** : l'équilibreur relance aussi le simulateur avec `T_decision = 1,5 s` (simple changement de `SIM.decisionSeconds`) et rapporte les critères 1 et 6a par minute.
@@ -214,14 +325,14 @@ Temps par poupée : optimale ≈ 4,8 s ; belles ≈ 3,5 s ; vendre 1,8 s. Par mi
 1. **Lire sert** : meilleure stratégie fixe ≤ **0,90** × optimale, par poupée **et** par minute (attendu ≈ 0,81).
 2. **Choix à chaque couche** : couches 1 à 5, au moins une note vendue et une ouverte.
 3. **Cas serrés** : au moins **3** cases où `|prix − ouvrir(d)| / prix < 10 %` (attendu : c1 Superbe, c3 Très belle, c4 Très belle).
-4. **La profondeur se voit** (remplace l'ancien 4) : avec optimale, (a) couche 4 atteinte par ≥ **15 %** des poupées (attendu 19 %) ; (b) cœur atteint par ≥ **5 %** (attendu 7,7 %) ; (c) ≥ **25 trésors** sur 10 000 (attendu ≈ 31).
+4. **La profondeur se voit** (remplace l'ancien 4) : avec optimale, (a) couche 4 atteinte par ≥ **15 %** des poupées (attendu 19 %) ; (b) cœur atteint par ≥ **5 %** (attendu 7,7 %) ; (c) (R2) **≤ 10 min de jeu par trésor** (attendu ≈ 9).
 5. **Descendre à l'aveugle n'est pas une faute** (remplace « ouvrir ≥ 0,7 × vendre ») : `ouvrir` ≥ **1,2** × `vendre` par poupée (attendu ≈ 1,43).
 6. **La couche compte** (nouveau) : (a) `belles` ≤ **0,90** × optimale par poupée (attendu ≈ 0,88) **et** ≤ **0,95** par minute (attendu ≈ 0,94) ; (b) meilleure stratégie `note≥k` ≤ **0,95** × optimale par poupée (attendu ≈ 0,94, `note≥5`) ; (c) au moins **2 notes** dont la décision optimale change selon la couche (attendu : Belle, Très belle).
 7. **Pas d'attente morte pour qui joue bien** (nouveau) : optimale, socle vide ≤ **5 %** du temps.
 
-**Leviers de l'équilibreur (src/data/ seulement)** : poids et facteurs des notes, croissance, table des contenus, plage du trésor, intervalle du tapis (4,0 à 5,0 s).
+**Leviers de l'équilibreur (src/data/ seulement)** : poids et facteurs des notes, croissance, table des contenus, plage du trésor (R2 : `P × moyenne` dans [44 ; 48]), intervalle du tapis (R2 : 3,2 à 4,2 s, règle du §R2.1).
 Liens connus (calcul à la main) : baisser le seuil du cœur (plus de vide, trésor plus rare) renforce 6b mais affaiblit 4c ; baisser le seuil de la couche 4 renforce 6b mais affaiblit 4b ; rapprocher les seuils des facteurs crée des cas serrés (3) mais affaiblit 6a et 6b.
-**Si des critères se contredisent après 3 essais, ordre de priorité** : 4 > 5 > 1 > 6a > 7 > 2 > 6c > 6b > 3. Le critère sacrifié est noté dans docs/decisions.md avec sa valeur mesurée.
+**Si des critères se contredisent après 3 essais, ordre de priorité** : voir §R2.4. Le critère sacrifié est noté dans docs/decisions.md avec sa valeur mesurée.
 
 ## 7. Avocat du diable
 

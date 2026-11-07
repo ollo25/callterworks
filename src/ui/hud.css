@@ -60,10 +60,11 @@
   margin: 6px 0;
 }
 
+/* Indicateur de file ancré à l'écran (bas à gauche) : visible à toutes les couches, quelle que soit la caméra. */
 .hud .queue {
   position: absolute;
   left: 24px;
-  top: 64%;
+  bottom: 28px;
   font-size: var(--fs-status);
 }
 .hud .queue .bar {
@@ -108,6 +109,9 @@
 .hud button .sub {
   font-size: var(--fs-button-sub);
   font-weight: 400;
+}
+.hud button.held {
+  border-width: 6px;
 }
 .hud button:disabled {
   background: var(--ui-button-disabled);

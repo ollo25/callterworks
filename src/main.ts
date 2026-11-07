@@ -2,7 +2,7 @@
 // (logique à pas fixe, rendu limité par pacing).
 import { advance, createClock } from './core/clock.ts';
 import { act, createGame, step, type Action } from './core/game.ts';
-import { SEED_PARAM } from './data/controls.ts';
+import { MAX_QUEUED_ACTIONS, SEED_PARAM } from './data/controls.ts';
 import {
   DEBUG_PARAM,
   FRAME_INTERVAL_TOLERANCE_MS,
@@ -12,6 +12,7 @@ import {
 import { bindControls } from './input/controls.ts';
 import { pace } from './platform/pacing.ts';
 import { createBoard } from './render/board.ts';
+import { createCameraDive } from './render/cameraDive.ts';
 import { createScene } from './render/scene.ts';
 import { createHud } from './ui/hud.ts';
 
@@ -34,14 +35,15 @@ function readSeed(): number {
 const seed = readSeed();
 const game = createGame(seed);
 const kit = createScene(container);
+const dive = createCameraDive(kit.camera);
 const board = createBoard(kit.scene, kit.camera);
 const clock = createClock();
 
-// Les actions du joueur (clavier, boutons) attendent le prochain tick : la logique reste à pas fixe.
-let pendingAction: Action | null = null;
+// Les appuis du joueur (clavier, boutons) attendent le prochain tick : la logique reste à pas fixe. C'est `act`
+// (core) qui décide de leur effet : joué, retenu, écourtant la phase ou ignoré.
+const requested: Action[] = [];
 const request = (action: Action): void => {
-  // Hors phase de choix, l'action est perdue tout de suite (rien n'est mémorisé pour plus tard).
-  if (game.phase.kind === 'choice') pendingAction = action;
+  if (requested.length < MAX_QUEUED_ACTIONS) requested.push(action);
 };
 bindControls(window, request);
 const hud = createHud(container, request);
@@ -50,6 +52,7 @@ const hud = createHud(container, request);
 if (params.has(DEBUG_PARAM)) {
   (window as unknown as { __matriochka: unknown }).__matriochka = {
     info: kit.renderer.info,
+    camera: kit.camera,
     clock,
     game,
     seed,
@@ -74,13 +77,11 @@ function frame(now: number): void {
   nextDue = pacing.nextDue;
   if (!pacing.draw) return;
   advance(clock, (now - last) / 1000, () => {
-    if (pendingAction !== null) {
-      act(game, pendingAction); // sans effet pendant une animation : rien n'est mémorisé
-      pendingAction = null;
-    }
+    for (const action of requested.splice(0)) act(game, action);
     step(game);
   });
   last = now;
+  dive.update(game, clock.alpha); // avant le plateau : le vol des pièces vise le compteur à travers la caméra
   board.update(game, clock.alpha);
   hud.update(game);
   kit.render(clock.alpha);

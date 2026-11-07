@@ -11,7 +11,9 @@ import {
   type Content,
 } from '../core/doll.ts';
 import {
+  isRushable,
   openingTimeline,
+  readableSlot,
   slotPrice,
   ticksFor,
   type Action,
@@ -20,7 +22,7 @@ import {
 } from '../core/game.ts';
 import { formatNum } from '../core/numbers.ts';
 import { DELIVERY, MAX_LAYER, NOTES } from '../data/balance.ts';
-import { DURATIONS } from '../data/feel.ts';
+import { DURATIONS, INPUT } from '../data/feel.ts';
 import { PALETTE } from '../data/palette.ts';
 import { TEXTS } from '../data/texts.ts';
 import { TICKS_PER_SECOND } from '../data/timing.ts';
@@ -153,6 +155,8 @@ export function createHud(container: HTMLElement, onAction: (action: Action) => 
   const shown = { money: '', slotKey: '', fill: -1, queue: '', next: '', wait: '' };
   let buttonSignature = '';
   let lastPhase: Game['phase'] | null = null;
+  /** Ouverture dont les textes qui jaillissent (« +N », « Vide », « TRÉSOR ») ont déjà été lancés. */
+  let floatsFor: Game['phase'] | null = null;
 
   function setVisible(node: HTMLElement, visible: boolean): void {
     node.classList.toggle('off', !visible);
@@ -191,19 +195,39 @@ export function createHud(container: HTMLElement, onAction: (action: Action) => 
     list.replaceChildren(...lines.map((text) => el('li', undefined, text)));
   }
 
-  function setButtons(slot: Slot | null): void {
-    const enabled = slot !== null;
+  /**
+   * Boutons (fiche §R2.1). `slot` = poupée lisible (fenêtre de lecture ou choix) : boutons normaux avec son prix ;
+   * `held` = appui retenu (bouton enfoncé, sous-titre « retenu »). Sans poupée lisible : « » plus vite » si
+   * un appui peut écourter la phase, sinon « … » grisé (queue du trésor, socle vide).
+   */
+  function setButtons(slot: Slot | null, held: Action | null, rushable: boolean): void {
     const price = slot === null ? '' : formatNum(slotPrice(slot));
-    const signature = `${enabled}|${price}`;
+    const mode = slot !== null ? 'read' : rushable ? 'rush' : 'busy';
+    const signature = `${mode}|${price}|${held ?? ''}`;
     if (signature === buttonSignature) return;
     buttonSignature = signature;
-    const sellMain = enabled ? `[${TEXTS.keySell}] ${TEXTS.sell} ${price}` : TEXTS.busy;
-    const openMain = enabled ? `[${TEXTS.keyOpen}] ${TEXTS.open}` : TEXTS.busy;
-    const openSub = enabled ? `${TEXTS.giveUp} ${price}` : '';
-    sellButton.replaceChildren(el('span', undefined, sellMain));
-    openButton.replaceChildren(el('span', undefined, openMain), el('span', 'sub', openSub));
-    sellButton.disabled = !enabled;
-    openButton.disabled = !enabled;
+    if (mode === 'read') {
+      sellButton.replaceChildren(
+        el('span', undefined, `[${TEXTS.keySell}] ${TEXTS.sell} ${price}`),
+        el('span', 'sub', held === 'sell' ? TEXTS.held : ''),
+      );
+      openButton.replaceChildren(
+        el('span', undefined, `[${TEXTS.keyOpen}] ${TEXTS.open}`),
+        el('span', 'sub', held === 'open' ? TEXTS.held : `${TEXTS.giveUp} ${price}`),
+      );
+    } else if (mode === 'rush') {
+      for (const button of [sellButton, openButton]) {
+        button.replaceChildren(el('span', undefined, TEXTS.rush), el('span', 'sub', TEXTS.rushSub));
+      }
+    } else {
+      for (const button of [sellButton, openButton]) {
+        button.replaceChildren(el('span', undefined, TEXTS.busy));
+      }
+    }
+    sellButton.classList.toggle('held', mode === 'read' && held === 'sell');
+    openButton.classList.toggle('held', mode === 'read' && held === 'open');
+    sellButton.disabled = mode === 'busy';
+    openButton.disabled = mode === 'busy';
   }
 
   function spawnFloat(
@@ -254,26 +278,29 @@ export function createHud(container: HTMLElement, onAction: (action: Action) => 
     if (phase.kind === 'selling') {
       spawnFloat(`+${formatNum(phase.gain)}`, 0, DURATIONS.floatText);
       spawnBubble(phase.slot.doll.content);
-    } else if (phase.kind === 'opening') {
-      const content = phase.slot.doll.content;
-      const tl = openingTimeline(content.kind);
-      const delay = tl.shake + tl.split;
-      if (content.kind === 'coins') {
-        spawnFloat(`+${formatNum(content.amount)}`, delay, DURATIONS.floatText);
-      } else if (content.kind === 'treasure') {
-        spawnFloat(TEXTS.treasureFloat, delay, DURATIONS.treasureText, {
-          hold: true,
-          treasure: true,
-        });
-        spawnFloat(
-          `+${formatNum(content.amount)}`,
-          delay + ticksFor(DURATIONS.treasureText),
-          DURATIONS.floatText,
-          { treasure: true },
-        );
-      } else if (content.kind === 'empty') {
-        spawnFloat(TEXTS.empty, delay, (tl.reveal + tl.tail) / TICKS_PER_SECOND, { hold: true });
-      }
+    }
+  }
+
+  /**
+   * Textes de l'ouverture, lancés quand la phase atteint le début de la révélation (donc plus tôt si un appui l'a
+   * écourtée) ; le trésor garde sa durée : sa queue n'est jamais écourtée.
+   */
+  function spawnOpeningFloats(phase: Extract<Game['phase'], { kind: 'opening' }>): void {
+    const content = phase.slot.doll.content;
+    const tl = openingTimeline(content.kind);
+    const rate = phase.rushed ? INPUT.rushRate : 1;
+    if (content.kind === 'coins') {
+      spawnFloat(`+${formatNum(content.amount)}`, 0, DURATIONS.floatText);
+    } else if (content.kind === 'treasure') {
+      spawnFloat(TEXTS.treasureFloat, 0, DURATIONS.treasureText, { hold: true, treasure: true });
+      spawnFloat(
+        `+${formatNum(content.amount)}`,
+        ticksFor(DURATIONS.treasureText),
+        DURATIONS.floatText,
+        { treasure: true },
+      );
+    } else if (content.kind === 'empty') {
+      spawnFloat(TEXTS.empty, 0, (tl.reveal + tl.tail) / TICKS_PER_SECOND / rate, { hold: true });
     }
   }
 
@@ -288,9 +315,18 @@ export function createHud(container: HTMLElement, onAction: (action: Action) => 
       onPhaseChange(game);
     }
 
-    // Étiquette et panneau : visibles pour la poupée qui arrive ou posée, cachés dès qu'on agit.
     const phase = game.phase;
-    const shownSlot = phase.kind === 'arriving' || phase.kind === 'choice' ? phase.slot : null;
+    if (phase.kind === 'opening' && floatsFor !== phase) {
+      const start = openingTimeline('doll');
+      if (phase.elapsed >= start.shake + start.split) {
+        floatsFor = phase;
+        spawnOpeningFloats(phase);
+      }
+    }
+
+    // Étiquette et panneau : visibles pour la poupée lisible (arrivée, posée, ou intérieure dès la révélation),
+    // cachés dès que le choix est joué.
+    const shownSlot = readableSlot(game);
     if (shownSlot !== null) setInfo(shownSlot);
     setVisible(label, shownSlot !== null);
     setVisible(inside, shownSlot !== null);
@@ -307,7 +343,7 @@ export function createHud(container: HTMLElement, onAction: (action: Action) => 
     }
     setVisible(wait, phase.kind === 'idle');
 
-    setButtons(phase.kind === 'choice' ? phase.slot : null);
+    setButtons(shownSlot, game.pending, isRushable(phase));
 
     const full = game.queue.length >= DELIVERY.queueSize;
     const queueLabel = full

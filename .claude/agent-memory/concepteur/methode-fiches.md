@@ -12,6 +12,10 @@ metadata:
 - Erreur de l'étape 1 : critère « une même note change selon la couche » satisfait à la lettre mais belles = 97 % de l'optimale. Toujours chiffrer l'écart (belles ET meilleure règle « note seule »), pas seulement la lettre.
 - Trilemme découvert (révision 1) : profondeur atteinte souvent + gros lot visible + décision dépendant de la couche se contredisent avec trop de couches ; leviers : nombre de couches, notes plus écartées et pondérées (Superbe rare).
 - Penser au revenu PAR MINUTE : le tapis doit aller à peu près à la vitesse du joueur qui lit (≈ temps par poupée de l'optimale), sinon la stratégie peu profonde gagne par minute ; vérifier belles par minute.
+- Tout gain de temps (appui retenu, animation écourtée) change le temps par poupée : recalculer tapis et critère d'attente tout de suite (révision 2 : −1 s/poupée → tapis 4,5 → 3,6 s).
+- Rendre un gros lot plus fréquent sans toucher aux seuils : garder P × moyenne constant (aucun seuil de la récurrence ne bouge).
+- Taille à l'écran : px ≈ 800 × h / (2 × distance × tan(fov/2)) ; caméra qui plonge de k = rétrécissement garde la poupée à taille constante.
+- Erreur révision 2 : ratios « ≈ N ventes » faits de tête et faux ; toujours poser la division.
 - Donner à l'équilibreur un ordre de priorité des critères en cas de conflit : il n'a alors aucune décision de design à prendre.
 - Pas de Bash dans cet agent : calculs à la main, toujours marqués « calcul à la main, non simulé ».
 - Critères du simulateur numérotés et chiffrés ; marquer chaque changement [RÉGLAGE] (src/data/) ou [CODE].

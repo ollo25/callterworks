@@ -1,8 +1,11 @@
 - Phase 'idle' dure 1 tick (le tick la remplace par 'arriving') : attendre 'arriving', jamais 'idle'.
 - Les touches sont prises au tick suivant : après press, attendre ~120 ms avant de lire game.phase.
-- `?debug` expose window.__matriochka {info, clock, game, seed} ; info.render.frame donne les i/s.
-- Playwright MCP : run_code_unsafe + page.screenshot jpeg en boucle dans .playwright-mcp/ puis Pillow (python OK via Git Bash sur cette machine) ; ~37 captures/s à 1280x720.
-- Seed de test GIF étape 1 : ?seed=42 (ouvrir -> poupée, ouvrir -> vide, vendre une Superbe). Scan de graines : node script .mts important src/core/doll.ts.
-- Arrêt de Vite : netstat -ano | grep :PORT puis taskkill //PID //F //T.
-- Politique optimale pilotée depuis le DOM (sans ?debug) : lire .label .note/.layer, dispatch KeyboardEvent code Space/ArrowLeft sur window ; captures Node en boucle ≈ 29/s à 1280x720.
-- Mesures en page : page.evaluate + rAF + window.__matriochka (80 s d'un coup) ; Pillow : quantize(128) + 1 image sur 2 donne un GIF de 1,3 Mo.
+- `?debug` expose window.__matriochka {info, camera, clock, game, seed} ; info.render.frame donne les i/s.
+- Playwright MCP : run_code_unsafe + page.screenshot jpeg en boucle puis Pillow (python OK via Git Bash) ; ~20 captures/s à 1280x720 avec politique DOM en parallèle.
+- Seed de test GIF étape 1 : ?seed=289 (graines de démo : npm run sim). Scan de graines : node script .mts important src/core/doll.ts.
+- Arrêt de Vite : netstat -ano | grep :PORT puis taskkill //PID //F //T. `rm -rf` et commandes en chaîne contenant rm -rf sont refusés : lancer chaque commande seule, ne pas contourner.
+- Politique optimale pilotée depuis le DOM (sans ?debug) : lire .label .note/.layer, boutons .actions button (texte « Vendre » = lisible, « » » = écourtable, « … » = occupé), dispatch KeyboardEvent code Space/KeyV sur window.
+- run_code_unsafe n'accepte `filename` que dans le projet (ex. .playwright-mcp/) ; `global`/`require` absents : stocker l'état sur `page`. Scripts longs : démarrer un bot en page (rAF, s'arrête seul à 80 s) puis un 2e appel qui attend et lit les résultats.
+- Import dynamique en page : `await import('/src/core/game.ts')` (Vite dev) donne readableSlot, optimalTable ('/src/sim/strategies.ts'), dollHeight ; projection manuelle via camera.matrixWorldInverse/projectionMatrix.
+- Bot qui écourte (appui à +1 tick) rattrape le tapis : « … » 16 % (14 % socle vide) contre 1,75 % sans écourter ; ne pas confondre avec les animations.
+- Pillow : quantize(128) + toutes les images à 20 i/s donne 2,9 Mo pour 5 s.

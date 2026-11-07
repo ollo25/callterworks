@@ -1,0 +1,5 @@
+- Etape 1 rev.2 : trésor P=0,22 (2,4-4,0 x base5) + tapis 3,65 s => 7/7. P x moyenne gardé ~46 (seuil du coeur inchangé).
+- Levier tapis : 3,6 -> 3,7 monte 6a/min en marge (0,94 -> 0,93) mais mange la marge du critère 7 (3,6 % -> 4,7 %) ; 3,8 casse 7.
+- 4c dépend surtout de P (s/poupée optimale ~3,85 limitée par le joueur, pas par le tapis).
+- Tests à recalculer après changement : doll.test (treasureBounds, bornes), sim.test (valeur du coeur, 209,5), game.test (ticks du tapis = ticksFor(interval)).
+- Méthode : boucle bash sed + grep sur la sortie du sim pour balayer un paramètre vite.

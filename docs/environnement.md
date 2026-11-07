@@ -78,6 +78,8 @@ Une information non vérifiée n'a rien à faire ici : elle va dans « À vérif
 - Playwright (plugin) : `browser_run_code_unsafe` avec `page.keyboard.press`, `page.screenshot({ clip })` et `page.evaluate` pilote la page ; une capture prend ≈ 25 à 50 ms de jeu (1 à 2 ticks), donc une ouverture de 20 ticks se découpe en ≈ 16 à 40 captures. Un `python`/`python3` lancé depuis l'outil Bash affiche « Python est introuvable » (raccourci du Microsoft Store) : ne pas compter dessus.
 - Mesure de rendu à l'étape 1 : 21 appels au repos, 23 au plus pendant une ouverture avec pièces, mémoire three stable (8 géométries, 3 textures), 60 i/s demandés (rAF à ≈ 160 Hz sur la machine, rendu limité par `pace`).
 
+- 2026-11-07, étape 1 révision 2 : `npm test` (137), `npm run lint`, `npx tsc --noEmit`, `npm run build` (avertissement 620 kB > 500 kB), `npx prettier --check .` et `npm run sim` passent sous Windows (lancés par l'agent développeur). Playwright 1280×800 sur `npx vite --port 5199 --strictPort` (`?debug&seed=289`) : 0 erreur et 0 avertissement console ; un `KeyboardEvent('keydown', { code: 'Space' })` envoyé à `window` depuis `page.evaluate` déclenche l'action (les touches du jeu écoutent `window`), ce qui permet de viser une fenêtre de 0,15 s sans la latence des allers-retours Playwright. Poupée posée mesurée à l'écran (projection avec `camera` exposée par `?debug`) : 130, 129, 127, 126, 125 px aux couches 1 à 5 ; pastilles 10,7 à 10,9 px.
+
 ## Réglages faits
 
 - 2026-10-26 : `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` exécuté dans PowerShell. Avant, `npm` échouait (« l'exécution de scripts est désactivée »). Après, `npm -v` fonctionne.

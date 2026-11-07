@@ -61,7 +61,7 @@ describe('prix de vente', () => {
       expect([b.min.toNumber(), b.max.toNumber()]).toEqual([min, max]);
     });
     const t = treasureBounds();
-    expect([t.min.toNumber(), t.max.toNumber()]).toEqual([328, 590]);
+    expect([t.min.toNumber(), t.max.toNumber()]).toEqual([157, 262]);
   });
 
   it('les probabilités de chaque couche somment à 1 et contentOdds les relit', () => {
@@ -75,10 +75,10 @@ describe('prix de vente', () => {
     expect(NOTES.reduce((s, n) => s + n.weight, 0)).toBeCloseTo(1, 10);
   });
 
-  it('la hauteur affichée suit 1,6 × 0,8^(couche − 1)', () => {
+  it('la hauteur affichée suit 1,6 × 0,85^(couche − 1)', () => {
     expect(dollHeight(1)).toBeCloseTo(1.6, 10);
-    expect(dollHeight(2)).toBeCloseTo(1.28, 10);
-    expect(dollHeight(5)).toBeCloseTo(0.6554, 3);
+    expect(dollHeight(2)).toBeCloseTo(1.36, 10);
+    expect(dollHeight(5)).toBeCloseTo(0.8352, 3);
   });
 });
 
@@ -179,15 +179,15 @@ describe('tirage', () => {
     expect([...seen].sort((a, b) => a - b)).toEqual([4, 5, 6, 7, 8]);
   });
 
-  it('un trésor est tiré, avec un montant entre 328 et 590', () => {
+  it('un trésor est tiré, avec un montant entre 190 et 321', () => {
     const rng = createRng(21);
     let found = 0;
     for (let i = 0; i < 2000; i++) {
       const c = drawContent(rng, MAX_LAYER);
       if (c.kind === 'treasure') {
         found++;
-        expect(c.amount.toNumber()).toBeGreaterThanOrEqual(328);
-        expect(c.amount.toNumber()).toBeLessThanOrEqual(590);
+        expect(c.amount.toNumber()).toBeGreaterThanOrEqual(157);
+        expect(c.amount.toNumber()).toBeLessThanOrEqual(262);
       }
     }
     expect(found).toBeGreaterThan(100);

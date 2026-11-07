@@ -1,6 +1,6 @@
 // Critères « aucune stratégie unique ne domine » (fiche §6.4) : 7 conditions, chacune OK / ÉCHEC avec ses chiffres.
 import { MAX_LAYER, SIM_CRITERIA } from '../data/balance.ts';
-import { perMinute, type RunReport } from './run.ts';
+import { minutesPerTreasure, perMinute, type RunReport } from './run.ts';
 import { fixedNames, layerSensitiveNotes, noteOnlyNames, type OptimalEntry } from './strategies.ts';
 
 export interface CriterionResult {
@@ -78,17 +78,18 @@ export function checkCriteria(
     detail: `${tight.length} cases : ${tight.join(', ') || 'aucune'}`,
   });
 
-  // 4. La profondeur se voit : couche 4, cœur, trésors.
+  // 4. La profondeur se voit : couche 4, cœur, temps de jeu par trésor.
   const share4 = optimal.reach[SIM_CRITERIA.depthLayer - 1]! / optimal.dolls;
   const shareCore = optimal.reach[MAX_LAYER - 1]! / optimal.dolls;
   const okA = share4 >= SIM_CRITERIA.depthShareMin;
   const okB = shareCore >= SIM_CRITERIA.coreShareMin;
-  const okC = optimal.treasures >= SIM_CRITERIA.treasuresMin;
+  const perTreasure = minutesPerTreasure(optimal);
+  const okC = perTreasure <= SIM_CRITERIA.minutesPerTreasureMax;
   results.push({
     id: 4,
-    title: `La profondeur se voit : (a) couche ${SIM_CRITERIA.depthLayer} ≥ ${SIM_CRITERIA.depthShareMin * 100} % ; (b) cœur ≥ ${SIM_CRITERIA.coreShareMin * 100} % ; (c) ≥ ${SIM_CRITERIA.treasuresMin} trésors`,
+    title: `La profondeur se voit : (a) couche ${SIM_CRITERIA.depthLayer} ≥ ${SIM_CRITERIA.depthShareMin * 100} % ; (b) cœur ≥ ${SIM_CRITERIA.coreShareMin * 100} % ; (c) ≤ ${SIM_CRITERIA.minutesPerTreasureMax} min de jeu par trésor`,
     ok: okA && okB && okC,
-    detail: `(a) ${fmt(share4 * 100, 1)} % ${okA ? 'OK' : 'ÉCHEC'} ; (b) ${fmt(shareCore * 100, 1)} % ${okB ? 'OK' : 'ÉCHEC'} ; (c) ${optimal.treasures} trésors sur ${optimal.dolls} ${okC ? 'OK' : 'ÉCHEC'}`,
+    detail: `(a) ${fmt(share4 * 100, 1)} % ${okA ? 'OK' : 'ÉCHEC'} ; (b) ${fmt(shareCore * 100, 1)} % ${okB ? 'OK' : 'ÉCHEC'} ; (c) ${fmt(perTreasure, 1)} min par trésor (${optimal.treasures} trésors sur ${optimal.dolls} poupées) ${okC ? 'OK' : 'ÉCHEC'}`,
   });
 
   // 5. Descendre à l'aveugle n'est pas une faute.

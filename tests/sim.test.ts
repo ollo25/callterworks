@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { drawDoll, salePrice } from '../src/core/doll.ts';
 import { num } from '../src/core/numbers.ts';
 import { checkCriteria } from '../src/sim/criteria.ts';
-import { runStrategy } from '../src/sim/run.ts';
+import { minutesPerTreasure, runStrategy } from '../src/sim/run.ts';
 import {
   findDemoSeeds,
   fixedNames,
@@ -11,7 +11,7 @@ import {
   optimalTable,
   STRATEGIES,
 } from '../src/sim/strategies.ts';
-import { MAX_LAYER, NOTES } from '../src/data/balance.ts';
+import { CONTENT_ODDS, MAX_LAYER, NOTES, SIM_CRITERIA } from '../src/data/balance.ts';
 
 const OPTIONS = { seed: 4242, dolls: 400, decisionSeconds: 0.8 };
 
@@ -77,13 +77,48 @@ describe('simulateur', () => {
   });
 
   it('la moyenne pondérée des notes et le trésor entrent dans la valeur d’ouverture du cœur', () => {
-    // ouvrir(cœur) = 0,30 × moyenne(26..52) + 0,10 × moyenne(328..590) = 0,3 × 39 + 0,1 × 459 = 57,6
+    // ouvrir(cœur) = 0,30 × moyenne(26..52) + 0,22 × moyenne(157..262) = 0,3 × 39 + 0,22 × 209,5 = 57,79
     const heart = optimalTable()[MAX_LAYER - 1]![0]!;
-    expect(heart.openValue.toNumber()).toBeCloseTo(57.6, 10);
-    // couche 4 : 0,62 × W5 pondéré + 0,12 × 24,5 ; W5 = 0,2×57,6 + 0,2×57,6 + 0,25×66 + 0,25×85 + 0,1×131
-    const w5 = 0.2 * 57.6 + 0.2 * 57.6 + 0.25 * 66 + 0.25 * 85 + 0.1 * 131;
+    const heartValue = 0.3 * 39 + CONTENT_ODDS[MAX_LAYER - 1]!.treasure * 209.5;
+    expect(heartValue).toBeCloseTo(57.79, 10);
+    expect(heart.openValue.toNumber()).toBeCloseTo(57.79, 10);
+    // couche 4 : 0,62 × W5 pondéré + 0,12 × 24,5 ; W5 = 0,2×57,79 + 0,2×57,79 + 0,25×66 + 0,25×85 + 0,1×131
+    const w5 = 0.4 * heartValue + 0.25 * 66 + 0.25 * 85 + 0.1 * 131;
     const c4 = optimalTable()[3]![0]!;
     expect(c4.openValue.toNumber()).toBeCloseTo(0.62 * w5 + 0.12 * 24.5, 8);
+  });
+
+  it('la décision est comptée depuis l’apparition de l’étiquette : appui retenu pendant l’arrivée, joué au début du choix', () => {
+    // Poupée n° 0 : arrivée de 10 ticks (lisible dès le tick 0). Décision à 0,4 s (8 ticks) : retenue, jouée au tick 10,
+    // vente de 8 ticks => argent crédité au tick 18. Décision à 0,8 s (16 ticks) : exécutée au tick 16 => tick 24.
+    const held = runStrategy(STRATEGIES.vendre!, { seed: 7, dolls: 1, decisionSeconds: 0.4 });
+    const direct = runStrategy(STRATEGIES.vendre!, { seed: 7, dolls: 1, decisionSeconds: 0.8 });
+    expect(held.ticks).toBe(18);
+    expect(direct.ticks).toBe(24);
+    const first = drawDoll(7, 0);
+    for (const r of [held, direct]) {
+      expect(r.money.eq(salePrice(first.layer, first.note))).toBe(true);
+      expect(r.chainTotal.eq(r.money)).toBe(true);
+    }
+  });
+
+  it('minutesPerTreasure : minutes de jeu par trésor (infini sans trésor)', () => {
+    expect(minutesPerTreasure({ ticks: 20 * 60 * 30, treasures: 3 })).toBeCloseTo(10, 10);
+    expect(minutesPerTreasure({ ticks: 1200, treasures: 0 })).toBe(Infinity);
+  });
+
+  it('critère 4c : au plus SIM_CRITERIA.minutesPerTreasureMax minutes par trésor, détail chiffré', () => {
+    const reports = Object.fromEntries(
+      Object.entries(STRATEGIES).map(([name, s]) => [
+        name,
+        runStrategy(s, { ...OPTIONS, dolls: 3000 }),
+      ]),
+    );
+    const c4 = checkCriteria(reports, optimalTable())[3]!;
+    expect(c4.id).toBe(4);
+    const minutes = minutesPerTreasure(reports['optimale']!);
+    expect(c4.detail).toContain(minutes.toFixed(1));
+    expect(c4.title).toContain(String(SIM_CRITERIA.minutesPerTreasureMax));
   });
 
   it('layerSensitiveNotes repère les notes dont la décision change avec la couche', () => {

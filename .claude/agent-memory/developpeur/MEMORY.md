@@ -12,3 +12,7 @@
 - Après `prettier --write`, l'outil prévient que les fichiers ont changé : c'est mon propre formatage, pas un tiers.
 - Révision 1 : modifier un fichier avec `node -e` (pas de backticks dans le texte : bash les exécute) ou l'outil Edit ; vérifier ensuite par grep.
 - Poupée en approche : position = ligne droite du bord gauche à la place libre, passée dans le même lissage que la file (pas de saut quand la file change).
+- Erreur : `node -e "..."` avec backticks ou `\B`/`\d` dans le texte perd les antislash et exécute les backticks. Correction : écrire un script `.cjs` dans `$TEMP` par heredoc entre guillemets (`<<'EOF'`) puis `node "$TEMP/x.cjs"`.
+- Révision 2 : tester une fenêtre courte (0,15 s) = `window.dispatchEvent(new KeyboardEvent('keydown', {code:'Space'}))` dans un `requestAnimationFrame` de `page.evaluate` (pas d'aller-retour Playwright). `?debug` expose `camera` pour projeter les points et mesurer des pixels.
+- Les chiffres en pixels d'une fiche (« ≈ 150 px ») sont des calculs à la main : le mesuré donnait 130 px (caméra inclinée). Toujours mesurer et rapporter l'écart.
+- Test TS : après `game.phase = {...}` TypeScript rétrécit le type ; relire via une fonction (`const now = (): Game['phase'] => game.phase`).

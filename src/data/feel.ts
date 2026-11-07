@@ -71,4 +71,10 @@ export const AMPLITUDES = {
 } as const;
 
 /** Taille des poupées : hauteur de la couche 1 et facteur par couche (hauteur = first × shrink^(d−1)). */
-export const DOLL_HEIGHT = { first: 1.6, shrink: 0.8 } as const;
+export const DOLL_HEIGHT = { first: 1.6, shrink: 0.85 } as const;
+
+/**
+ * Appuis pendant les animations (fiche §R2.1) : délai de lecture minimal après l'apparition de la poupée lisible (s),
+ * et vitesse (×) du reste d'une phase qu'un appui écourte.
+ */
+export const INPUT = { minReadSeconds: 0.25, rushRate: 3 } as const;

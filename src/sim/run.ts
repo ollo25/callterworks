@@ -1,16 +1,16 @@
 // Joue une stratégie avec le même core que le jeu (tapis, file, animations comptées en ticks).
-import { act, createGame, slotPrice, step, ticksFor } from '../core/game.ts';
+import { act, createGame, readableSlot, slotPrice, step, ticksFor } from '../core/game.ts';
 import { DELIVERY, MAX_LAYER } from '../data/balance.ts';
+import { INPUT } from '../data/feel.ts';
 import { TICKS_PER_SECOND } from '../data/timing.ts';
 import { num, type Num } from '../core/numbers.ts';
-import type { Phase } from '../core/game.ts';
 import type { Strategy } from './strategies.ts';
 
 export interface RunOptions {
   readonly seed: number;
   /** Nombre de poupées livrées (chaînes terminées) à jouer. */
   readonly dolls: number;
-  /** Temps de décision du joueur par choix (s). */
+  /** Temps de décision du joueur par choix (s), compté depuis l'apparition de l'étiquette de la poupée. */
   readonly decisionSeconds: number;
 }
 
@@ -36,7 +36,8 @@ export interface RunReport {
 
 export function runStrategy(strategy: Strategy, options: RunOptions): RunReport {
   const game = createGame(options.seed);
-  const decisionTicks = ticksFor(options.decisionSeconds);
+  // Jamais sous le délai de lecture minimal du core : un appui plus tôt serait ignoré.
+  const decisionTicks = Math.max(ticksFor(options.decisionSeconds), ticksFor(INPUT.minReadSeconds));
   const reach = new Array<number>(MAX_LAYER).fill(0);
   let chains = 0;
   let chainTotal = num(0);
@@ -46,8 +47,8 @@ export function runStrategy(strategy: Strategy, options: RunOptions): RunReport 
   let treasures = 0;
   let fullTicks = 0;
   let waitTicks = 0;
-  let waited = 0;
-  let lastChoice: Phase | null = null;
+  let lastKey = '';
+  let decided = true;
 
   const endChain = (gain: Num): void => {
     chains++;
@@ -58,21 +59,27 @@ export function runStrategy(strategy: Strategy, options: RunOptions): RunReport 
     if (g === 0) zero++;
   };
 
-  // On joue jusqu'à `dolls` chaînes terminées, puis jusqu'à ce que le dernier gain soit crédité.
-  while (chains < options.dolls || (game.phase.kind !== 'arriving' && game.phase.kind !== 'idle')) {
+  // On joue jusqu'à `dolls` chaînes terminées, puis jusqu'à ce que le dernier gain soit crédité (appui retenu compris).
+  // Le joueur simulé commence à lire quand l'étiquette apparaît (`readTick`) et appelle `act` après `decisionSeconds` :
+  // pendant la fenêtre de lecture l'appui est retenu par le core, exactement comme en jeu. Il n'écourte jamais.
+  while (
+    chains < options.dolls ||
+    game.pending !== null ||
+    (game.phase.kind !== 'arriving' && game.phase.kind !== 'idle')
+  ) {
     step(game);
     if (game.queue.length >= DELIVERY.queueSize) fullTicks++;
     if (game.phase.kind === 'idle') waitTicks++;
-    const phase = game.phase;
-    if (chains >= options.dolls || phase.kind !== 'choice') continue;
-    if (phase !== lastChoice) {
-      lastChoice = phase;
-      waited = 0;
-      reach[phase.slot.doll.layer - 1]!++;
+    const slot = chains >= options.dolls ? null : readableSlot(game);
+    if (slot === null) continue;
+    const key = `${slot.index}:${slot.doll.layer}`;
+    if (key !== lastKey) {
+      lastKey = key;
+      decided = false;
+      reach[slot.doll.layer - 1]!++; // les couches atteintes se comptent à l'apparition de l'étiquette
     }
-    waited++;
-    if (waited < decisionTicks) continue;
-    const slot = phase.slot;
+    if (decided || game.tick - game.readTick < decisionTicks) continue;
+    decided = true;
     const action = strategy.decide(slot.doll);
     act(game, action);
     if (action === 'sell') endChain(slotPrice(slot));
@@ -97,6 +104,12 @@ export function runStrategy(strategy: Strategy, options: RunOptions): RunReport 
     fullTicks,
     waitTicks,
   };
+}
+
+/** Minutes de jeu par trésor trouvé (Infinity si aucun). */
+export function minutesPerTreasure(report: Pick<RunReport, 'ticks' | 'treasures'>): number {
+  if (report.treasures === 0) return Infinity;
+  return report.ticks / TICKS_PER_SECOND / 60 / report.treasures;
 }
 
 /** Pièces par minute de jeu. */

@@ -18,7 +18,14 @@ import { AMPLITUDES } from '../data/feel.ts';
 import { PALETTE } from '../data/palette.ts';
 import { TICKS_PER_SECOND } from '../data/timing.ts';
 import { dollHeight, type Doll } from '../core/doll.ts';
-import { approachingDoll, openingTimeline, ticksFor, type Game, type Slot } from '../core/game.ts';
+import {
+  approachingDoll,
+  openingTimeline,
+  phaseTime,
+  ticksFor,
+  type Game,
+  type Slot,
+} from '../core/game.ts';
 import { DURATIONS } from '../data/feel.ts';
 import { createDollGeometries, type DollGeometries } from './dollGeometry.ts';
 
@@ -289,7 +296,7 @@ export function createBoard(scene: Scene, camera: PerspectiveCamera): Board {
       }
       case 'selling': {
         const { slot } = phase;
-        const p = clamp01((phase.elapsed + alpha) / phase.duration);
+        const p = clamp01(phaseTime(phase, alpha) / phase.duration);
         const e = p ** AMPLITUDES.sellEasePower;
         setBase(
           acquire(slotKey(slot), slot.doll.note),
@@ -303,7 +310,7 @@ export function createBoard(scene: Scene, camera: PerspectiveCamera): Board {
         const { slot } = phase;
         const kind = slot.doll.content.kind;
         const tl = openingTimeline(kind);
-        const t = phase.elapsed + alpha;
+        const t = phaseTime(phase, alpha); // ticks de la phase, à la vitesse de la phase (écourtée ou non)
         const view = acquire(slotKey(slot), slot.doll.note);
 
         // Anticipation : tremblement en roulis.

@@ -27,6 +27,12 @@ export const CAMERA = {
   target: [0, 0, 0],
 } as const;
 
+/**
+ * Plongée de la caméra vers la poupée posée (fiche §R2.2) : facteur de distance par couche, durée de l'avance
+ * (secondes de phase, écourtée avec elle) et du retour à la couche 1 (secondes).
+ */
+export const CAMERA_DIVE = { perLayer: 0.82, inSeconds: 0.4, outSeconds: 0.6 } as const;
+
 /** Sol : côté du carré, en unités de la scène. */
 export const FLOOR = { size: 40 } as const;
 

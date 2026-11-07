@@ -3,7 +3,13 @@
 import { drawDoll } from '../core/doll.ts';
 import { MAX_LAYER, NOTES, SIM, SIM_DEMO } from '../data/balance.ts';
 import { checkCriteria } from './criteria.ts';
-import { perMinute, runStrategy, secondsPerDoll, type RunReport } from './run.ts';
+import {
+  minutesPerTreasure,
+  perMinute,
+  runStrategy,
+  secondsPerDoll,
+  type RunReport,
+} from './run.ts';
 import { findDemoSeeds, optimalTable, STRATEGIES, thresholdFactor } from './strategies.ts';
 
 const options = { seed: SIM.seed, dolls: SIM.dolls, decisionSeconds: SIM.decisionSeconds };
@@ -30,6 +36,7 @@ console.log(
     '0 pièce%'.padStart(9),
     ...layerHeaders,
     'trésors'.padStart(8),
+    'min/trésor'.padStart(11),
     's/poupée'.padStart(9),
     'file pleine%'.padStart(13),
     'attente%'.padStart(9),
@@ -46,6 +53,7 @@ for (const [name, r] of Object.entries(reports)) {
       pct(r.zero / r.dolls).padStart(9),
       ...layers,
       String(r.treasures).padStart(8),
+      (r.treasures === 0 ? '—' : minutesPerTreasure(r).toFixed(1)).padStart(11),
       secondsPerDoll(r).toFixed(2).padStart(9),
       pct(r.fullTicks / r.ticks).padStart(13),
       pct(r.waitTicks / r.ticks).padStart(9),

@@ -12,16 +12,19 @@ describe('formatNum', () => {
     [2.3, '2,3'],
     [0.999, '0,99'],
     [999, '999'],
-    [1000, `1,00${S}K`],
-    [1234, `1,23${S}K`],
-    [12345, `12,3${S}K`],
-    [999999, `999${S}K`],
+    [999.5, '999,5'],
+    [1000, `1${S}000`],
+    [1234, `1${S}234`],
+    [1234.9, `1${S}234`],
+    [12345, `12${S}345`],
+    [999999, `999${S}999`],
     [1e6, `1,00${S}M`],
+    [1234567, `1,23${S}M`],
     [1e15, `1,00${S}Qa`],
     [1e30, `1,00${S}No`],
     [1e33, '1,00e33'],
     [1e300, '1,00e300'],
-    [-1234, `-1,23${S}K`],
+    [-1234, `-1${S}234`],
     [Infinity, '∞'],
     [-Infinity, '-∞'],
     [-0.001, '0'],
@@ -31,12 +34,12 @@ describe('formatNum', () => {
   });
 
   it('accepte un Decimal et une chaîne', () => {
-    expect(formatNum(num(1234))).toBe(`1,23${S}K`);
+    expect(formatNum(num(1234))).toBe(`1${S}234`);
     expect(formatNum('1e400')).toBe('1,00e400');
   });
 
   it('séparateur décimal configurable', () => {
-    expect(formatNum(1234, { decimalSeparator: '.' })).toBe(`1.23${S}K`);
+    expect(formatNum(1234567, { decimalSeparator: '.' })).toBe(`1.23${S}M`);
   });
 
   it('notation scientifique dès 1000', () => {
@@ -44,8 +47,17 @@ describe('formatNum', () => {
     expect(formatNum(999, { notation: 'scientific' })).toBe('999');
   });
 
-  it('mantisse "1,00" pour 10^k, k = 3 à 300 (piège log10)', () => {
-    for (let k = 3; k <= 300; k++) {
+  it('de 1 000 à 999 999 : entier groupé par 3, jamais de K ; dès 1 000 000 : suffixe M', () => {
+    expect(formatNum(999999)).toBe(`999${S}999`);
+    expect(formatNum(1000000)).toMatch(/^1.*M$/);
+    for (const v of [1000, 1234, 12345, 99999, 123456, 999999]) {
+      expect(formatNum(v)).not.toContain('K');
+    }
+    expect(formatNum(1e5)).toBe(`100${S}000`);
+  });
+
+  it('mantisse "1,00" pour 10^k, k = 6 à 300 (piège log10)', () => {
+    for (let k = 6; k <= 300; k++) {
       const v = 10 ** k;
       const expected =
         k < 33
@@ -63,11 +75,13 @@ describe('formatCost (arrondi au supérieur)', () => {
     [12.1, '12,1'],
     [0.001, '0,01'],
     [2.301, '2,31'],
-    [999.999, `1,00${S}K`],
-    [1230, `1,23${S}K`],
-    [1231, `1,24${S}K`],
-    [12345, `12,4${S}K`],
-    [999999, `1,00${S}M`],
+    [999.999, `1${S}000`],
+    [1230, `1${S}230`],
+    [1230.1, `1${S}231`],
+    [12345, `12${S}345`],
+    [999999, `999${S}999`],
+    [999999.5, `1,00${S}M`],
+    [1234567, `1,24${S}M`],
     [156.25, '156,25'],
     [1.0001e40, '1,01e40'],
   ])('%s → %s', (v, expected) => {
