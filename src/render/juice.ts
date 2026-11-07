@@ -5,6 +5,7 @@ import { Vector3, type PerspectiveCamera, type Scene } from 'three';
 import { dollHeight } from '../core/doll.ts';
 import { openingTimeline, phaseTime, type Game } from '../core/game.ts';
 import { num, type Num } from '../core/numbers.ts';
+import { MAX_LAYER } from '../data/balance.ts';
 import { BOARD, DOLL_CUT } from '../data/board.ts';
 import {
   ACCESS_DEFAULTS,
@@ -12,6 +13,7 @@ import {
   CAMERA_FX,
   COUNTER_FX,
   EMPTY_FX,
+  EMPTY_HEART_FX,
   FLASH_FX,
   PARTICLES,
   TREASURE_IMPACT,
@@ -176,16 +178,19 @@ export function createJuice(
         break;
       }
       case 'emptyLand': {
+        // Au cœur (la dernière couche), même geste en plus marqué : nuage plus gros, caméra qui s'affaisse davantage.
+        const heart = event.layer >= MAX_LAYER;
+        const dust = EMPTY_FX.dust;
         particles.burst(
           {
-            count: EMPTY_FX.dust.count,
+            count: Math.round(dust.count * (heart ? EMPTY_HEART_FX.dustCount : 1)),
             colors: [palette.pedestal, palette.uiPanel],
-            size: EMPTY_FX.dust.size,
-            speedMin: EMPTY_FX.dust.speed * EMPTY_FX.dust.speedMinShare,
-            speedMax: EMPTY_FX.dust.speed,
-            upward: EMPTY_FX.dust.rise,
-            gravity: EMPTY_FX.dust.gravity,
-            life: EMPTY_FX.dust.life,
+            size: dust.size * (heart ? EMPTY_HEART_FX.dustSize : 1),
+            speedMin: dust.speed * dust.speedMinShare,
+            speedMax: dust.speed,
+            upward: dust.rise,
+            gravity: dust.gravity,
+            life: dust.life * (heart ? EMPTY_HEART_FX.dustLife : 1),
             shape: 'puff',
           },
           BOARD.pedestal.x,
@@ -193,7 +198,11 @@ export function createJuice(
           0,
           time,
         );
-        addShock(time, { shake: 0, punch: 0, sag: EMPTY_FX.cameraSag });
+        addShock(time, {
+          shake: 0,
+          punch: 0,
+          sag: EMPTY_FX.cameraSag * (heart ? EMPTY_HEART_FX.cameraSag : 1),
+        });
         break;
       }
       case 'coinHit': {

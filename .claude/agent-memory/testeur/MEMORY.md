@@ -9,3 +9,6 @@
 - Import dynamique en page : `await import('/src/core/game.ts')` (Vite dev) donne readableSlot, optimalTable ('/src/sim/strategies.ts'), dollHeight ; projection manuelle via camera.matrixWorldInverse/projectionMatrix.
 - Bot qui écourte (appui à +1 tick) rattrape le tapis : « … » 16 % (14 % socle vide) contre 1,75 % sans écourter ; ne pas confondre avec les animations.
 - Pillow : quantize(128) + toutes les images à 20 i/s donne 2,9 Mo pour 5 s.
+- Navigateur muet sans MCP : script Node, `createRequire` vers le cache npx (npm-cache/_npx/*/node_modules/playwright-core), `chromium.launch({channel:'chrome',args:['--mute-audio']})`, preuve = chrome://version (ligne de commande). Ouvre ~40 captures jpeg/s à 1280x720 en headless.
+- GIF par cas : enregistrer tout le parcours (ouvrir à chaque 'choice' via setInterval en page, journal Date.now() des phases), puis découper la fenêtre autour d'un repère (choice du contenu voulu) ; Pillow 128 couleurs 20 i/s ≈ 5 s = 3-6 Mo.
+- Piège : ne pas enchaîner deux fois la même mesure dans une boucle (timeout 120 s) ; lancer les mesures longues en une fois par commande.

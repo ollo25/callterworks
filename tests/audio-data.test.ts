@@ -35,7 +35,7 @@ describe('données sonores', () => {
   it('les fichiers du trésor ne servent à aucun autre son (cloche, verre)', () => {
     const treasureOnly = ['impactBell_heavy_000.ogg', 'impactGlass_light_000.ogg'];
     for (const [name, def] of Object.entries(CUES)) {
-      if (name === 'treasure') continue;
+      if (name.startsWith('treasure')) continue;
       const files = def.tiers.flatMap((t) => t.layers.flatMap((l) => [...l.files]));
       for (const f of treasureOnly) expect(files, `${name} / ${f}`).not.toContain(f);
     }

@@ -1,6 +1,6 @@
 // Page d'écoute : un bouton par son du jeu (par palier), ses couches et ses fichiers, joués avec le moteur du jeu.
 import { allFiles, createEngine, loadBuffers } from '../../src/audio/engine.ts';
-import { CUES, FILE_GAIN_DB } from '../../src/data/audio.ts';
+import { CUES, FILE_GAIN_DB, GAME_AUDIO } from '../../src/data/audio.ts';
 import type { CueName, LayerDef } from '../../src/data/audio.ts';
 
 const status = document.getElementById('status');
@@ -44,6 +44,46 @@ async function main(): Promise<void> {
   bindVolume('vol-effects', 'effects');
 
   if (!root) return;
+  // Trésor complet : ce que le joueur entend à l'arrivée des pièces (tics de plus en plus aigus, puis le final).
+  const { first, last } = GAME_AUDIO.treasureTickRate;
+  const n = GAME_AUDIO.treasureTicksMax;
+  const sc = GAME_AUDIO.treasureScenario;
+  const tics = (at: number): void => {
+    for (let i = 0; i < n; i++)
+      engine.play(
+        'treasureTick',
+        0,
+        at + sc.firstTick + i * sc.tickInterval,
+        first + ((last - first) * i) / (n - 1),
+      );
+    engine.play('treasureEnd', 0, at + sc.final);
+  };
+  const full = document.createElement('section');
+  const fullTitle = document.createElement('h2');
+  fullTitle.textContent = 'trésor complet (scénario)';
+  const fullRole = document.createElement('p');
+  fullRole.className = 'role';
+  fullRole.textContent =
+    'Secousse, ouverture, révélation (treasure), puis les tics de compteur qui montent et le son final (treasureEnd).';
+  const fullRow = document.createElement('div');
+  fullRow.className = 'row';
+  fullRow.append(
+    button(
+      'Jouer le trésor complet',
+      () =>
+        play(() => {
+          const t = ctx.currentTime + 0.05;
+          engine.play('shake', 0, t);
+          engine.play('open', 0, t + 0.25);
+          engine.play('treasure', 0, t + 0.6);
+          tics(t);
+        }),
+      'main',
+    ),
+    button('Seulement tics + final', () => play(() => tics(ctx.currentTime + 0.05 - sc.firstTick))),
+  );
+  full.append(fullTitle, fullRole, fullRow);
+  root.append(full);
   for (const [name, def] of Object.entries(CUES) as [CueName, (typeof CUES)[CueName]][]) {
     const section = document.createElement('section');
     const title = document.createElement('h2');

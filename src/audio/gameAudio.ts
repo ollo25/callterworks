@@ -3,8 +3,9 @@
 //   reveal trésor -> treasure    emptyLand -> empty      boutons (pointeur) -> click
 //   pièces : voir onCoinHit / coinsArrived
 // Pièces (choix) : une vague de pièces ordinaires joue au plus `coinTicksMax` petits sons d'arrivée (répartis à
-// intervalles réguliers, toujours la dernière), puis UN son gradué par le montant quand la dernière arrive. Le trésor
-// n'a aucun son d'arrivée : sa cascade de jetons est dans le son `treasure` (40 pièces = bouillie sinon).
+// intervalles réguliers), puis UN son gradué par le montant quand la dernière arrive. Trésor : la cascade de jetons est
+// dans `treasure` (à la révélation) ; à l'arrivée des pièces, au plus `treasureTicksMax` tics `treasureTick` de plus
+// en plus aigus, puis `treasureEnd` (son final unique, jamais utilisé pour des pièces ordinaires).
 import type { FeelEvent } from '../render/feelEvents.ts';
 import { GAME_AUDIO } from '../data/audio.ts';
 import { initAudio, playCue } from './index.ts';
@@ -29,6 +30,16 @@ function onEvent(event: FeelEvent): void {
       playCue('empty');
       break;
     case 'coinHit': {
+      if (event.content.kind === 'treasure') {
+        // Tics de compteur dont la hauteur monte avec l'avancement ; la dernière pièce laisse place au son final.
+        const stride = Math.max(1, Math.ceil(event.count / GAME_AUDIO.treasureTicksMax));
+        if (event.index % stride === 0 && !event.last) {
+          const { first, last } = GAME_AUDIO.treasureTickRate;
+          const progress = event.count > 1 ? event.index / (event.count - 1) : 1;
+          playCue('treasureTick', 0, first + (last - first) * progress);
+        }
+        break;
+      }
       if (event.content.kind !== 'coins') break;
       const stride = Math.max(1, Math.ceil(event.count / GAME_AUDIO.coinTicksMax));
       if (event.index % stride === 0 && !event.last) playCue('coins', GAME_AUDIO.coinTickValue);
@@ -37,6 +48,7 @@ function onEvent(event: FeelEvent): void {
     case 'coinsArrived':
       // Seul usage de toNumber() ici : choisir un palier sonore, pas compter l'argent.
       if (event.content.kind === 'coins') playCue('coins', event.content.amount.toNumber());
+      else if (event.content.kind === 'treasure') playCue('treasureEnd');
       break;
   }
 }

@@ -29,11 +29,13 @@ export const UI_FLOAT = {
   risePx: 70,
   holdVisibleAt: 10,
   holdFadeFrom: 80,
-  /** Le « +N » du trésor, par rapport au mot « TRÉSOR » (échelle relative). */
-  treasureAmountShare: 0.7,
+  /** Le mot « TRÉSOR » : échelle relative de sa police (34 px × 1,25 = 42 px), pour que le « +N » (53 px) reste le plus gros. */
+  treasureWordScale: 1.25,
+  /** Phrase du vide : temps (s) pendant lequel le texte reste après la fin de l'ouverture, pour qu'on ait le temps de la lire. */
+  emptyLinger: 0.5,
   /** Position verticale (en % de l'écran) du mot « TRÉSOR » et de son « +N » : plus haut que les pièces. */
-  treasureTop: 22,
-  treasureAmountTop: 34,
+  treasureTop: 17,
+  treasureAmountTop: 32,
   /**
    * « Vide » : le texte tombe de travers (départ en px, arrivée en px, amplitude de l'oscillation en degrés).
    * Il oscille : première bascule à `swing1At` % de la durée (part `swing1Share` de l'amplitude, sens opposé), deuxième

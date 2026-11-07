@@ -17,8 +17,8 @@ export const DURATIONS = {
   reveal: 0.4,
   /** Pièces : vol jusqu'au compteur, après la révélation. */
   coinFlight: 0.5,
-  /** Vide : moitié basse vide gardée à l'écran après la révélation. */
-  emptyHold: 0.8,
+  /** Vide : moitié basse vide gardée à l'écran après la révélation (plus court que le vol des pièces : le vide ne doit pas être le résultat le plus long). */
+  emptyHold: 0.4,
   /** Les deux moitiés de l'ancienne poupée glissent sur les côtés et disparaissent. */
   halvesFade: 0.4,
   /** Trésor : vol des pièces après la révélation (deux vagues), écart entre les vagues. */
@@ -118,7 +118,7 @@ export const COINS_IMPACT: { low: ImpactPreset; high: ImpactPreset } = {
     particles: 4,
     particleSize: 0.05,
     counterKick: 1,
-    numberScale: 0.9,
+    numberScale: 0.95,
   },
   high: {
     shake: 0.07,
@@ -128,7 +128,7 @@ export const COINS_IMPACT: { low: ImpactPreset; high: ImpactPreset } = {
     particles: 14,
     particleSize: 0.08,
     counterKick: 2.2,
-    numberScale: 1.5,
+    numberScale: 1.6,
   },
 };
 
@@ -165,7 +165,8 @@ export const TREASURE_IMPACT: ImpactPreset = {
   particles: 28,
   particleSize: 0.09,
   counterKick: 3,
-  numberScale: 1.7,
+  /** « +N » du trésor : 1,9 × la police de base (28 px) = 53 px, le plus grand nombre du jeu. */
+  numberScale: 1.9,
 };
 
 /**
@@ -238,6 +239,40 @@ export const COUNTER_FX = {
 
 /** Texte « +N » : dépassement de l'échelle à l'apparition, et instants (en % de la durée) du pic et du retour. */
 export const NUMBER_POP = { startScale: 0.5, overshoot: 1.25, peakAt: 12, settleAt: 26 } as const;
+
+/**
+ * Le « +N » d'une ouverture reste, opaque et à taille pleine, jusqu'à l'arrivée de la dernière pièce au compteur
+ * (événement `coinsArrived`), puis s'efface : `popSeconds` = durée de l'apparition (rebond inclus), `fadeSeconds` =
+ * durée de l'effacement, `treasureDelay` = retard du « +N » du trésor après le mot TRÉSOR (s).
+ */
+export const NUMBER_HOLD = { popSeconds: 0.16, fadeSeconds: 0.25, treasureDelay: 0.35 } as const;
+
+/**
+ * Phrases du vide : une phrase seulement sur certaines ouvertures vides (motif répété, vrai = phrase), pour qu'elle
+ * ne s'use pas ; deux vides de suite sans phrase au plus. Les notes du joueur se rangent en familles : de 1 à
+ * `modestUpTo` « modeste », jusqu'à `niceUpTo` « belle », au-delà « luxe » (aucune phrase ne contredit la note) ;
+ * le vide au cœur a sa famille.
+ */
+export const EMPTY_QUIP = {
+  pattern: [true, false, true, false, false],
+  modestUpTo: 2,
+  niceUpTo: 3,
+} as const;
+
+/**
+ * Vide au cœur (le seul vraiment frustrant) : même geste, plus marqué mais toujours doux. Multiplicateurs de
+ * l'oscillation, de l'affaissement de la moitié basse et de la caméra, du nuage de poussière (nombre, taille, durée),
+ * et taille du mot « Vide » affiché.
+ */
+export const EMPTY_HEART_FX = {
+  wobble: 1.5,
+  sag: 2,
+  cameraSag: 2.2,
+  dustCount: 2.2,
+  dustSize: 1.4,
+  dustLife: 1.4,
+  wordScale: 1.25,
+} as const;
 
 /**
  * Vide (déception douce et drôle) : la moitié haute monte moins, retombe de travers (en s), puis oscille

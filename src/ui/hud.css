@@ -175,7 +175,7 @@
   background: var(--rare);
   top: var(--treasure-top);
 }
-.hud .float.treasure.gain {
+.hud .float.treasure-amount {
   top: var(--treasure-amount-top);
 }
 /* « Vide » : tombe de travers, avec une phrase drôle dessous. */

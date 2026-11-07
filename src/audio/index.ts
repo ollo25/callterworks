@@ -1,6 +1,7 @@
 // API sonore du jeu (live). Usage :
 //   initAudio()            une fois, dans un premier geste du joueur (clic ou touche) : crée l'AudioContext, charge les fichiers
 //   playCue('open')        joue un son ; playCue('coins', 42) : la valeur (pièces) choisit le palier sonore
+//   playCue('treasureTick', 0, 1.4) : 3e argument = facteur de hauteur (1 = d'origine)
 //   setVolume('effects', 0.8)   'master' | 'effects' | 'music'
 // Avant la fin du chargement, ou si l'audio est indisponible, playCue ne fait rien (jamais d'erreur dans le jeu).
 // `value` est un number : il ne compte pas l'argent, il choisit seulement un palier sonore (règle 3 : l'appelant fait
@@ -32,10 +33,10 @@ export function initAudio(seed?: number): Promise<void> {
   return starting;
 }
 
-export function playCue(name: CueName, value = 0): void {
+export function playCue(name: CueName, value = 0, rate = 1): void {
   if (!ctx || !engine) return;
   if (ctx.state === 'suspended') void ctx.resume();
-  engine.play(name, value);
+  engine.play(name, value, undefined, rate);
   cueLog.push({ name, value, time: ctx.currentTime });
   if (cueLog.length > 200) cueLog.shift();
 }

@@ -38,7 +38,7 @@ export const COINS_RANGE = { min: 0.4, max: 0.8 } as const;
 export const TREASURE_RANGE = { min: 2.4, max: 4.0 } as const;
 
 /** Tapis de livraison : une poupée toutes les `intervalSeconds`, dans une file de `queueSize` places. */
-export const DELIVERY = { intervalSeconds: 3.65, queueSize: 3, startQueue: 2 } as const;
+export const DELIVERY = { intervalSeconds: 3.6, queueSize: 3, startQueue: 2 } as const;
 
 /** Simulateur : poupées par stratégie, graine fixe, temps de décision du joueur par choix (s). */
 export const SIM = { dolls: 10000, seed: 20261107, decisionSeconds: 0.8 } as const;

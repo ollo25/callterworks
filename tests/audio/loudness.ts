@@ -3,7 +3,7 @@
 // Résultat affiché et dans window.__loudness.
 import { allFiles, createEngine, loadBuffers } from '../../src/audio/engine.ts';
 import type { BufferMap } from '../../src/audio/engine.ts';
-import { CUES, LOUDNESS, MASTER_VOLUME } from '../../src/data/audio.ts';
+import { CUES, GAME_AUDIO, LOUDNESS, MASTER_VOLUME } from '../../src/data/audio.ts';
 import type { CueName } from '../../src/data/audio.ts';
 
 const SAMPLE_RATE = 44100;
@@ -75,7 +75,20 @@ async function renderCue(
 }
 
 /** Scénarios du jeu : suites de sons qui se chevauchent (nom, valeur, instant en s). */
-const SCENARIOS: Record<string, [CueName, number, number][]> = {
+const SCENARIOS: Record<string, [CueName, number, number, number?][]> = {
+  'trésor complet (shake, open, treasure, 8 tics montants, final)': [
+    ['shake', 0, 0],
+    ['open', 0, 0.25],
+    ['treasure', 0, 0.6],
+    ...Array.from({ length: 8 }, (_, i): [CueName, number, number, number] => [
+      'treasureTick',
+      0,
+      GAME_AUDIO.treasureScenario.firstTick + i * GAME_AUDIO.treasureScenario.tickInterval,
+      GAME_AUDIO.treasureTickRate.first +
+        ((GAME_AUDIO.treasureTickRate.last - GAME_AUDIO.treasureTickRate.first) * i) / 7,
+    ]),
+    ['treasureEnd', 0, GAME_AUDIO.treasureScenario.final],
+  ],
   'ouverture trésor (shake, open, treasure)': [
     ['shake', 0, 0],
     ['open', 0, 0.25],
@@ -104,12 +117,13 @@ const SCENARIOS: Record<string, [CueName, number, number][]> = {
 
 async function renderScenario(
   buffers: BufferMap,
-  calls: [CueName, number, number][],
+  calls: [CueName, number, number, number?][],
   seed: number,
 ): Promise<Level> {
   const ctx = newOffline();
   const engine = createEngine(ctx, buffers, seed);
-  for (const [name, value, at] of calls) engine.play(name, value, LOUDNESS.leadInSeconds + at);
+  for (const [name, value, at, rate] of calls)
+    engine.play(name, value, LOUDNESS.leadInSeconds + at, rate);
   return measure(await ctx.startRendering());
 }
 

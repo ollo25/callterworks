@@ -488,10 +488,10 @@ describe('poupée en approche', () => {
 });
 
 describe('file et tapis', () => {
-  it('une poupée est livrée toutes les 3,65 s (file non pleine)', () => {
+  it('une poupée est livrée toutes les 3,6 s (file non pleine)', () => {
     const game = createGame(1);
     const interval = ticksFor(DELIVERY.intervalSeconds);
-    expect(interval).toBe(73);
+    expect(interval).toBe(72);
     const start = game.nextIndex;
     run(game, interval - 1);
     expect(game.nextIndex).toBe(start);

@@ -12,6 +12,7 @@ import {
   AMPLITUDES,
   type ImpactPreset,
 } from '../data/feel.ts';
+import { UI_SIZES } from '../data/ui.ts';
 
 export function clamp01(x: number): number {
   return Math.min(1, Math.max(0, x));
@@ -67,6 +68,11 @@ export function impactFor(content: Content): ImpactPreset {
     case 'empty':
       return EMPTY_IMPACT;
   }
+}
+
+/** Taille (px) du texte « +N » d'un gain : suit la valeur (pièces graduées, trésor au sommet). */
+export function amountFontPx(content: Content): number {
+  return Math.round(UI_SIZES.floatFont * impactFor(content).numberScale);
 }
 
 /** Nombre de disques dessinés pour ce contenu (0 si le contenu n'a pas de pièces). */

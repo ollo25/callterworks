@@ -22,13 +22,14 @@ import {
 } from '../core/game.ts';
 import { formatNum } from '../core/numbers.ts';
 import { DELIVERY, MAX_LAYER, NOTES } from '../data/balance.ts';
-import { DURATIONS, INPUT, NUMBER_POP } from '../data/feel.ts';
+import { DURATIONS, EMPTY_HEART_FX, INPUT, NUMBER_HOLD, NUMBER_POP } from '../data/feel.ts';
 import type { StyleSpec } from '../data/styles/types.ts';
 import { TEXTS } from '../data/texts.ts';
 import { TICKS_PER_SECOND } from '../data/timing.ts';
 import { UI_BAR, UI_BUBBLE, UI_FLOAT, UI_SIZES } from '../data/ui.ts';
-import { impactFor } from '../render/grade.ts';
+import { amountFontPx } from '../render/grade.ts';
 import type { JuiceFrame } from '../render/juice.ts';
+import { createQuipPicker, isHeart } from './quips.ts';
 
 export interface Hud {
   /** `fx` = ce que la sensation a calculé pour cette image (compteur, éclair) ; sans lui, l'interface reste au repos. */
@@ -163,6 +164,15 @@ export function createHud(
   ${pop.settleAt}% { opacity: 1; transform: translate(-50%, ${rise(pop.settleAt)}) scale(var(--s)); }
   100% { opacity: 0; transform: translate(-50%, -${UI_FLOAT.risePx}px) scale(var(--s)); }
 }
+@keyframes hud-pop {
+  0% { opacity: 0; transform: translate(-50%, 0) scale(calc(var(--s) * ${pop.startScale})); }
+  ${(pop.peakAt / pop.settleAt) * 100}% { opacity: 1; transform: translate(-50%, ${rise(pop.peakAt)}) scale(calc(var(--s) * ${pop.overshoot})); }
+  100% { opacity: 1; transform: translate(-50%, ${rise(pop.settleAt)}) scale(var(--s)); }
+}
+@keyframes hud-out {
+  0% { opacity: 1; }
+  100% { opacity: 0; }
+}
 @keyframes hud-hold {
   0% { opacity: 0; transform: translate(-50%, 0) scale(calc(var(--s) * ${pop.startScale})); }
   ${pop.peakAt}% { opacity: 1; transform: translate(-50%, 0) scale(calc(var(--s) * ${pop.overshoot})); }
@@ -202,6 +212,8 @@ export function createHud(
   let lastPhase: Game['phase'] | null = null;
   /** Ouverture dont les textes qui jaillissent (« +N », « Vide », « TRÉSOR ») ont déjà été lancés. */
   let floatsFor: Game['phase'] | null = null;
+  /** Phrases du vide : tournent dans l'ordre, une ouverture vide sur deux ou trois (voir quips.ts). */
+  const quips = createQuipPicker();
 
   function setVisible(node: HTMLElement, visible: boolean): void {
     node.classList.toggle('off', !visible);
@@ -285,8 +297,16 @@ export function createHud(
     rare?: boolean;
     /** Échelle graduée selon la valeur (1 = taille de base). */
     scale?: number;
-    /** Phrase drôle sous le mot « Vide » : le texte retombe de travers au lieu de monter. */
+    /** « Vide » : le texte retombe de travers au lieu de monter (avec ou sans phrase). */
+    droop?: boolean;
+    /** Phrase drôle sous le mot « Vide ». */
     quip?: string;
+    /** Le texte reste opaque ce nombre de secondes après son apparition (jusqu'à l'arrivée des pièces), puis s'efface. */
+    holdSeconds?: number;
+    /** Taille de police en px (le « +N » suit la valeur gagnée). */
+    fontPx?: number;
+    /** « +N » du trésor : placé sous le mot TRÉSOR. */
+    treasureAmount?: boolean;
   }
 
   function spawnFloat(
@@ -300,13 +320,26 @@ export function createHud(
     if (options.treasure === true) classes.push('treasure');
     if (options.gain === true) classes.push('gain');
     if (options.rare === true) classes.push('rare');
-    if (options.quip !== undefined) classes.push('droop');
+    if (options.droop === true) classes.push('droop');
+    if (options.treasureAmount === true) classes.push('treasure-amount');
     const node = el('div', classes.join(' '), text);
     if (options.quip !== undefined) node.append(el('div', 'quip', options.quip));
     node.style.setProperty('--s', String(options.scale ?? 1));
-    node.style.animationDelay = `${delayTicks / TICKS_PER_SECOND}s`;
-    node.style.animationDuration = `${durationSeconds}s`;
-    node.addEventListener('animationend', () => node.remove());
+    if (options.fontPx !== undefined) node.style.fontSize = `${options.fontPx}px`;
+    const delay = delayTicks / TICKS_PER_SECOND;
+    if (options.holdSeconds !== undefined) {
+      // Apparition, puis opaque jusqu'à `holdSeconds`, puis effacement : le texte n'est retiré qu'à la fin de celui-ci.
+      node.style.animation =
+        `hud-pop ${NUMBER_HOLD.popSeconds}s ease-out ${delay}s both, ` +
+        `hud-out ${NUMBER_HOLD.fadeSeconds}s linear ${delay + options.holdSeconds}s forwards`;
+      node.addEventListener('animationend', (e) => {
+        if (e.animationName === 'hud-out') node.remove();
+      });
+    } else {
+      node.style.animationDelay = `${delay}s`;
+      node.style.animationDuration = `${durationSeconds}s`;
+      node.addEventListener('animationend', () => node.remove());
+    }
     root.append(node);
   }
 
@@ -347,32 +380,45 @@ export function createHud(
 
   /**
    * Textes de l'ouverture, lancés quand la phase atteint le début de la révélation (donc plus tôt si un appui l'a
-   * écourtée) ; le trésor garde sa durée : sa queue n'est jamais écourtée.
+   * écourtée) ; le trésor garde sa durée : sa queue n'est jamais écourtée. Les « +N » restent jusqu'à l'arrivée de la
+   * dernière pièce (événement `coinsArrived`), à une taille qui suit la valeur gagnée.
    */
   function spawnOpeningFloats(phase: Extract<Game['phase'], { kind: 'opening' }>): void {
-    const content = phase.slot.doll.content;
+    const { content, layer, note } = phase.slot.doll;
     const tl = openingTimeline(content.kind);
     const rate = phase.rushed ? INPUT.rushRate : 1;
-    const scale = impactFor(content).numberScale;
+    // Ticks restants avant la fin de la révélation (la phase peut avoir déjà avancé de quelques ticks).
+    const revealLeft = Math.max(0, tl.shake + tl.split + tl.reveal - phase.elapsed);
+    const amountPx = amountFontPx(content);
     if (content.kind === 'coins') {
-      spawnFloat(`+${formatNum(content.amount)}`, 0, DURATIONS.floatText, { gain: true, scale });
+      const arriveSeconds = (revealLeft + tl.tail) / rate / TICKS_PER_SECOND;
+      spawnFloat(`+${formatNum(content.amount)}`, 0, 0, {
+        gain: true,
+        fontPx: amountPx,
+        holdSeconds: arriveSeconds,
+      });
     } else if (content.kind === 'treasure') {
       spawnFloat(TEXTS.treasureFloat, 0, DURATIONS.treasureText, {
         hold: true,
         treasure: true,
         rare: true,
-        scale,
+        scale: UI_FLOAT.treasureWordScale,
       });
-      spawnFloat(
-        `+${formatNum(content.amount)}`,
-        ticksFor(DURATIONS.treasureText),
-        DURATIONS.floatText,
-        { treasure: true, gain: true, scale: scale * UI_FLOAT.treasureAmountShare },
-      );
+      const arriveSeconds = (revealLeft / rate + tl.tail) / TICKS_PER_SECOND;
+      spawnFloat(`+${formatNum(content.amount)}`, ticksFor(NUMBER_HOLD.treasureDelay), 0, {
+        gain: true,
+        treasureAmount: true,
+        fontPx: amountPx,
+        holdSeconds: arriveSeconds - NUMBER_HOLD.treasureDelay,
+      });
     } else if (content.kind === 'empty') {
-      const quips = TEXTS.emptyQuips;
-      const quip = quips[(phase.slot.index + phase.slot.doll.layer) % quips.length];
-      spawnFloat(TEXTS.empty, 0, (tl.reveal + tl.tail) / TICKS_PER_SECOND / rate, { quip });
+      const heart = isHeart(layer);
+      const seconds = (revealLeft + tl.tail) / rate / TICKS_PER_SECOND + UI_FLOAT.emptyLinger;
+      spawnFloat(heart ? TEXTS.emptyHeart : TEXTS.empty, 0, seconds, {
+        droop: true,
+        quip: quips.next(note, layer) ?? undefined,
+        fontPx: heart ? Math.round(UI_SIZES.floatFont * EMPTY_HEART_FX.wordScale) : undefined,
+      });
     }
   }
 

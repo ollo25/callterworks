@@ -34,15 +34,22 @@ export const TEXTS = {
   secondsUnit: 's',
   nextDelivery: 'Prochaine livraison',
   empty: 'Vide',
-  /** Phrases drôles sous « Vide » (déception douce) ; choisies sans hasard d'après le numéro de la poupée. */
-  emptyQuips: [
-    'Que du vent.',
-    'Ça sonne creux.',
-    'Même pas un bouton.',
-    'Elle avait tout dépensé.',
-    'Le courant d’air est gratuit.',
-    'Une poupée de luxe, sans rien dedans.',
-  ],
+  /** Mot affiché pour le vide au cœur (la dernière couche). */
+  emptyHeart: 'Le cœur est vide',
+  /**
+   * Phrases drôles sous « Vide » (déception douce), rangées par famille (voir EMPTY_QUIP) : aucune ne parle d'une
+   * qualité que la poupée n'a pas. Tournent dans l'ordre, sans hasard.
+   */
+  emptyQuips: {
+    modest: ['Même pas un bouton.', 'Elle ne payait pas de mine.', 'Rien à voir, circulez.'],
+    nice: ['Belle façade, rien derrière.', 'Que du vent.', 'Ça sonne creux.'],
+    luxe: ['Du luxe, mais sans rien dedans.', 'Elle avait tout dépensé.', 'Tout dans l’emballage.'],
+    heart: [
+      'Tout ce chemin pour du vent.',
+      'Le courant d’air est gratuit.',
+      'Un cœur creux, ça arrive.',
+    ],
+  },
   dotFull: '●',
   dotEmpty: '○',
   iconDoll: '◆',

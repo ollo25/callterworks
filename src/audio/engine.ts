@@ -30,8 +30,8 @@ interface Voice {
 }
 
 export interface AudioEngine {
-  /** Joue le son `name` ; `value` (pièces) choisit le palier. Renvoie la fin estimée (s du contexte). */
-  play(name: CueName, value?: number, at?: number): number;
+  /** Joue le son `name` ; `value` (pièces) choisit le palier, `rate` multiplie la hauteur. Renvoie la fin estimée (s du contexte). */
+  play(name: CueName, value?: number, at?: number, rate?: number): number;
   setBusVolume(bus: keyof BusVolumes, value: number): void;
   readonly buses: { master: GainNode; effects: GainNode; music: GainNode };
 }
@@ -106,6 +106,7 @@ export function createEngine(
     tierDb: number,
     extraDb: number,
     t: number,
+    rateMul: number,
   ): number {
     const file = pickFile(key, layer.files);
     const buffer = buffers.get(file);
@@ -113,7 +114,7 @@ export function createEngine(
     const src = ctx.createBufferSource();
     src.buffer = buffer;
     const jitter = layer.pitchJitter ?? PITCH_JITTER;
-    const rate = (layer.rate ?? 1) * (1 + (rng.next() * 2 - 1) * jitter);
+    const rate = rateMul * (layer.rate ?? 1) * (1 + (rng.next() * 2 - 1) * jitter);
     src.playbackRate.setValueAtTime(rate, t);
     let slowest = rate;
     if (layer.rateEnd !== undefined) {
@@ -144,7 +145,7 @@ export function createEngine(
     voice.end = now + fade;
   }
 
-  function play(name: CueName, value = 0, at?: number): number {
+  function play(name: CueName, value = 0, at?: number, rateMul = 1): number {
     const now = ctx.currentTime;
     const t0 = at ?? now;
     const def = CUES[name];
@@ -161,7 +162,7 @@ export function createEngine(
       const rep = layer.repeat ?? { count: 1, interval: 0, stepDb: 0 };
       for (let i = 0; i < rep.count; i++) {
         const t = t0 + (layer.delay ?? 0) + i * rep.interval;
-        const end = hit(voice, `${name}:${li}`, layer, tier.gainDb, i * rep.stepDb, t);
+        const end = hit(voice, `${name}:${li}`, layer, tier.gainDb, i * rep.stepDb, t, rateMul);
         voice.end = Math.max(voice.end, end);
       }
     });

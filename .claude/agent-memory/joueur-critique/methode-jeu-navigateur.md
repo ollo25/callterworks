@@ -4,9 +4,11 @@ description: Methodes et erreurs de joueur-critique pour jouer Matriochka au nav
 metadata:
   type: feedback
 ---
-- Marche : un seul browser_run_code_unsafe de 150 s qui lit .note, .layer, boutons et body.innerText toutes les 100 ms, joue la politique optimale du sim, compte echantillons boutons inactifs / file pleine / socle vide. Economise le quota.
-- Erreur : detecter TRESOR via innerText donne un faux instant (texte present dans le DOM avant la revelation). Correction : verifier par le compteur ou un element visible.
-- Pas de Write/Edit pour cet agent : ecrire la memoire via Bash heredoc sans apostrophes.
-- Captures Playwright : seulement dans .playwright-mcp/ du projet. Arreter le serveur vite avec TaskStop.
-**Why:** quota serre (89 % sur 5 h le 2026-11-07).
-**How to apply:** reprendre ce script pour chaque passe critique ; voir [[historique-critiques]].
+- Navigateur : script Node playwright-core (cache npx, voir docs/environnement.md) avec chromium.launch channel chrome args --mute-audio ; lire chrome://version avant le jeu. Jamais les MCP des plugins (non muets).
+- Marche (etape 3) : 3 graines x 65 s, 3 politiques (masher Espace toutes les 150 ms, reactif 350 ms, mixte avec ventes) ; enveloppe push de __matriochka.cues et .events pour horodater (performance.now) ; echantillons de phase toutes les 50 ms. Analyse par un 2e script sur rec.json. Le masher revele des attentes que la politique optimale cache.
+- Marche : mesurer .float (taille, opacite, duree visible) par getComputedStyle pour juger la graduation des nombres.
+- Planches PNG du testeur (docs/gifs/etape-NN-*.png) : moins cheres a lire que les GIF.
+- Erreur : detecter TRESOR via innerText donne un faux instant. Correction : lire game.phase.slot.doll.content.
+- Pas de Write/Edit : memoire via Bash heredoc quote sans apostrophes. Background auto apres 180 s : attendre la notification.
+**Why:** quota et regle navigateur muet de l utilisateur (2026-11-07).
+**How to apply:** reprendre ces scripts a chaque passe ; voir [[historique-critiques]].

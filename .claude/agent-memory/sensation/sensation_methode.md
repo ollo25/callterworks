@@ -1,19 +1,22 @@
 ---
 name: sensation-methode
-description: Méthode qui a marché et erreurs corrigées pour le game feel de Matriochka (étape 3)
+description: Méthode qui a marché et erreurs corrigées pour le game feel de Matriochka (étapes 3 et correctifs critique)
 metadata:
   type: feedback
 ---
 
 Méthodes qui ont marché
 - Tout effet = fonction pure du temps de phase (`phaseTime`) : suit les phases écourtées (×3) sans état, et l'image et l'événement tombent au même instant. Détecteur d'événements séparé (`render/feelEvents.ts`), testable sans Three.js.
-- Graduer sur une échelle logarithmique entre le plus petit et le plus gros gain (lus dans core), le trésor a son préréglage à part.
-- Capturer sous Playwright : le jeu avance de 0,6 à 1 tick par capture, donc 1 capture ≈ 1 image du jeu. Planche Pillow (`py`) de 8 à 12 images, 640x400.
-- Chercher des graines de démonstration avec `drawDoll` dans un script Node (import `file:///C:/...`).
+- Graduer sur une échelle logarithmique entre le plus petit et le plus gros gain (lus dans core), le trésor a son préréglage à part. Taille du « +N » = `amountFontPx` (grade.ts), testée.
+- Capturer sous Playwright : 1 capture ≈ 1 tick. Planche Pillow (`py`). Navigateur muet : script Node `createRequire` vers le cache npx (playwright-core), `chromium.launch({channel:'chrome', args:['--mute-audio']})`, vérifier chrome://version avant. Vite sur un port à soi : `npx vite --port 5199 --strictPort` (en arrière-plan), arrêt `taskkill //PID`.
+- Mesurer les textes en page : rAF + `getComputedStyle` (font-size × échelle de `transform`, opacité) par `.float` ; durée opaque (op ≥ 0,95) et visible (> 0,05).
+- Un texte qui doit rester jusqu'à un événement : animation CSS en 2 temps (apparition `both` + effacement `forwards` retardé), suppression sur `animationend` du nom `hud-out` ; durée calculée depuis `openingTimeline` et le taux d'appui écourté.
+- Phrases rangées par famille de note + motif (compteur, pas de hasard) ; heart/vide au cœur : multiplicateurs dans feel.ts.
 
 Erreurs et corrections
-- Plusieurs touches envoyées sans attendre que la phase quitte `choice` : la 2e écourte l'ouverture. Attendre `phase.kind !== 'choice'` après chaque appui.
-- Flash en couleur rare sur fond ocre = vert boueux : flash crème, la couleur rare reste sur les rayons et le mot TRÉSOR.
-- Textes qui jaillissent à 40 % de hauteur cachent la poupée : les mettre au-dessus (26 %).
-- Ressort du compteur : une impulsion par pièce sature (plafond atteint pour 16 pièces). Part par pièce 0,15, finale ×2 ; simuler en Node avant de régler.
-- Heredoc Bash avec accents/apostrophes échoue : outil Write puis `node fichier.cjs`. `rm -rf` refusé : ne pas contourner.
+- Plusieurs touches envoyées sans attendre que la phase quitte `choice` : la 2e écourte l'ouverture. Attendre `phase.kind !== 'choice'`.
+- Flash en couleur rare sur fond ocre = vert boueux : flash crème.
+- Textes qui jaillissent à 40 % de hauteur cachent la poupée : 26 % ; trésor : mot 17 %, nombre 32 %.
+- Ressort du compteur : une impulsion par pièce sature ; simuler en Node avant de régler.
+- Heredoc Bash avec accents/apostrophes/`${}` échoue (le shell interprète) : outil Write ou Edit ; `rm -rf` refusé : ne pas contourner.
+- Raccourcir le vide (`emptyHold` 0.8 → 0.4) fait passer le critère 7 du simulateur (socle vide 4,1 → 5,2 %) : toute durée de `DURATIONS` touche l'économie, lancer `npm run sim` ; correctif trouvé = tapis 3,65 → 3,6 (fiche boucle-de-base dit 3,65 : à valider par le chef/l'équilibreur).

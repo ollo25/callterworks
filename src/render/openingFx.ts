@@ -3,7 +3,15 @@
 // Réglages dans data/feel.ts.
 import type { Content } from '../core/doll.ts';
 import { ticksFor, type OpeningTimeline } from '../core/game.ts';
-import { AMPLITUDES, ANTICIPATION, COIN_FLIGHT, DURATIONS, EMPTY_FX } from '../data/feel.ts';
+import { MAX_LAYER } from '../data/balance.ts';
+import {
+  AMPLITUDES,
+  ANTICIPATION,
+  COIN_FLIGHT,
+  DURATIONS,
+  EMPTY_FX,
+  EMPTY_HEART_FX,
+} from '../data/feel.ts';
 import { TICKS_PER_SECOND } from '../data/timing.ts';
 import { clamp01, impactFor, stake } from './grade.ts';
 
@@ -92,13 +100,17 @@ export function openingPose(
       lidRise *= 1 - back * back;
       lidTilt *= 1 - back * back;
       const landed = sinceReveal - EMPTY_FX.dropSeconds;
+      // Au cœur, la même chute en plus marquée (oscillation et affaissement plus grands).
+      const heart = layer >= MAX_LAYER;
+      const wobble = EMPTY_FX.wobbleDegrees * (heart ? EMPTY_HEART_FX.wobble : 1);
+      const sag = EMPTY_FX.sag * (heart ? EMPTY_HEART_FX.sag : 1);
       if (landed > 0) {
         lidRoll =
-          EMPTY_FX.wobbleDegrees *
+          wobble *
           DEG *
           Math.exp(-EMPTY_FX.wobbleDecay * landed) *
           Math.sin(2 * Math.PI * EMPTY_FX.wobbleHz * landed);
-        lowerScaleY = 1 - EMPTY_FX.sag * spring(landed, EMPTY_FX.sagDecay, EMPTY_FX.sagHz);
+        lowerScaleY = 1 - sag * spring(landed, EMPTY_FX.sagDecay, EMPTY_FX.sagHz);
       }
     }
   }

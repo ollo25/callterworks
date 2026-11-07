@@ -6,7 +6,7 @@ Les chiffres d'espérance de cette fiche sont **calculés à la main, non simul�
 ## Valeurs finales après réglage (2026-11-07) — font foi sur les chiffres ci-dessous
 
 Réglées par l'equilibreur au simulateur et par le chef de projet (docs/decisions.md) ; la source exacte reste `src/data/`.
-- Tapis : **3,65 s** (et non 3,6 s).
+- Tapis : **3,6 s** (3,65 s avant l'étape 3 ; repassé à 3,6 s quand le vide a été raccourci à 0,4 s de maintien : 7/7 critères, socle vide 4,6 %, 8,5 min par trésor).
 - Cœur : trésor **22 %**, de **2,4 à 4,0 × base(5)** (157 à 262 pièces) ; pièces 30 % ; vide **48 %**. P × moyenne du trésor inchangé (≈ 46), donc la politique optimale est la même.
 - Plongée de la caméra : **× 0,82** par couche (repli de §R2 : cœur à 125 px avec 0,85).
 

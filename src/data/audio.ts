@@ -113,7 +113,7 @@ export interface TierDef {
 
 export interface CueDef {
   /** Famille de mixage : l'écart de sonie est vérifié à l'intérieur d'une famille. */
-  readonly family: 'anticipation' | 'action' | 'coins' | 'ui' | 'rare';
+  readonly family: 'anticipation' | 'action' | 'coins' | 'ui' | 'rare' | 'counter';
   /** Rôle, affiché sur la page d'écoute. */
   readonly role: string;
   /** Nombre de lectures simultanées du son ; au-delà, la plus ancienne est coupée en fondu. */
@@ -277,6 +277,46 @@ export const CUES = {
       },
     ],
   },
+  treasureTick: {
+    family: 'counter',
+    role: 'Trésor : petit tic de compteur (verre), plus aigu à chaque pièce qui arrive (hauteur réglée dans GAME_AUDIO)',
+    maxVoices: 4,
+    tiers: [
+      {
+        minValue: 0,
+        gainDb: 0,
+        layers: [{ files: ['impactGlass_light_000.ogg'], gainDb: 0, pitchJitter: 0.01 }],
+      },
+    ],
+  },
+  treasureEnd: {
+    family: 'rare',
+    role: 'Trésor : la caisse, quand la dernière pièce arrive (cloche aiguë + verre + pile de jetons), distinct du gros gain ordinaire',
+    maxVoices: 2,
+    tiers: [
+      {
+        minValue: 0,
+        gainDb: 5,
+        layers: [
+          { files: ['impactBell_heavy_000.ogg'], gainDb: -2, rate: 1.5, pitchJitter: 0 },
+          {
+            files: ['impactGlass_light_000.ogg'],
+            gainDb: -5,
+            rate: 2,
+            delay: 0.05,
+            pitchJitter: 0,
+          },
+          {
+            files: CHIPS_STACK,
+            gainDb: -6,
+            delay: 0.08,
+            pitchJitter: 0.05,
+            repeat: { count: 3, interval: 0.06, stepDb: -2 },
+          },
+        ],
+      },
+    ],
+  },
   click: {
     family: 'ui',
     role: 'Clic d’interface (bouton Vendre / Ouvrir)',
@@ -305,4 +345,10 @@ export const GAME_AUDIO = {
   coinTicksMax: 6,
   /** Palier sonore (valeur passée à `coins`) du petit son d'arrivée : le plus léger. */
   coinTickValue: 0,
+  /** Trésor : au plus ce nombre de tics de compteur (répartis ; la dernière pièce est réservée au son final). */
+  treasureTicksMax: 8,
+  /** Trésor : facteur de hauteur du premier et du dernier tic (monte au fil des pièces). */
+  treasureTickRate: { first: 1, last: 1.9 },
+  /** Instants (s après la révélation) du scénario trésor mesuré et de la page d'écoute, relevés au navigateur (graines 71, 289). */
+  treasureScenario: { firstTick: 0.7, tickInterval: 0.12, final: 1.55 },
 } as const;
