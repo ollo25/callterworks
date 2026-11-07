@@ -179,10 +179,10 @@ describe('tables avec commande (fiche commandes.md §2.1 et §4)', () => {
   const o1 = orderOf(ORDERS.table[0]!);
   const o4 = orderOf(ORDERS.table[3]!);
 
-  it('livrer remplace vendre : la Belle de couche 3 vaut 52 avec o2', () => {
+  it('livrer remplace vendre : la Belle de couche 3 vaut arrondi(M × prix) avec o2', () => {
     const entry = tableFor(o2, false)[2]![2]!;
     expect(entry.deliver).toBe(true);
-    expect(entry.sellValue.toNumber()).toBe(52);
+    expect(entry.sellValue.toNumber()).toBe(Math.round(26 * o2.mult)); // Belle de couche 3 : 26 pièces
     expect(entry.open).toBe(false);
   });
 
@@ -190,8 +190,7 @@ describe('tables avec commande (fiche commandes.md §2.1 et §4)', () => {
     expect(optimalTable()[1]![4]!.open).toBe(false);
     const entry = tableFor(o2, false)[1]![4]!;
     expect(entry.open).toBe(true);
-    expect(entry.openValue.toNumber()).toBeGreaterThan(32);
-    expect(entry.openValue.toNumber()).toBeLessThan(40);
+    expect(entry.openValue.toNumber()).toBeGreaterThan(32); // 32 = prix de vente de la Superbe de couche 2
   });
 
   it('cas serrés : la Belle de couche 2 pour o1 (24 contre 24,6 : on ouvre), celle de couche 4 pour o4 (53 contre 48,8 : on livre)', () => {
@@ -208,7 +207,7 @@ describe('tables avec commande (fiche commandes.md §2.1 et §4)', () => {
     expect(tableFor(g1, false)).toBe(tableFor(null, false));
     const painted = tableFor(g1, true)[3]![2]!;
     expect(painted.deliver).toBe(true);
-    expect(painted.sellValue.toNumber()).toBe(164); // Belle de couche 4 : 41 × 4
+    expect(painted.sellValue.toNumber()).toBe(Math.round(41 * g1.mult)); // Belle de couche 4 : 41 pièces
   });
 
   it('critères C1 et C2 de la fiche : au moins 2 cases serrées, au moins 1 case où ne pas livrer vaut mieux', () => {

@@ -36,7 +36,19 @@ export const UI_SIZES = {
 } as const;
 
 /** Carte de commande : durée (s) du message « Livré » ou « Le client est parti » avant le retour de la carte. */
-export const UI_ORDER = { noticeSeconds: 1.6 } as const;
+export const UI_ORDER = {
+  noticeSeconds: 1.6,
+  /** Carte dorée : marge (px) et bande à rayures (px de couleur dorée, px de période) autour du contenu. */
+  goldenPadding: 5,
+  goldenStripe: 8,
+  goldenPeriod: 12,
+  /** Poupée qui correspond : épaisseur du contour (px), durée (s) et agrandissement maximal du battement. */
+  matchBorder: 5,
+  matchPulseSeconds: 0.9,
+  matchPulseScale: 1.03,
+  /** Bouton « Livrer » : épaisseur (px) du contour double. */
+  deliverBorder: 6,
+} as const;
 
 /** Barre « prochaine livraison » : largeur et hauteur (px). */
 export const UI_BAR = { width: 180, height: 8 } as const;

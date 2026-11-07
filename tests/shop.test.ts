@@ -25,6 +25,9 @@ import { DELIVERY, LOUPE } from '../src/data/balance.ts';
 import { DURATIONS, INPUT } from '../src/data/feel.ts';
 import { SHOP, SHOP_VISIBLE } from '../src/data/shop.ts';
 
+/** Prix de la Loupe, premier article de la boutique (data/shop.ts) : les tests en dérivent leurs sommes. */
+const LOUPE_PRICE = SHOP[0]!.price;
+
 function run(game: Game, ticks: number): void {
   for (let i = 0; i < ticks; i++) step(game);
 }
@@ -65,8 +68,8 @@ describe('piège : règle du core', () => {
     const fine15 = doll(2, { kind: 'trap', amount: num(15) });
     const lossOf = (game: Game): number | undefined =>
       game.phase.kind === 'opening' ? game.phase.loss?.toNumber() : undefined;
-    // Achat avant la révélation : 105 − 100 = 5 pièces, l'amende de 15 est bornée à 5.
-    const before = withChoice(fine15, 105);
+    // Achat avant la révélation : il reste 5 pièces, l'amende de 15 est bornée à 5.
+    const before = withChoice(fine15, LOUPE_PRICE + 5);
     act(before, 'open');
     run(before, 3);
     perform(before, 'buy1');
@@ -76,11 +79,11 @@ describe('piège : règle du core', () => {
     expect(lossOf(before)).toBe(5);
     expect(before.money.toNumber()).toBe(0);
     // Achat après la révélation : la perte affichée (15) est déjà retirée, l'achat n'y change rien.
-    const after = withChoice(fine15, 255);
+    const after = withChoice(fine15, LOUPE_PRICE + 155);
     act(after, 'open');
     run(after, tl.shake + tl.split);
     expect(lossOf(after)).toBe(15);
-    expect(after.money.toNumber()).toBe(240);
+    expect(after.money.toNumber()).toBe(LOUPE_PRICE + 140);
     perform(after, 'buy1');
     run(after, tl.total);
     expect(after.money.toNumber()).toBe(140);
@@ -131,16 +134,16 @@ describe('boutique', () => {
 
   it('achat refusé si trop cher : l’argent ne bouge pas ; prix croissants dans la liste', () => {
     const game = createGame(1);
-    game.money = num(99);
+    game.money = num(LOUPE_PRICE - 1);
     expect(buy(game, 0)).toBe(false);
-    expect(game.money.toNumber()).toBe(99);
+    expect(game.money.toNumber()).toBe(LOUPE_PRICE - 1);
     expect(game.purchased).toEqual([]);
     const prices = SHOP.map((i) => i.price);
     expect([...prices].sort((a, b) => a - b)).toEqual(prices);
   });
 
   it('achat possible à tout moment, même pendant une animation, sans toucher au socle', () => {
-    const game = withChoice(TRAP2, 300);
+    const game = withChoice(TRAP2, LOUPE_PRICE + 200);
     act(game, 'open');
     run(game, 3);
     const phase = game.phase;
@@ -152,10 +155,10 @@ describe('boutique', () => {
 
   it('perform : buy1..3 achètent l’article visible correspondant', () => {
     const game = createGame(1);
-    game.money = num(100 + 250 + 400);
+    game.money = num(SHOP[0]!.price + SHOP[1]!.price + SHOP[2]!.price);
     perform(game, 'buy3');
     expect(game.purchased).toEqual([SHOP[2]!.id]);
-    expect(game.money.toNumber()).toBe(100 + 250);
+    expect(game.money.toNumber()).toBe(SHOP[0]!.price + SHOP[1]!.price);
   });
 
   it('Tapis rapide : intervalle 3,6 s -> 3,3 s, lu par le tapis et par la poupée en approche', () => {

@@ -50,7 +50,7 @@ src/
     quips.ts          phrases drôles du vide (tournent dans l'ordre, pas de hasard)
     hud.ts · hud.css  4b : carte de commande sous le compteur (« Belle ou mieux ●●●○○ », « couche 3 · × 2 », « encore N poupées » ; dorée = bordure à rayures + mot « dorée » ; poupée qui correspond = contour épais qui pulse + « ✓ commande » sur l'étiquette ; entre deux clients « Prochain client dans N poupées » ; messages « Livré » / « Le client est parti » 1,6 s), bouton « Livrer N » (contour double, sous-titre « commande × M ») à la place de Vendre, bouton Peindre à droite d'Ouvrir (pots, « +1 dans N poupées » / « plein »), badge « [× 3] » sur l'étiquette, montants du panneau « Dedans » × 3, « +N × 3 » et « Vide — pot perdu » ; boutique (3 cartes en bas à droite : « Acheter N » contour plein / « encore N » contour fin), bouton Loupe (charges en pastilles, sous-titre de recharge), ligne « Piège — N % — reprend N », mot « Piège » et montant « −N », bulles d'aide uniques (achat de la loupe, premier piège) ; compteur, étiquette note/couche et panneau « Dedans » (affichés pour la poupée lisible : arrivée, choix, révélation ; masqués dès que le choix est joué), boutons à 4 états (normal avec prix, « retenu », « » plus vite », « … » grisé), indicateur de file ancré en bas à gauche, texte « Prochaine poupée dans X s », file, boutons, textes « +N » / « Vide » / « TRÉSOR », bulle « Dedans : … » après une vente
   input/
-    controls.ts       clavier -> commandes (vendre : V, flèche gauche ; ouvrir : Espace, O, flèche droite ; loupe : L ; boutique : 1, 2, 3)
+    controls.ts       clavier -> commandes (vendre : V, flèche gauche ; ouvrir : Espace, O, flèche droite ; loupe : L ; boutique : 1, 2, 3 ; peinture : P)
   audio/
     synth.ts          briques Web Audio (bruit, volume + limiteur, enveloppe, ton, souffle) ; pas de son lui-même
     engine.ts         moteur sonore : joue les sons de `data/audio.ts` (fichiers décodés) dans n'importe quel BaseAudioContext, donc dans le jeu (AudioContext) comme dans la mesure de sonie (OfflineAudioContext) ; chaîne voix -> groupe -> bus effets -> général -> limiteur
@@ -90,6 +90,8 @@ tests/              numbers, clock, pacing, imports, rng, doll (dont le piège),
 ## Règles
 
 Voir CLAUDE.md (règles d'or). Rappel utile ici : couleurs dans `data/palette.ts`, tailles de texte et montée des textes qui jaillissent dans `data/ui.ts` (l'interface les reçoit en variables CSS et en règles `@keyframes` posées par `hud.ts`), réglages de sensation dans `data/feel.ts`, formes dans `data/board.ts` ; rendu libère ce qu'il crée (`dispose`). Exception connue : la disposition des blocs de l'interface (positions en % ou px, marges, bordures) est écrite dans `src/ui/hud.css`, pas dans `data/`.
+
+Exceptions décidées (docs/decisions.md) : (1) le simulateur (`src/sim/`) mesure ses statistiques en `number` (`toNumber()` permis pour les statistiques et les comptes d'objets, jamais pour l'argent du jeu dans `core/`) ; (2) l'import de la feuille de style `./hud.css` dans `hud.ts` est l'exception CSS à la règle 11 (un fichier .css ne finit pas par `.ts`) : `tests/imports.test.ts` ne la permet que pour l'extension .css.
 
 ## Budget d'appels de rendu (provisoire)
 

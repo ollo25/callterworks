@@ -19,6 +19,7 @@ import {
 } from '../src/core/game.ts';
 import { num } from '../src/core/numbers.ts';
 import { PAINT } from '../src/data/balance.ts';
+import { PAINT_ID, SHOP } from '../src/data/shop.ts';
 import { DURATIONS, INPUT } from '../src/data/feel.ts';
 import { createFeelEvents } from '../src/render/feelEvents.ts';
 
@@ -64,7 +65,8 @@ describe('peinture dorée : règle du core (fiche peinture-doree.md §2)', () =>
     const game = createGame(1, {
       owned: ['loupe', 'tapis-rapide', 'loupe-recharge', 'carnet', 'loupe-grande'],
     });
-    game.money = num(800);
+    const price = SHOP.find((i) => i.id === PAINT_ID)!.price;
+    game.money = num(price + 50);
     expect(buy(game, 0)).toBe(true);
     expect(game.purchased).toContain('peinture-doree');
     expect(game.paint.pots).toBe(1);

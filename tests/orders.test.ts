@@ -15,6 +15,7 @@ import {
 import { num } from '../src/core/numbers.ts';
 import { drawOrder, fillsOrder, orderDelay, type Order } from '../src/core/orders.ts';
 import { ORDERS } from '../src/data/balance.ts';
+import { ORDERS_ID, SHOP } from '../src/data/shop.ts';
 import { DURATIONS } from '../src/data/feel.ts';
 import { createFeelEvents, type FeelEvent } from '../src/render/feelEvents.ts';
 
@@ -118,7 +119,7 @@ describe('tirage des commandes (fiche commandes.md §2)', () => {
 describe('carnet de commandes : règle du core', () => {
   it('acheter le carnet tire tout de suite une commande ; les poupées de la graine ne changent pas', () => {
     const game = createGame(1, { owned: ['loupe', 'tapis-rapide', 'loupe-recharge'] });
-    game.money = num(450);
+    game.money = num(SHOP.find((i) => i.id === ORDERS_ID)!.price);
     expect(visibleShop(game)[0]!.id).toBe('carnet');
     expect(game.orders.active).toBeNull();
     expect(buy(game, 0)).toBe(true);
@@ -134,11 +135,12 @@ describe('carnet de commandes : règle du core', () => {
   });
 
   it('Vendre devient Livrer : gain = arrondi(M × prix) en Decimal, commande remplie', () => {
-    const game = withOrder('o2', doll(3, 4)); // Très belle de couche 3 : 33 pièces, × 2
+    const game = withOrder('o2', doll(3, 4)); // Très belle de couche 3 : 33 pièces, × M (data/balance.ts)
     const slot = game.phase.kind === 'choice' ? game.phase.slot : null;
     expect(matchingOrder(game, slot!)?.id).toBe('o2');
     expect(salePrice(3, 4).toNumber()).toBe(33);
-    expect(sellGain(game, slot!).toNumber()).toBe(66);
+    const deliveredGain = Math.round(33 * order('o2').mult);
+    expect(sellGain(game, slot!).toNumber()).toBe(deliveredGain);
     expect(act(game, 'sell')).toBe('executed');
     expect(game.phase.kind).toBe('selling');
     expect(game.orders.active).toBeNull();
@@ -146,7 +148,7 @@ describe('carnet de commandes : règle du core', () => {
     expect(game.orders.stats['o2']).toEqual({ filled: 1, left: 0 });
     expect(game.orders.gap).toBe(ORDERS.gap);
     for (let i = 0; i < ticksFor(DURATIONS.sell); i++) step(game);
-    expect(game.money.toNumber()).toBe(66);
+    expect(game.money.toNumber()).toBe(deliveredGain);
   });
 
   it('une poupée qui ne correspond pas se vend à son prix, la commande reste', () => {
@@ -170,16 +172,17 @@ describe('carnet de commandes : règle du core', () => {
   });
 
   it('commande dorée : il faut que la chaîne soit peinte ; la peinture est perdue après la livraison', () => {
-    const game = withOrder('g2', doll(3, 4)); // × 4 : 132
+    const game = withOrder('g2', doll(3, 4)); // × M de g2 (data/balance.ts)
+    const goldenGain = Math.round(33 * order('g2').mult);
     const slot = (game.phase as { slot: Slot }).slot;
     expect(matchingOrder(game, slot)).toBeNull();
     expect(sellGain(game, slot).toNumber()).toBe(33);
     game.painted = true;
     expect(matchingOrder(game, slot)?.id).toBe('g2');
-    expect(sellGain(game, slot).toNumber()).toBe(132);
+    expect(sellGain(game, slot).toNumber()).toBe(goldenGain);
     act(game, 'sell');
     for (let i = 0; i < ticksFor(DURATIONS.sell); i++) step(game);
-    expect(game.money.toNumber()).toBe(132);
+    expect(game.money.toNumber()).toBe(goldenGain);
     expect(game.painted).toBe(false);
   });
 
@@ -188,7 +191,7 @@ describe('carnet de commandes : règle du core', () => {
     game.painted = true;
     act(game, 'sell');
     for (let i = 0; i < ticksFor(DURATIONS.sell); i++) step(game);
-    expect(game.money.toNumber()).toBe(66);
+    expect(game.money.toNumber()).toBe(Math.round(33 * order('o2').mult));
     expect(game.painted).toBe(false);
   });
 
@@ -207,13 +210,14 @@ describe('carnet de commandes : règle du core', () => {
     expect(game.orders.gap).toBe(ORDERS.gap);
   });
 
-  it('une nouvelle commande vient 2 poupées après une commande finie, tirée par (graine, numéro)', () => {
+  it('une nouvelle commande vient ORDERS.gap poupées après une commande finie, tirée par (graine, numéro)', () => {
     const game = withOrder('o2', doll(3, 4));
     const before = game.orders.count;
     act(game, 'sell'); // livrée
-    place(game);
-    expect(game.orders.active).toBeNull();
-    place(game);
+    for (let i = 0; i < ORDERS.gap; i++) {
+      place(game);
+      if (i < ORDERS.gap - 1) expect(game.orders.active).toBeNull();
+    }
     expect(game.orders.active).not.toBeNull();
     expect(game.orders.count).toBe(before + 1);
     const expected = drawOrder(game.seed, before, { golden: false, patient: false });
@@ -271,8 +275,8 @@ describe('événements de sensation des commandes', () => {
     const events = [...detector.update(game, 0)];
     expect(events.map((e) => e.type)).toEqual(['sell', 'orderDelivered']);
     const delivered = events[1] as Extract<FeelEvent, { type: 'orderDelivered' }>;
-    expect(delivered.gain.toNumber()).toBe(66);
-    expect(delivered.mult).toBe(2);
+    expect(delivered.gain.toNumber()).toBe(Math.round(33 * order('o2').mult));
+    expect(delivered.mult).toBe(order('o2').mult);
     expect(delivered.golden).toBe(false);
   });
 

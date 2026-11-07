@@ -19,10 +19,15 @@
 
 - Relecteur 4a : 6 écarts (matériau du piège hors style, seuils du simulateur en dur, « −N » du piège faux si achat pendant l'ouverture, docs). Corrigés : perte calculée et retirée à la révélation (`phase.loss`), affichée telle quelle ; test d'achat avant/après révélation.
 
+- Relecteur 4b : pas de bug de règle ; écarts : valeurs en dur dans hud.css et paint.ts, docs (touche P, mesures du simulateur en number, exception CSS), manette absente (notée dans progress.md). Envoyés au developpeur, sans toucher aux fichiers de l'equilibreur.
+
 ## Résultats mesurés
 - 4a : 203 tests. Simulateur : P0 OK (7/7 avec piège) ; P1 ÉCHEC (lent, pire graine 78,3 s) ; P2 non évalué (4b) ; P3 ÉCHEC (lent : 4:34 entre deux achats, limite 3:30) ; P4 ÉCHEC (presse 22,1 %, marteleur 41,2 %) ; P5 ÉCHEC pour pose (0,987) ; P6 OK (loupe +9,4 %) ; P7 OK. Réglages laissés à l'equilibreur après 4b (boutique complète).
 
 - 4b : 255 tests. Simulateur : P0 OK ; P1 ÉCHEC (lent 78,3 s) ; P2 ÉCHEC (posé 5:58) ; P3 ÉCHEC (posé 2:49 / 2:30, lent 4:23 / 3:30) ; P4 ÉCHEC (pressé 19,4 %, marteleur 41,2 %) ; P5 ÉCHEC (posé 0,926) ; P6 ÉCHEC (commandes +3,7 %, dorées −2,1 %) ; P7 L1, C1, C2 OK, D1 ÉCHEC (17,3 % pour 15 %).
+
+- equilibreur : prix ÷ ≈ 2,5, commandes et dorées plus généreuses, recharge peinture 10 poupées (détail dans docs/decisions.md) ; + Troisième pot 360, Loupe géante 400. Simulateur : P0 7/7 ; P1 OK (lent pire 47,8 s) ; P2 ÉCHEC (posé 11:36, lent 10:32 : plus de nouveauté après ≈ 8 min) ; P3 OK (attente max 2,6 s, achats lent 2:58) ; P4 ÉCHEC (pressé 18,4 %, marteleur 41,2 %) ; P5 OK (posé 1,155) ; P6 OK ; P7 OK. Pièces non dépensées à 15:00 : posé 4 639, lent 2 279 (médianes). 256 tests.
+- Critère du plan : premier achat < 60 s OK ; aucune attente sans choix > 2 min OK ; une nouveauté au plus toutes les 5 min sur 15 min ÉCHEC (après ≈ 8 min). Laissé en échec, noté pour la porte plaisir.
 
 ## Fichiers modifiés
 - 4a : src/core/{game,doll,numbers}.ts ; src/data/{shop (nouveau),balance,feel,texts,ui,controls}.ts ; src/input/controls.ts ; src/main.ts ; src/render/{board,styleKit,openingFx,feelEvents,juice,grade}.ts ; src/ui/hud.{ts,css} ; src/sim/{progress,progressCriteria (nouveaux),strategies,run,simulate}.ts ; tests/{shop,progress (nouveaux),doll,feel,numbers}.test.ts ; docs/architecture.md, docs/environnement.md. 204 tests.

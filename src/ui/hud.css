@@ -318,27 +318,31 @@
   font-size: var(--fs-order-left);
 }
 .hud .order.golden {
-  padding: 5px;
-  background: repeating-linear-gradient(135deg, var(--gold) 0 8px, var(--ui-border) 8px 12px);
+  padding: var(--order-golden-padding);
+  background: repeating-linear-gradient(
+    135deg,
+    var(--gold) 0 var(--order-golden-stripe),
+    var(--ui-border) var(--order-golden-stripe) var(--order-golden-period)
+  );
   border-radius: var(--ui-panel-radius);
 }
 .hud .order.match .order-in {
-  border-width: 5px;
-  animation: hud-order-pulse 0.9s ease-in-out infinite alternate;
+  border-width: var(--order-match-border);
+  animation: hud-order-pulse var(--order-match-pulse) ease-in-out infinite alternate;
 }
 @keyframes hud-order-pulse {
   from {
     transform: scale(1);
   }
   to {
-    transform: scale(1.03);
+    transform: scale(var(--order-match-scale));
   }
 }
 
 /* « Livrer » : contour double. */
 .hud button.deliver {
   border-style: double;
-  border-width: 6px;
+  border-width: var(--deliver-border);
 }
 
 /* Peinture dorée : à droite d'« Ouvrir ». */

@@ -102,7 +102,13 @@ export const BUMP_REPEAT = {
  * Poupée peinte en or (fiche peinture-doree.md §3) : rayures obliques sur tout le corps (le sens ne dépend pas de la
  * couleur) : largeur et période (px de texture), opacité de l'or, opacité du liseré sombre entre les rayures.
  */
-export const GILD_STRIPES = { width: 30, period: 78, alpha: 0.72, lineAlpha: 0.55 } as const;
+export const GILD_STRIPES = {
+  width: 30,
+  period: 78,
+  alpha: 0.72,
+  lineAlpha: 0.55,
+  lineWidth: 4,
+} as const;
 
 /** Taille (px) des textures peintes en code : poupée (angle × hauteur), sol, relief. */
 export const TEXTURE_SIZES = {

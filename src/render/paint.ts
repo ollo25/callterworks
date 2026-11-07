@@ -62,7 +62,7 @@ function drawGildedStripes(
   gold: number,
   line: number,
 ): void {
-  const { width, period, alpha, lineAlpha } = GILD_STRIPES;
+  const { width, period, alpha, lineAlpha, lineWidth } = GILD_STRIPES;
   ctx.save();
   ctx.lineCap = 'butt';
   for (let x = -H; x < W + H; x += period) {
@@ -75,7 +75,7 @@ function drawGildedStripes(
     ctx.beginPath();
     ctx.moveTo(x + period / 2, H);
     ctx.lineTo(x + period / 2 + H, 0);
-    ctx.lineWidth = 4;
+    ctx.lineWidth = lineWidth;
     ctx.strokeStyle = css(line, lineAlpha);
     ctx.stroke();
   }

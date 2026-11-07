@@ -65,7 +65,7 @@ export const LOUPE = { startCharges: 3, max: 3, rechargeDolls: 8, lastPeekLayer:
  * Peinture dorée (fiche peinture-doree.md) : facteur sur les pièces et le trésor trouvés dans la chaîne peinte, pots au
  * départ de l'achat, maximum de base (« Second pot » le monte) et poupées posées entre deux pots.
  */
-export const PAINT = { factor: 3, startPots: 1, max: 1, rechargeDolls: 15 } as const;
+export const PAINT = { factor: 3, startPots: 1, max: 1, rechargeDolls: 10 } as const;
 
 /** Une commande de client (fiche commandes.md) : couche exacte, note minimale, multiplicateur du prix, délai en poupées posées. */
 export interface OrderSpec {
@@ -88,22 +88,22 @@ export interface OrderSpec {
  * `seedSalt` mêle la graine pour que les commandes aient leur propre flux, sans toucher aux poupées.
  */
 export const ORDERS = {
-  gap: 2,
+  gap: 1,
   firstGap: 0,
   goldenShare: 1 / 3,
   patientFactor: 1.5,
   seedSalt: 0x6f7264,
   table: [
     { id: 'o1', layer: 2, minNote: 3, mult: 1.5, delay: 10, painted: false, weight: 0.15 },
-    { id: 'o2', layer: 3, minNote: 3, mult: 2, delay: 12, painted: false, weight: 0.25 },
-    { id: 'o3', layer: 3, minNote: 4, mult: 2, delay: 14, painted: false, weight: 0.15 },
+    { id: 'o2', layer: 3, minNote: 3, mult: 2.5, delay: 12, painted: false, weight: 0.25 },
+    { id: 'o3', layer: 3, minNote: 4, mult: 2.5, delay: 14, painted: false, weight: 0.15 },
     { id: 'o4', layer: 4, minNote: 3, mult: 1.3, delay: 15, painted: false, weight: 0.2 },
-    { id: 'o5', layer: 4, minNote: 4, mult: 2, delay: 18, painted: false, weight: 0.1 },
-    { id: 'o6', layer: 5, minNote: 2, mult: 1.5, delay: 20, painted: false, weight: 0.15 },
+    { id: 'o5', layer: 4, minNote: 4, mult: 2.5, delay: 18, painted: false, weight: 0.1 },
+    { id: 'o6', layer: 5, minNote: 2, mult: 2, delay: 20, painted: false, weight: 0.15 },
   ],
   golden: [
-    { id: 'g1', layer: 4, minNote: 3, mult: 4, delay: 20, painted: true, weight: 0.5 },
-    { id: 'g2', layer: 3, minNote: 4, mult: 4, delay: 20, painted: true, weight: 0.5 },
+    { id: 'g1', layer: 4, minNote: 3, mult: 4.5, delay: 20, painted: true, weight: 0.5 },
+    { id: 'g2', layer: 3, minNote: 4, mult: 4.5, delay: 20, painted: true, weight: 0.5 },
   ],
 } as const satisfies {
   readonly gap: number;
@@ -135,7 +135,7 @@ export const SIM_PROGRESS = {
   paintGainThreshold: 60,
   paintGainThresholdFull: 40,
   paintFullDolls: 15,
-  paintGainThresholdGolden: 40,
+  paintGainThresholdGolden: 100,
   /** D1 : variantes `peindre-coeur` (cœur seulement, seuil) et `peindre-c4` (couche 4 seulement) ; poupées visées (minutes de jeu déduites). */
   paintHeartThreshold: 85,
   paintVariantMinutes: 600,
