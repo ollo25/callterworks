@@ -1,5 +1,13 @@
 // Joue une stratégie avec le même core que le jeu (tapis, file, animations comptées en ticks).
-import { act, createGame, readableSlot, slotPrice, step, ticksFor } from '../core/game.ts';
+import {
+  act,
+  createGame,
+  readableSlot,
+  slotPrice,
+  step,
+  ticksFor,
+  trapLoss,
+} from '../core/game.ts';
 import { DELIVERY, MAX_LAYER } from '../data/balance.ts';
 import { INPUT } from '../data/feel.ts';
 import { TICKS_PER_SECOND } from '../data/timing.ts';
@@ -24,10 +32,12 @@ export interface RunReport {
   /** Moyenne et écart type du gain par poupée livrée. */
   readonly mean: number;
   readonly std: number;
-  /** Poupées dont la chaîne ne rapporte rien. */
+  /** Poupées dont la chaîne ne rapporte rien (ou coûte une amende). */
   readonly zero: number;
   /** Trésors du cœur trouvés. */
   readonly treasures: number;
+  /** Pièges ouverts (amende payée ou non, selon l'argent). */
+  readonly traps: number;
   /** Nombre de poupées qui atteignent chaque couche (position 0 = couche 1). */
   readonly reach: readonly number[];
   readonly fullTicks: number;
@@ -45,6 +55,7 @@ export function runStrategy(strategy: Strategy, options: RunOptions): RunReport 
   let sumSquares = 0;
   let zero = 0;
   let treasures = 0;
+  let traps = 0;
   let fullTicks = 0;
   let waitTicks = 0;
   let lastKey = '';
@@ -56,7 +67,7 @@ export function runStrategy(strategy: Strategy, options: RunOptions): RunReport 
     const g = gain.toNumber();
     sum += g;
     sumSquares += g * g;
-    if (g === 0) zero++;
+    if (g <= 0) zero++;
   };
 
   // On joue jusqu'à `dolls` chaînes terminées, puis jusqu'à ce que le dernier gain soit crédité (appui retenu compris).
@@ -87,6 +98,9 @@ export function runStrategy(strategy: Strategy, options: RunOptions): RunReport 
     else if (slot.doll.content.kind === 'treasure') {
       treasures++;
       endChain(slot.doll.content.amount);
+    } else if (slot.doll.content.kind === 'trap') {
+      traps++;
+      endChain(trapLoss(game.money, slot.doll.content.amount).neg()); // l'amende, jamais plus que l'argent possédé
     } else if (slot.doll.content.kind === 'empty') endChain(num(0));
   }
 
@@ -100,6 +114,7 @@ export function runStrategy(strategy: Strategy, options: RunOptions): RunReport 
     std: Math.sqrt(Math.max(0, sumSquares / options.dolls - mean * mean)),
     zero,
     treasures,
+    traps,
     reach,
     fullTicks,
     waitTicks,

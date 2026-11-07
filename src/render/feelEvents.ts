@@ -8,6 +8,7 @@
 //   impact       fin du tremblement, séparation          { content, intensity: 0..1 }
 //   reveal       contenu montré (poupée, pièces, trésor, vide) { content, intensity }
 //   emptyLand    le vide : la moitié haute retombe de travers { }
+//   trap         le piège jaillit (au moment de la révélation)  { amount }
 //   coinHit      une pièce arrive au compteur            { content, index, count, last, intensity }
 //   coinsArrived la dernière pièce est arrivée           { content, intensity }
 import type { Content } from '../core/doll.ts';
@@ -34,6 +35,7 @@ export type FeelEvent =
       readonly intensity: number;
     }
   | { readonly type: 'emptyLand'; readonly layer: number }
+  | { readonly type: 'trap'; readonly layer: number; readonly amount: Num }
   | {
       readonly type: 'coinHit';
       readonly layer: number;
@@ -127,6 +129,13 @@ export function createFeelEvents(): FeelEvents {
       if (!flags.land && (done || t - revealAt >= EMPTY_FX.dropSeconds * TICKS_PER_SECOND)) {
         flags.land = true;
         out.push({ type: 'emptyLand', layer });
+      }
+      return;
+    }
+    if (content.kind === 'trap') {
+      if (!flags.land && (done || t >= revealAt)) {
+        flags.land = true;
+        out.push({ type: 'trap', layer, amount: content.amount });
       }
       return;
     }

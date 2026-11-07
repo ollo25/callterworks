@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatCost, formatNum, num, roundHalfUp } from '../src/core/numbers.ts';
+import { formatCost, formatNum, num, roundHalfUp, subFloorZero } from '../src/core/numbers.ts';
 
 // U+00A0 (espace insécable)
 const S = ' ';
@@ -120,5 +120,15 @@ describe('roundHalfUp', () => {
     [0, 0],
   ])('%s -> %s', (input, expected) => {
     expect(roundHalfUp(num(input)).eq(expected)).toBe(true);
+  });
+});
+
+describe('subFloorZero', () => {
+  it('soustrait sans passer sous zéro et sans « −0 »', () => {
+    expect(subFloorZero(num(100), num(40)).toNumber()).toBe(60);
+    expect(subFloorZero(num(10), num(10)).toNumber()).toBe(0);
+    expect(Object.is(subFloorZero(num(10), num(10)).toNumber(), 0)).toBe(true);
+    expect(subFloorZero(num(4), num(10)).toNumber()).toBe(0);
+    expect(formatNum(subFloorZero(num(0), num(0)))).toBe('0');
   });
 });

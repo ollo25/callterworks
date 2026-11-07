@@ -16,6 +16,7 @@ import {
   EMPTY_HEART_FX,
   FLASH_FX,
   PARTICLES,
+  TRAP_FX,
   TREASURE_IMPACT,
   type ImpactPreset,
 } from '../data/feel.ts';
@@ -175,6 +176,29 @@ export function createJuice(
         } else if (event.content.kind === 'empty') {
           addShock(time, { shake: 0, punch: 0, sag: EMPTY_FX.cameraSag });
         }
+        break;
+      }
+      case 'trap': {
+        // Le piège jaillit : petit nuage de la couleur « danger » et léger affaissement de la caméra (sobre).
+        const puff = TRAP_FX.puff;
+        particles.burst(
+          {
+            count: puff.count,
+            colors: [palette.danger, palette.uiPanel],
+            size: puff.size,
+            speedMin: puff.speed * EMPTY_FX.dust.speedMinShare,
+            speedMax: puff.speed,
+            upward: puff.rise,
+            gravity: puff.gravity,
+            life: puff.life,
+            shape: 'puff',
+          },
+          BOARD.pedestal.x,
+          cutY(event.layer),
+          0,
+          time,
+        );
+        addShock(time, { shake: 0, punch: 0, sag: EMPTY_FX.cameraSag });
         break;
       }
       case 'emptyLand': {

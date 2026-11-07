@@ -7,22 +7,33 @@ import {
   contentOdds,
   dollHeight,
   salePrice,
+  trapFine,
   treasureBounds,
   type Content,
 } from '../core/doll.ts';
 import {
+  canAfford,
+  canPeek,
   isRushable,
+  loupeMax,
+  loupeRechargeDolls,
   openingTimeline,
+  owns,
+  peekedContent,
   readableSlot,
+  slotKey,
   slotPrice,
   ticksFor,
+  visibleShop,
   type Action,
+  type Command,
   type Game,
   type Slot,
 } from '../core/game.ts';
-import { formatNum } from '../core/numbers.ts';
-import { DELIVERY, MAX_LAYER, NOTES } from '../data/balance.ts';
+import { formatNum, num } from '../core/numbers.ts';
+import { DELIVERY, LOUPE, MAX_LAYER, NOTES } from '../data/balance.ts';
 import { DURATIONS, EMPTY_HEART_FX, INPUT, NUMBER_HOLD, NUMBER_POP } from '../data/feel.ts';
+import { LOUPE_ID, SHOP, SHOP_VISIBLE } from '../data/shop.ts';
 import type { StyleSpec } from '../data/styles/types.ts';
 import { TEXTS } from '../data/texts.ts';
 import { TICKS_PER_SECOND } from '../data/timing.ts';
@@ -67,7 +78,7 @@ function noteDots(note: number): string {
 
 export function createHud(
   container: HTMLElement,
-  onAction: (action: Action) => void,
+  onAction: (action: Command) => void,
   style: StyleSpec,
 ): Hud {
   const { palette: PALETTE, ui } = style;
@@ -96,6 +107,17 @@ export function createHud(
     '--fs-treasure': `${UI_SIZES.treasureFont}px`,
     '--fs-bubble': `${UI_SIZES.bubbleFont}px`,
     '--fs-wait': `${UI_SIZES.waitFont}px`,
+    '--fs-shop-name': `${UI_SIZES.shopNameFont}px`,
+    '--fs-shop-effect': `${UI_SIZES.shopEffectFont}px`,
+    '--fs-shop-price': `${UI_SIZES.shopPriceFont}px`,
+    '--shop-width': `${UI_SIZES.shopCardWidth}px`,
+    '--shop-height': `${UI_SIZES.shopCardHeight}px`,
+    '--peek-width': `${UI_SIZES.peekWidth}px`,
+    '--fs-peek': `${UI_SIZES.peekFont}px`,
+    '--fs-tip': `${UI_SIZES.tipFont}px`,
+    '--danger': cssColor(PALETTE.danger),
+    '--trap-word-top': `${UI_FLOAT.trapWordTop}%`,
+    '--trap-amount-top': `${UI_FLOAT.trapAmountTop}%`,
     '--button-width': `${UI_SIZES.buttonWidth}px`,
     '--button-height': `${UI_SIZES.buttonHeight}px`,
     '--bar-width': `${UI_BAR.width}px`,
@@ -124,7 +146,8 @@ export function createHud(
 
   const inside = el('div', 'inside panel fade off');
   const list = el('ul');
-  inside.append(el('h2', undefined, TEXTS.inside), list);
+  const insideTitle = el('h2', undefined, TEXTS.inside);
+  inside.append(insideTitle, list);
 
   const queue = el('div', 'queue panel');
   const queueText = el('div');
@@ -146,9 +169,29 @@ export function createHud(
     button.addEventListener('mousedown', (e) => e.preventDefault());
     button.addEventListener('click', () => onAction(action));
   }
-  actions.append(sellButton, openButton);
+  // Loupe : bouton à gauche de « Vendre », caché tant qu'elle n'est pas achetée.
+  const peekButton = el('button', 'peek');
+  peekButton.type = 'button';
+  peekButton.tabIndex = -1;
+  peekButton.style.display = 'none';
+  peekButton.addEventListener('mousedown', (e) => e.preventDefault());
+  peekButton.addEventListener('click', () => onAction('peek'));
+  actions.append(peekButton, sellButton, openButton);
 
-  root.append(flash, counter, label, wait, inside, queue, actions);
+  // Boutique : les articles non achetés les plus proches, sous le compteur.
+  const shop = el('div', 'shop');
+  const shopCards: HTMLButtonElement[] = [];
+  for (let i = 0; i < SHOP_VISIBLE; i++) {
+    const card = el('button', 'card');
+    card.type = 'button';
+    card.tabIndex = -1;
+    card.addEventListener('mousedown', (e) => e.preventDefault());
+    card.addEventListener('click', () => onAction(`buy${i + 1}` as Command));
+    shopCards.push(card);
+    shop.append(card);
+  }
+
+  root.append(flash, counter, shop, label, wait, inside, queue, actions);
 
   // Animations des textes qui jaillissent et de la bulle : instants et montée viennent de data/ (les pourcentages
   // d'un @keyframes ne peuvent pas être des variables CSS, on écrit donc la règle ici).
@@ -209,6 +252,11 @@ export function createHud(
     flashColor: -1,
   };
   let buttonSignature = '';
+  let shopSignature = '';
+  let peekSignature = '';
+  /** Nombre d'achats déjà vus (une bulle d'aide à l'achat d'une nouveauté) et bulles déjà montrées. */
+  let seenPurchases = 0;
+  const tipped = { trap: false };
   let lastPhase: Game['phase'] | null = null;
   /** Ouverture dont les textes qui jaillissent (« +N », « Vide », « TRÉSOR ») ont déjà été lancés. */
   let floatsFor: Game['phase'] | null = null;
@@ -219,37 +267,81 @@ export function createHud(
     node.classList.toggle('off', !visible);
   }
 
-  /** Remplit l'étiquette et le panneau « Dedans » pour cette poupée (seulement si elle change). */
-  function setInfo(slot: Slot): void {
-    const key = `${slot.index}:${slot.doll.layer}`;
+  /** Texte du contenu vu à la loupe (« une Très belle (53) », « 24 pièces », « un piège (−15) », « vide »). */
+  function peekText(layer: number, content: Content): string {
+    switch (content.kind) {
+      case 'doll': {
+        const inner = content.doll;
+        const name = NOTES[inner.note - 1]!.name;
+        const price = formatNum(salePrice(inner.layer, inner.note));
+        const who = inner.layer >= MAX_LAYER ? TEXTS.peekHeart : TEXTS.peekDollArticle;
+        return `${who} ${name} (${price})`;
+      }
+      case 'coins':
+        return `${formatNum(content.amount)} ${TEXTS.peekCoins}`;
+      case 'treasure':
+        return `${TEXTS.treasureFloat} ${formatNum(content.amount)}`;
+      case 'trap':
+        return `${TEXTS.peekTrap} (${TEXTS.minus}${formatNum(trapFine(layer))})`;
+      case 'empty':
+        return TEXTS.peekEmpty;
+    }
+  }
+
+  /**
+   * Remplit l'étiquette et le panneau « Dedans » pour cette poupée (seulement si elle change). Poupée regardée à la
+   * loupe (`seen`) : titre « Loupe : … », la ligne du contenu est encadrée et les autres sont barrées (jamais la couleur seule).
+   */
+  function setInfo(slot: Slot, seen: Content | null): void {
+    const key = `${slotKey(slot)}|${seen === null ? '' : seen.kind}`;
     if (key === shown.slotKey) return;
     shown.slotKey = key;
     const { layer, note } = slot.doll;
-    noteLine.textContent = `${NOTES[note - 1]!.name} ${noteDots(note)}`;
+    noteLine.textContent = `${NOTES[note - 1]!.name} ${noteDots(note)}${seen === null ? '' : ` ${TEXTS.iconPeeked}`}`;
+    insideTitle.textContent =
+      seen === null ? TEXTS.inside : `${TEXTS.peekTitle} ${peekText(layer, seen)}`;
     layerLine.textContent =
       layer >= MAX_LAYER ? TEXTS.layerCore : `${TEXTS.layer} ${layer} / ${MAX_LAYER}`;
     const odds = contentOdds(layer);
-    const lines: string[] = [];
+    const lines: { kind: Content['kind']; text: string }[] = [];
     if (odds.doll > 0) {
       const name = layer === MAX_LAYER - 1 ? TEXTS.heartRow : TEXTS.dollRow;
       const low = formatNum(salePrice(layer + 1, 1));
       const high = formatNum(salePrice(layer + 1, NOTES.length));
-      lines.push(
-        `${TEXTS.iconDoll} ${name} — ${percent(odds.doll)} — ${TEXTS.worth} ${low} ${TEXTS.to} ${high}`,
-      );
+      lines.push({
+        kind: 'doll',
+        text: `${TEXTS.iconDoll} ${name} — ${percent(odds.doll)} — ${TEXTS.worth} ${low} ${TEXTS.to} ${high}`,
+      });
     }
     if (odds.treasure > 0) {
       const t = treasureBounds();
-      lines.push(
-        `${TEXTS.iconTreasure} ${TEXTS.treasureRow} — ${percent(odds.treasure)} — ${formatNum(t.min)} ${TEXTS.to} ${formatNum(t.max)}`,
-      );
+      lines.push({
+        kind: 'treasure',
+        text: `${TEXTS.iconTreasure} ${TEXTS.treasureRow} — ${percent(odds.treasure)} — ${formatNum(t.min)} ${TEXTS.to} ${formatNum(t.max)}`,
+      });
     }
     const coins = coinBounds(layer);
-    lines.push(
-      `${TEXTS.iconCoins} ${TEXTS.coinsRow} — ${percent(odds.coins)} — ${formatNum(coins.min)} ${TEXTS.to} ${formatNum(coins.max)}`,
+    lines.push({
+      kind: 'coins',
+      text: `${TEXTS.iconCoins} ${TEXTS.coinsRow} — ${percent(odds.coins)} — ${formatNum(coins.min)} ${TEXTS.to} ${formatNum(coins.max)}`,
+    });
+    if (odds.trap > 0) {
+      lines.push({
+        kind: 'trap',
+        text: `${TEXTS.iconTrap} ${TEXTS.trapRow} — ${percent(odds.trap)} — ${TEXTS.trapTakes} ${formatNum(trapFine(layer))}`,
+      });
+    }
+    lines.push({
+      kind: 'empty',
+      text: `${TEXTS.iconEmpty} ${TEXTS.emptyRow} — ${percent(odds.empty)}`,
+    });
+    list.replaceChildren(
+      ...lines.map((line) => {
+        const item = el('li', undefined, line.text);
+        if (seen !== null) item.classList.add(seen.kind === line.kind ? 'peek-hit' : 'peek-miss');
+        return item;
+      }),
     );
-    lines.push(`${TEXTS.iconEmpty} ${TEXTS.emptyRow} — ${percent(odds.empty)}`);
-    list.replaceChildren(...lines.map((text) => el('li', undefined, text)));
   }
 
   /**
@@ -307,6 +399,10 @@ export function createHud(
     fontPx?: number;
     /** « +N » du trésor : placé sous le mot TRÉSOR. */
     treasureAmount?: boolean;
+    /** Mot « Piège » : placé plus haut que son montant. */
+    trapWord?: boolean;
+    /** Montant perdu (« −N ») : fond « danger » ; le signe moins porte le sens, pas la couleur. */
+    loss?: boolean;
   }
 
   function spawnFloat(
@@ -322,6 +418,8 @@ export function createHud(
     if (options.rare === true) classes.push('rare');
     if (options.droop === true) classes.push('droop');
     if (options.treasureAmount === true) classes.push('treasure-amount');
+    if (options.trapWord === true) classes.push('trap-word');
+    if (options.loss === true) classes.push('loss');
     const node = el('div', classes.join(' '), text);
     if (options.quip !== undefined) node.append(el('div', 'quip', options.quip));
     node.style.setProperty('--s', String(options.scale ?? 1));
@@ -361,6 +459,8 @@ export function createHud(
       text = `${TEXTS.bubbleInside} ${formatNum(content.amount)} ${TEXTS.bubbleCoins}`;
     } else if (content.kind === 'treasure') {
       text = `${TEXTS.bubbleInside} ${TEXTS.treasureFloat} ${formatNum(content.amount)}`;
+    } else if (content.kind === 'trap') {
+      text = `${TEXTS.bubbleInside} ${TEXTS.bubbleTrap} (${TEXTS.minus}${formatNum(content.amount)})`;
     } else {
       text = `${TEXTS.bubbleInside} ${TEXTS.bubbleEmpty}`;
     }
@@ -368,6 +468,74 @@ export function createHud(
     bubble.style.animationDuration = `${DURATIONS.saleReveal}s`;
     bubble.addEventListener('animationend', () => bubble.remove());
     root.append(bubble);
+  }
+
+  /** Bulle d'aide unique de quelques secondes (achat d'une nouveauté, premier piège) ; ne bloque rien. */
+  function spawnTip(text: string, durationSeconds: number): void {
+    for (const old of root.querySelectorAll('.tip')) old.remove();
+    const tip = el('div', 'tip panel', text);
+    tip.style.animationDuration = `${durationSeconds}s`;
+    tip.addEventListener('animationend', () => tip.remove());
+    root.append(tip);
+  }
+
+  /** Boutique : les articles montrés, « Acheter N » (contour plein) ou « encore N » (contour fin), mis à jour si ça change. */
+  function updateShop(game: Game): void {
+    const items = visibleShop(game);
+    const states = items.map((item) => {
+      const affordable = canAfford(game, item);
+      const missing = affordable ? '' : formatNum(num(item.price).sub(game.money));
+      return { item, affordable, missing };
+    });
+    const signature = states
+      .map((s) => `${s.item.id}:${s.affordable ? 1 : 0}:${s.missing}`)
+      .join('|');
+    if (signature === shopSignature) return;
+    shopSignature = signature;
+    shopCards.forEach((card, i) => {
+      const state = states[i];
+      card.style.display = state === undefined ? 'none' : '';
+      if (state === undefined) return;
+      const price = state.affordable
+        ? `${TEXTS.shopBuy} ${formatNum(num(state.item.price))}`
+        : `${TEXTS.shopMissing} ${state.missing}`;
+      card.replaceChildren(
+        el('span', 'name', `[${i + 1}] ${state.item.name}`),
+        el('span', 'effect', state.item.effect),
+        el('span', 'price', price),
+      );
+      card.classList.toggle('affordable', state.affordable);
+    });
+  }
+
+  /** Bouton Loupe : charges en pastilles (pleines / vides), sous-titre « +1 dans N poupées » ou « pleine ». */
+  function updatePeek(game: Game, slot: Slot | null): void {
+    const owned = owns(game, LOUPE_ID);
+    peekButton.style.display = owned ? '' : 'none';
+    if (!owned) return;
+    const max = loupeMax(game);
+    const charges = game.loupe.charges;
+    const left = loupeRechargeDolls(game) - game.loupe.counter;
+    const can = canPeek(game);
+    const heart = slot !== null && slot.doll.layer > LOUPE.lastPeekLayer;
+    const done = slot !== null && game.peekedKey === slotKey(slot);
+    const signature = `${max}|${charges}|${left}|${can ? 1 : 0}|${heart ? 1 : 0}|${done ? 1 : 0}`;
+    if (signature === peekSignature) return;
+    peekSignature = signature;
+    const dots = TEXTS.dotFull.repeat(charges) + TEXTS.dotEmpty.repeat(Math.max(0, max - charges));
+    let sub: string;
+    if (heart) sub = TEXTS.peekHeartSub;
+    else if (done) sub = TEXTS.peekDone;
+    else if (charges >= max) sub = TEXTS.peekFull;
+    else {
+      const unit = left === 1 ? TEXTS.peekDollsOne : TEXTS.peekDollsMany;
+      sub = `${TEXTS.peekRechargeIn} ${left} ${unit}`;
+    }
+    peekButton.replaceChildren(
+      el('span', undefined, `[${TEXTS.keyPeek}] ${TEXTS.loupe} ${dots}`),
+      el('span', 'sub', sub),
+    );
+    peekButton.disabled = !can;
   }
 
   function onPhaseChange(game: Game): void {
@@ -383,7 +551,10 @@ export function createHud(
    * écourtée) ; le trésor garde sa durée : sa queue n'est jamais écourtée. Les « +N » restent jusqu'à l'arrivée de la
    * dernière pièce (événement `coinsArrived`), à une taille qui suit la valeur gagnée.
    */
-  function spawnOpeningFloats(phase: Extract<Game['phase'], { kind: 'opening' }>): void {
+  function spawnOpeningFloats(
+    game: Game,
+    phase: Extract<Game['phase'], { kind: 'opening' }>,
+  ): void {
     const { content, layer, note } = phase.slot.doll;
     const tl = openingTimeline(content.kind);
     const rate = phase.rushed ? INPUT.rushRate : 1;
@@ -411,6 +582,25 @@ export function createHud(
         fontPx: amountPx,
         holdSeconds: arriveSeconds - NUMBER_HOLD.treasureDelay,
       });
+    } else if (content.kind === 'trap') {
+      // Mot « Piège », puis « −N » (ce qui est vraiment pris : jamais plus que l'argent possédé).
+      const stay = (revealLeft + tl.tail) / rate / TICKS_PER_SECOND;
+      const loss = phase.loss ?? num(0);
+      spawnFloat(TEXTS.trapFloat, 0, stay + UI_FLOAT.emptyLinger, { hold: true, trapWord: true });
+      spawnFloat(
+        loss.gt(0) ? `${TEXTS.minus}${formatNum(loss)}` : TEXTS.trapNothing,
+        ticksFor(NUMBER_HOLD.trapDelay),
+        0,
+        {
+          loss: true,
+          fontPx: amountPx,
+          holdSeconds: Math.max(0, stay - NUMBER_HOLD.trapDelay),
+        },
+      );
+      if (!game.seenTrap && !tipped.trap) {
+        tipped.trap = true;
+        spawnTip(TEXTS.trapTip, DURATIONS.tipTrap);
+      }
     } else if (content.kind === 'empty') {
       const heart = isHeart(layer);
       const seconds = (revealLeft + tl.tail) / rate / TICKS_PER_SECOND + UI_FLOAT.emptyLinger;
@@ -445,6 +635,15 @@ export function createHud(
     }
   }
 
+  /** Bulle d'aide du dernier article « façon de jouer » acheté depuis `since` achats (undefined si aucun). */
+  function visiblePurchase(game: Game, since: number): string | undefined {
+    for (const id of game.purchased.slice(since)) {
+      const tip = SHOP.find((item) => item.id === id)?.tip;
+      if (tip !== undefined) return tip;
+    }
+    return undefined;
+  }
+
   function update(game: Game, fx?: JuiceFrame): void {
     // Pendant le vol des pièces, le compteur monte pièce par pièce (l'argent réel est crédité à la fin).
     const extra = fx?.moneyExtra ?? null;
@@ -465,19 +664,19 @@ export function createHud(
       const start = openingTimeline('doll');
       if (phase.elapsed >= start.shake + start.split) {
         floatsFor = phase;
-        spawnOpeningFloats(phase);
+        spawnOpeningFloats(game, phase);
       }
     }
 
     // Étiquette et panneau : visibles pour la poupée lisible (arrivée, posée, ou intérieure dès la révélation),
     // cachés dès que le choix est joué.
     const shownSlot = readableSlot(game);
-    if (shownSlot !== null) setInfo(shownSlot);
+    if (shownSlot !== null) setInfo(shownSlot, peekedContent(game));
     setVisible(label, shownSlot !== null);
     setVisible(inside, shownSlot !== null);
 
     // Socle vide : temps avant la prochaine poupée (le tapis tourne, la file est vide).
-    const interval = ticksFor(DELIVERY.intervalSeconds);
+    const interval = game.beltInterval;
     const toBelt = interval - game.beltTicks;
     if (phase.kind === 'idle') {
       const text = `${TEXTS.nextIn} ${seconds(toBelt + ticksFor(DURATIONS.deliver))} ${TEXTS.secondsUnit}`;
@@ -489,6 +688,13 @@ export function createHud(
     setVisible(wait, phase.kind === 'idle');
 
     setButtons(shownSlot, game.pending, isRushable(phase));
+    updateShop(game);
+    updatePeek(game, shownSlot);
+    if (game.purchased.length !== seenPurchases) {
+      const bought = visiblePurchase(game, seenPurchases);
+      seenPurchases = game.purchased.length;
+      if (bought !== undefined) spawnTip(bought, DURATIONS.tipBuy);
+    }
 
     const full = game.queue.length >= DELIVERY.queueSize;
     const queueLabel = full

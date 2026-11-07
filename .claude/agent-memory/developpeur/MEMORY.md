@@ -16,3 +16,6 @@
 - Révision 2 : tester une fenêtre courte (0,15 s) = `window.dispatchEvent(new KeyboardEvent('keydown', {code:'Space'}))` dans un `requestAnimationFrame` de `page.evaluate` (pas d'aller-retour Playwright). `?debug` expose `camera` pour projeter les points et mesurer des pixels.
 - Les chiffres en pixels d'une fiche (« ≈ 150 px ») sont des calculs à la main : le mesuré donnait 130 px (caméra inclinée). Toujours mesurer et rapporter l'écart.
 - Test TS : après `game.phase = {...}` TypeScript rétrécit le type ; relire via une fonction (`const now = (): Game['phase'] => game.phase`).
+- Étape 4a : un long `cat <<'XEOF'` avec apostrophes/accents/backticks échoue (« unexpected EOF »). Correction : outil Edit (plusieurs appels en parallèle) ou Write d'un script `.cjs` ; le heredoc ne sert qu'aux textes courts.
+- Decimal : `0 − 0` peut donner `-0` ; toute soustraction d'argent passe par `subFloorZero` (core/numbers.ts).
+- Méthode qui a marché (4a) : core + test d'abord, sim avec les mêmes fonctions du core (`perform`, `buy`, `peek`), puis UI ; la sim a donné la sortie des critères dès le premier lancement. Cartes de boutique à gauche cachaient la file : vérifier toute nouvelle UI par capture 1280×800 (playwright-core du cache npx, `--mute-audio` relu dans chrome://version).

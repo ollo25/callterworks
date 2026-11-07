@@ -14,6 +14,16 @@ export const UI_SIZES = {
   bubbleFont: 15,
   waitFont: 18,
   quipFont: 15,
+  /** Boutique : nom et prix (≥ 16 px), effet (≥ 13 px), largeur et hauteur minimales d'une carte. */
+  shopNameFont: 16,
+  shopEffectFont: 13,
+  shopPriceFont: 16,
+  shopCardWidth: 270,
+  shopCardHeight: 76,
+  /** Bouton Loupe (≥ 120 × 56 px, texte ≥ 16 px). */
+  peekWidth: 160,
+  peekFont: 17,
+  tipFont: 15,
 } as const;
 
 /** Barre « prochaine livraison » : largeur et hauteur (px). */
@@ -36,6 +46,9 @@ export const UI_FLOAT = {
   /** Position verticale (en % de l'écran) du mot « TRÉSOR » et de son « +N » : plus haut que les pièces. */
   treasureTop: 17,
   treasureAmountTop: 32,
+  /** Mot « Piège » et son montant « −N » (en % de l'écran) : au-dessus du ressort qui jaillit de la poupée. */
+  trapWordTop: 12,
+  trapAmountTop: 19,
   /**
    * « Vide » : le texte tombe de travers (départ en px, arrivée en px, amplitude de l'oscillation en degrés).
    * Il oscille : première bascule à `swing1At` % de la durée (part `swing1Share` de l'amplitude, sens opposé), deuxième

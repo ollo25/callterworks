@@ -1,13 +1,15 @@
-// Clavier -> actions du jeu. Toute commande passe par une Action (vendre / ouvrir).
-import type { Action } from '../core/game.ts';
+// Clavier -> commandes du jeu. Toute commande passe par une Command (vendre, ouvrir, loupe, achat 1 à 3).
+import type { Command } from '../core/game.ts';
 import { KEYS } from '../data/controls.ts';
 
-const ACTION_BY_CODE = new Map<string, Action>();
+const ACTION_BY_CODE = new Map<string, Command>();
 for (const code of KEYS.sell) ACTION_BY_CODE.set(code, 'sell');
 for (const code of KEYS.open) ACTION_BY_CODE.set(code, 'open');
+for (const code of KEYS.peek) ACTION_BY_CODE.set(code, 'peek');
+KEYS.buy.forEach((code, i) => ACTION_BY_CODE.set(code, `buy${i + 1}` as Command));
 
-/** Écoute le clavier de `target` et appelle `dispatch` pour chaque action. Renvoie la fonction qui retire l'écoute. */
-export function bindControls(target: Window, dispatch: (action: Action) => void): () => void {
+/** Écoute le clavier de `target` et appelle `dispatch` pour chaque commande. Renvoie la fonction qui retire l'écoute. */
+export function bindControls(target: Window, dispatch: (action: Command) => void): () => void {
   const onKeyDown = (event: KeyboardEvent): void => {
     const action = ACTION_BY_CODE.get(event.code);
     if (action === undefined || event.ctrlKey || event.altKey || event.metaKey) return;

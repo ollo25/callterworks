@@ -5,6 +5,7 @@ import {
   DOLL_VALUE,
   MAX_LAYER,
   NOTES,
+  TRAP,
   TREASURE_RANGE,
 } from '../data/balance.ts';
 import { DOLL_HEIGHT } from '../data/feel.ts';
@@ -15,6 +16,8 @@ export type Content =
   | { readonly kind: 'doll'; readonly doll: Doll }
   | { readonly kind: 'coins'; readonly amount: Num }
   | { readonly kind: 'treasure'; readonly amount: Num }
+  /** Piège : `amount` = amende nominale (ce qui est vraiment retiré ne dépasse jamais l'argent possédé). */
+  | { readonly kind: 'trap'; readonly amount: Num }
   | { readonly kind: 'empty' };
 
 export interface Doll {
@@ -29,6 +32,7 @@ export interface ContentOdds {
   readonly doll: number;
   readonly coins: number;
   readonly treasure: number;
+  readonly trap: number;
   readonly empty: number;
 }
 
@@ -64,6 +68,11 @@ export function treasureBounds(): { min: Num; max: Num } {
   };
 }
 
+/** Amende du piège de cette couche : arrondi(TRAP.fine × base(couche)). */
+export function trapFine(layer: number): Num {
+  return roundHalfUp(baseValue(layer).mul(TRAP.fine));
+}
+
 /** Hauteur affichée d'une poupée de cette couche (unités de la scène ; data/feel.ts). */
 export function dollHeight(layer: number): number {
   return DOLL_HEIGHT.first * DOLL_HEIGHT.shrink ** (layer - 1);
@@ -92,7 +101,7 @@ export function drawNote(rng: Rng): number {
   return NOTES.length;
 }
 
-/** Contenu d'une poupée de cette couche : type (seuils cumulés : poupée, pièces, trésor, vide), puis montant ou chaîne intérieure. */
+/** Contenu d'une poupée de cette couche : type (seuils cumulés : poupée, pièces, trésor, piège, vide), puis montant ou chaîne intérieure. */
 export function drawContent(rng: Rng, layer: number): Content {
   const odds = contentOdds(layer);
   const r = rng.next();
@@ -107,6 +116,9 @@ export function drawContent(rng: Rng, layer: number): Content {
   if (r < odds.doll + odds.coins + odds.treasure) {
     const { min, max } = treasureBounds();
     return { kind: 'treasure', amount: drawAmount(rng, min, max) };
+  }
+  if (r < odds.doll + odds.coins + odds.treasure + odds.trap) {
+    return { kind: 'trap', amount: trapFine(layer) };
   }
   return { kind: 'empty' };
 }

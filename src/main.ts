@@ -1,7 +1,7 @@
 // Point d'entrée : crée la partie, la scène et l'interface, puis lance la boucle
 // (logique à pas fixe, rendu limité par pacing).
 import { advance, createClock } from './core/clock.ts';
-import { act, createGame, step, type Action } from './core/game.ts';
+import { createGame, perform, step, type Command } from './core/game.ts';
 import { FEEL_PARAMS, MAX_QUEUED_ACTIONS, SEED_PARAM } from './data/controls.ts';
 import { pickStyle } from './data/styles/index.ts';
 import {
@@ -67,9 +67,9 @@ const clock = createClock();
 bindGameAudio((listener) => juice.subscribe(listener));
 
 // Les appuis du joueur (clavier, boutons) attendent le prochain tick : la logique reste à pas fixe. C'est `act`
-// (core) qui décide de leur effet : joué, retenu, écourtant la phase ou ignoré.
-const requested: Action[] = [];
-const request = (action: Action): void => {
+// (core) qui décide de leur effet : joué, retenu, écourtant la phase ou ignoré (choix), ou achat / loupe.
+const requested: Command[] = [];
+const request = (action: Command): void => {
   if (requested.length < MAX_QUEUED_ACTIONS) requested.push(action);
 };
 bindControls(window, request);
@@ -114,7 +114,7 @@ function frame(now: number): void {
   nextDue = pacing.nextDue;
   if (!pacing.draw) return;
   advance(clock, (now - last) / 1000, () => {
-    for (const action of requested.splice(0)) act(game, action);
+    for (const command of requested.splice(0)) perform(game, command);
     step(game);
   });
   last = now;

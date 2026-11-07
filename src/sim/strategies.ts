@@ -4,12 +4,14 @@ import {
   coinBounds,
   contentOdds,
   salePrice,
+  trapFine,
   treasureBounds,
+  type Content,
   type Doll,
 } from '../core/doll.ts';
 import type { Action } from '../core/game.ts';
 import { num, type Num } from '../core/numbers.ts';
-import { MAX_LAYER, NOTES } from '../data/balance.ts';
+import { LOUPE, MAX_LAYER, NOTES } from '../data/balance.ts';
 
 export interface Strategy {
   readonly name: string;
@@ -34,7 +36,8 @@ export interface OptimalEntry {
 /**
  * Politique optimale par récurrence arrière, depuis src/data/ :
  * W(d, n) = max(prix(d, n), ouvrir(d)) ;
- * ouvrir(d) = P_poupée × moyenne pondérée_n' W(d+1, n') + P_pièces × moyenne des pièces + P_trésor × moyenne du trésor.
+ * ouvrir(d) = P_poupée × moyenne pondérée_n' W(d+1, n') + P_pièces × moyenne des pièces + P_trésor × moyenne du trésor
+ * − P_piège × amende (le vide vaut 0).
  * Renvoie la table [couche − 1][note − 1].
  */
 export function optimalTable(): OptimalEntry[][] {
@@ -48,7 +51,8 @@ export function optimalTable(): OptimalEntry[][] {
     const openValue = num(odds.doll)
       .mul(meanNext)
       .add(num(odds.coins).mul(meanCoins))
-      .add(num(odds.treasure).mul(meanTreasure));
+      .add(num(odds.treasure).mul(meanTreasure))
+      .sub(num(odds.trap).mul(trapFine(layer)));
     const row: OptimalEntry[] = [];
     let weighted = num(0);
     NOTES.forEach((noteSpec, k) => {
@@ -156,4 +160,70 @@ export function findDemoSeeds(
     }
   }
   return found;
+}
+
+/** Valeur de la meilleure suite connue d'une poupée : vendre (prix) ou ouvrir (valeur d'ouverture de sa couche). */
+function bestValue(entry: OptimalEntry): Num {
+  return entry.open ? entry.openValue : entry.price;
+}
+
+/**
+ * Valeur d'ouverture d'un contenu CONNU (vu à la loupe) de la poupée de cette couche : poupée intérieure = sa valeur
+ * optimale W(couche + 1, note), pièces et trésor = leur montant, piège = moins l'amende, vide = 0.
+ */
+export function contentValue(table: OptimalEntry[][], layer: number, content: Content): Num {
+  switch (content.kind) {
+    case 'doll':
+      return bestValue(table[layer]![content.doll.note - 1]!);
+    case 'coins':
+    case 'treasure':
+      return content.amount;
+    case 'trap':
+      return content.amount.neg();
+    case 'empty':
+      return num(0);
+  }
+}
+
+/** Espérance de max(prix, x) pour x entier uniforme entre min et max (bornes incluses). */
+function expectedMaxUniform(price: Num, min: Num, max: Num): Num {
+  let total = num(0);
+  let count = 0;
+  for (let x = min; x.lte(max); x = x.add(1)) {
+    total = total.add(x.gt(price) ? x : price);
+    count++;
+  }
+  return total.div(count);
+}
+
+/**
+ * Gain d'une charge de loupe G(d, n) = espérance en choisissant après avoir vu le contenu − valeur sans loupe
+ * W(d, n) (fiche loupe.md §4). Renvoie la table [couche − 1][note − 1] pour les couches 1 à LOUPE.lastPeekLayer.
+ */
+export function peekGainTable(table: OptimalEntry[][]): Num[][] {
+  const gains: Num[][] = [];
+  for (let layer = 1; layer <= LOUPE.lastPeekLayer; layer++) {
+    const odds = contentOdds(layer);
+    const { min, max } = coinBounds(layer);
+    const row: Num[] = [];
+    for (let note = 1; note <= NOTES.length; note++) {
+      const entry = table[layer - 1]![note - 1]!;
+      const price = entry.price;
+      let seen = num(0);
+      if (odds.doll > 0) {
+        let inner = num(0);
+        NOTES.forEach((spec, k) => {
+          const v = bestValue(table[layer]![k]!);
+          inner = inner.add(num(spec.weight).mul(v.gt(price) ? v : price));
+        });
+        seen = seen.add(num(odds.doll).mul(inner));
+      }
+      if (odds.coins > 0) seen = seen.add(num(odds.coins).mul(expectedMaxUniform(price, min, max)));
+      // Piège et vide valent moins que le prix : on vend (max = prix).
+      seen = seen.add(num(odds.trap + odds.empty).mul(price));
+      row.push(seen.sub(bestValue(entry)));
+    }
+    gains.push(row);
+  }
+  return gains;
 }

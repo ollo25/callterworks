@@ -8,6 +8,8 @@ import {
   LatheGeometry,
   Mesh,
   Object3D,
+  SphereGeometry,
+  TorusGeometry,
   Vector2,
   Vector3,
   type BufferGeometry,
@@ -16,7 +18,7 @@ import {
 } from 'three';
 import { BOARD, COIN, DOLL_CUT, DOLL_PROFILE, SEGMENTS } from '../data/board.ts';
 import { DELIVERY } from '../data/balance.ts';
-import { AMPLITUDES, COIN_FLIGHT } from '../data/feel.ts';
+import { AMPLITUDES, COIN_FLIGHT, TRAP_FX } from '../data/feel.ts';
 import { TICKS_PER_SECOND } from '../data/timing.ts';
 import { dollHeight, type Content, type Doll } from '../core/doll.ts';
 import {
@@ -29,7 +31,7 @@ import {
 } from '../core/game.ts';
 import { createDollGeometries, type DollGeometries } from './dollGeometry.ts';
 import { clamp01, visibleCoins } from './grade.ts';
-import { coinTimes, easeOut, openingPose } from './openingFx.ts';
+import { coinTimes, easeOut, openingPose, trapDiscTimes } from './openingFx.ts';
 import type { StyleKit } from './styleKit.ts';
 
 export interface Board {
@@ -141,6 +143,18 @@ export function createBoard(scene: Scene, camera: PerspectiveCamera, kit: StyleK
   coins.frustumCulled = false;
   coins.count = 0;
   group.add(coins);
+
+  // Piège : un ressort (anneaux empilés) sous une tête ronde, couleur « danger » (la forme porte le sens, pas la couleur).
+  const ringGeometry = new TorusGeometry(TRAP_FX.ringRadius, TRAP_FX.ringTube, 8, SEGMENTS.coin);
+  const headGeometry = new SphereGeometry(TRAP_FX.headRadius, SEGMENTS.coin, SEGMENTS.bead);
+  const trapRings = new InstancedMesh(ringGeometry, kit.trap, TRAP_FX.rings);
+  trapRings.castShadow = true;
+  trapRings.frustumCulled = false;
+  trapRings.visible = false;
+  const trapHead = new Mesh(headGeometry, kit.trap);
+  trapHead.castShadow = true;
+  trapHead.visible = false;
+  group.add(trapRings, trapHead);
 
   // Poupées : une réserve d'objets réutilisés (jamais de création pendant le jeu une fois la réserve remplie).
   const active = new Map<string, DollView>();
@@ -309,8 +323,61 @@ export function createBoard(scene: Scene, camera: PerspectiveCamera, kit: StyleK
     coins.instanceMatrix.needsUpdate = true;
   }
 
+  /**
+   * Piège : le ressort jaillit de la coupe pendant la révélation (la tête se balance ensuite) ; les disques repartent
+   * du compteur vers la poupée (sens inverse des pièces) et arrivent tous à la fin de l'ouverture.
+   */
+  function placeTrap(outerLayer: number, since: number, tl: OpeningTimeline): void {
+    const height = dollHeight(outerLayer);
+    const baseY = TOP + height * DOLL_CUT;
+    const rise = easeOut(clamp01(since / tl.reveal));
+    const coil = TRAP_FX.height * height * rise;
+    for (let i = 0; i < TRAP_FX.rings; i++) {
+      dummy.position.set(BOARD.pedestal.x, baseY + ((i + 0.5) / TRAP_FX.rings) * coil, 0);
+      dummy.rotation.set(Math.PI / 2, 0, 0);
+      dummy.scale.set(rise, rise, rise);
+      dummy.updateMatrix();
+      trapRings.setMatrixAt(i, dummy.matrix);
+    }
+    trapRings.instanceMatrix.needsUpdate = true;
+    const seconds = Math.max(0, since - tl.reveal) / TICKS_PER_SECOND;
+    const swing =
+      TRAP_FX.swing *
+      height *
+      Math.exp(-TRAP_FX.swingDecay * seconds) *
+      Math.sin(2 * Math.PI * TRAP_FX.swingHz * seconds);
+    trapHead.position.set(BOARD.pedestal.x + swing, baseY + coil + TRAP_FX.headRadius * rise, 0);
+    trapHead.scale.setScalar(Math.max(0.0001, rise));
+    trapRings.visible = true;
+    trapHead.visible = true;
+
+    const aim = coinTarget();
+    coins.count = TRAP_FX.discs;
+    for (let i = 0; i < TRAP_FX.discs; i++) {
+      const times = trapDiscTimes(i, TRAP_FX.discs, tl);
+      const p = clamp01((since - times.depart) / Math.max(1, times.arrive - times.depart));
+      const angle = i * GOLDEN_ANGLE;
+      const landX = BOARD.pedestal.x + Math.cos(angle) * AMPLITUDES.coinSpread * 0.5;
+      const landZ = Math.sin(angle) * AMPLITUDES.coinSpread * 0.5 * AMPLITUDES.coinDepth;
+      const f = p ** COIN_FLIGHT.easePower;
+      dummy.position.set(
+        aim.x + (landX - aim.x) * f,
+        aim.y + (baseY - aim.y) * f + 4 * p * (1 - p) * TRAP_FX.arcHeight,
+        aim.z + (landZ - aim.z) * f,
+      );
+      dummy.rotation.set(p * Math.PI * 2 + i, 0, 0);
+      dummy.scale.setScalar(
+        since < times.depart || p >= 1 ? 0.0001 : 1 - AMPLITUDES.coinFlightShrink * p,
+      );
+      dummy.updateMatrix();
+      coins.setMatrixAt(i, dummy.matrix);
+    }
+    coins.instanceMatrix.needsUpdate = true;
+  }
+
   function update(game: Game, alpha: number): void {
     frame++;
+    let trapShown = false;
     const time = (game.tick + alpha) / TICKS_PER_SECOND;
     const dt = Math.min(AMPLITUDES.maxAnimStep, Math.max(0, time - lastTime));
     lastTime = time;
@@ -393,6 +460,10 @@ export function createBoard(scene: Scene, camera: PerspectiveCamera, kit: StyleK
           } else if (content.kind === 'coins' || content.kind === 'treasure') {
             coinCount = visibleCoins(content);
             placeCoins(content, coinCount, slot.doll.layer, t - revealStart, tl);
+          } else if (content.kind === 'trap') {
+            coinCount = TRAP_FX.discs;
+            placeTrap(slot.doll.layer, t - revealStart, tl);
+            trapShown = true;
           }
         }
         break;
@@ -400,6 +471,8 @@ export function createBoard(scene: Scene, camera: PerspectiveCamera, kit: StyleK
     }
 
     if (coinCount === 0) coins.count = 0;
+    trapRings.visible = trapShown;
+    trapHead.visible = trapShown;
     releaseStale();
   }
 
@@ -412,6 +485,9 @@ export function createBoard(scene: Scene, camera: PerspectiveCamera, kit: StyleK
       for (const geometry of ownGeometries) geometry.dispose();
       coinGeometry.dispose();
       coins.dispose();
+      ringGeometry.dispose();
+      headGeometry.dispose();
+      trapRings.dispose();
     },
   };
 }

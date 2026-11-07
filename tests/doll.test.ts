@@ -8,10 +8,11 @@ import {
   drawDoll,
   drawNote,
   salePrice,
+  trapFine,
   treasureBounds,
   type Doll,
 } from '../src/core/doll.ts';
-import { createRng } from '../src/core/rng.ts';
+import { createRng, deriveSeed } from '../src/core/rng.ts';
 import { CONTENT_ODDS, MAX_LAYER, NOTES } from '../src/data/balance.ts';
 
 // Table du §3.3 de la fiche (révision 1) : lignes = couches 1 à 5, colonnes = notes 1 à 5.
@@ -66,7 +67,7 @@ describe('prix de vente', () => {
 
   it('les probabilités de chaque couche somment à 1 et contentOdds les relit', () => {
     CONTENT_ODDS.forEach((o, l) => {
-      expect(o.doll + o.coins + o.treasure + o.empty).toBeCloseTo(1, 10);
+      expect(o.doll + o.coins + o.treasure + o.trap + o.empty).toBeCloseTo(1, 10);
       expect(contentOdds(l + 1)).toEqual(o);
     });
   });
@@ -134,11 +135,11 @@ describe('tirage', () => {
   it('fréquences du contenu par couche à ± 1 point de la table, trésor compris (100 000 tirages)', () => {
     for (let layer = 1; layer <= MAX_LAYER; layer++) {
       const rng = createRng(1000 + layer);
-      const counts = { doll: 0, coins: 0, treasure: 0, empty: 0 };
+      const counts = { doll: 0, coins: 0, treasure: 0, trap: 0, empty: 0 };
       const N = 100000;
       for (let i = 0; i < N; i++) counts[drawContent(rng, layer).kind]++;
       const odds = CONTENT_ODDS[layer - 1]!;
-      for (const kind of ['doll', 'coins', 'treasure', 'empty'] as const) {
+      for (const kind of ['doll', 'coins', 'treasure', 'trap', 'empty'] as const) {
         expect(Math.abs(counts[kind] / N - odds[kind])).toBeLessThan(0.01);
       }
     }
@@ -191,5 +192,92 @@ describe('tirage', () => {
       }
     }
     expect(found).toBeGreaterThan(100);
+  });
+});
+
+describe('piège (fiche piege.md)', () => {
+  it('fréquences affichées : 6 % en couche 2, 8 % en couche 3 (± 1 point sur 100 000 tirages), 0 ailleurs', () => {
+    const expected = [0, 0.06, 0.08, 0, 0];
+    expected.forEach((p, k) => {
+      expect(contentOdds(k + 1).trap).toBe(p);
+      const rng = createRng(500 + k);
+      const N = 100000;
+      let traps = 0;
+      for (let i = 0; i < N; i++) if (drawContent(rng, k + 1).kind === 'trap') traps++;
+      expect(Math.abs(traps / N - p)).toBeLessThan(0.01);
+      if (p === 0) expect(traps).toBe(0);
+    });
+  });
+
+  it('aucun piège en couches 1, 4 et 5, sur des chaînes entières', () => {
+    for (let i = 0; i < 20000; i++) {
+      for (const d of chain(drawDoll(31, i))) {
+        if (d.content.kind === 'trap') expect([2, 3]).toContain(d.layer);
+      }
+    }
+  });
+
+  it('amende = arrondi(0,6 × base) : 10 en couche 2, 15 en couche 3, en Decimal', () => {
+    expect(trapFine(2).toNumber()).toBe(10);
+    expect(trapFine(3).toNumber()).toBe(15);
+    const rng = createRng(9);
+    let seen = 0;
+    for (let i = 0; i < 2000; i++) {
+      const c = drawContent(rng, 3);
+      if (c.kind === 'trap') {
+        seen++;
+        expect(c.amount instanceof Decimal).toBe(true);
+        expect(c.amount.toNumber()).toBe(15);
+      }
+    }
+    expect(seen).toBeGreaterThan(50);
+  });
+
+  it('même graine : poupées, pièces et trésors inchangés ; seuls des vides deviennent des pièges', () => {
+    // Référence indépendante : l'ancien tirage (sans piège), mêmes seuils cumulés, le piège pris sur le vide.
+    const OLD = [
+      { doll: 0.65, coins: 0.3, treasure: 0 },
+      { doll: 0.65, coins: 0.2, treasure: 0 },
+      { doll: 0.62, coins: 0.16, treasure: 0 },
+      { doll: 0.62, coins: 0.12, treasure: 0 },
+      { doll: 0, coins: 0.3, treasure: 0.22 },
+    ];
+    let traps = 0;
+    for (let seed = 1; seed <= 3; seed++) {
+      for (let index = 0; index < 4000; index++) {
+        const rng = createRng(deriveSeed(seed, index));
+        drawNote(rng);
+        const notes: number[] = [];
+        let layer = 1;
+        let terminal: string;
+        for (;;) {
+          const o = OLD[layer - 1]!;
+          const r = rng.next();
+          if (r < o.doll) {
+            notes.push(drawNote(rng));
+            layer++;
+            continue;
+          }
+          terminal =
+            r < o.doll + o.coins
+              ? 'coins'
+              : r < o.doll + o.coins + o.treasure
+                ? 'treasure'
+                : 'empty';
+          break;
+        }
+        const layers = chain(drawDoll(seed, index));
+        const last = layers[layers.length - 1]!;
+        expect(last.layer).toBe(layer);
+        expect(layers.slice(1).map((d) => d.note)).toEqual(notes);
+        if (last.content.kind === 'trap') {
+          traps++;
+          expect(terminal).toBe('empty');
+        } else {
+          expect(last.content.kind).toBe(terminal);
+        }
+      }
+    }
+    expect(traps).toBeGreaterThan(50);
   });
 });

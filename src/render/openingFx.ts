@@ -11,6 +11,7 @@ import {
   DURATIONS,
   EMPTY_FX,
   EMPTY_HEART_FX,
+  TRAP_FX,
 } from '../data/feel.ts';
 import { TICKS_PER_SECOND } from '../data/timing.ts';
 import { clamp01, impactFor, stake } from './grade.ts';
@@ -115,6 +116,21 @@ export function openingPose(
     }
   }
   return { roll, scaleX, scaleY, lidRise, lidTilt, lidRoll, lowerScaleY };
+}
+
+/**
+ * Calendrier du disque `i` (sur `count`) du piège, en ticks depuis le début de la révélation : il part du compteur à
+ * `depart` et arrive sur la poupée à `arrive` ; le dernier arrive à la fin de l'ouverture (révélation + queue).
+ */
+export function trapDiscTimes(
+  i: number,
+  count: number,
+  tl: OpeningTimeline,
+): { depart: number; arrive: number } {
+  const total = tl.reveal + tl.tail;
+  const spread = total * TRAP_FX.staggerShare;
+  const depart = count > 1 ? (spread * i) / (count - 1) : 0;
+  return { depart, arrive: depart + (total - spread) };
 }
 
 /** Calendrier d'une pièce, en ticks depuis le début de la révélation. */

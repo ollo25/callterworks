@@ -15,6 +15,10 @@ Dev solo, aucune compétence en art : l'humain choisit et juge, les agents fabri
 - `docs/environnement.md` : faits **vérifiés** sur le PC. À lire avant toute commande.
 - `docs/ia-a-declarer.md` · `docs/licences.md`
 
+## Langue
+
+Toujours écrire à l'utilisateur en français (messages, résumés, questions), sous-agents compris. Ne pas faire de pause pour annoncer ce qu'on est en train de faire : continuer le travail.
+
 ## Stack
 
 TypeScript strict, Vite, Three.js (InstancedMesh), break_eternity.js, UI HTML/CSS par-dessus le canvas, Vitest. Plus tard : Electron + steamworks.js, démo web (itch.io / CrazyGames).

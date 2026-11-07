@@ -3,10 +3,17 @@ import { coinBounds, type Content, type Doll } from '../src/core/doll.ts';
 import { createGame, openingTimeline, step, ticksFor, type Game } from '../src/core/game.ts';
 import { num } from '../src/core/numbers.ts';
 import { MAX_LAYER } from '../src/data/balance.ts';
-import { AMPLITUDES, COIN_FLIGHT, EMPTY_FX, TREASURE_IMPACT } from '../src/data/feel.ts';
+import {
+  AMPLITUDES,
+  COIN_FLIGHT,
+  EMPTY_FX,
+  TRAP_FX,
+  TRAP_IMPACT,
+  TREASURE_IMPACT,
+} from '../src/data/feel.ts';
 import { createFeelEvents, type FeelEvent } from '../src/render/feelEvents.ts';
 import { coinIntensity, impactFor, intensityOf, stake, visibleCoins } from '../src/render/grade.ts';
-import { coinTimes, hitstopTicks, openingPose } from '../src/render/openingFx.ts';
+import { coinTimes, hitstopTicks, openingPose, trapDiscTimes } from '../src/render/openingFx.ts';
 
 const coins = (amount: number): Content => ({ kind: 'coins', amount: num(amount) });
 const treasure: Content = { kind: 'treasure', amount: num(200) };
@@ -193,6 +200,32 @@ describe('événements de sensation', () => {
     expect(types).toEqual(['openStart', 'impact', 'reveal', 'emptyLand']);
     const land = seen.find((s) => s.event.type === 'emptyLand')!.tick;
     expect(land).toBeGreaterThan(tl.shake + tl.split);
+  });
+
+  it('piège : un événement « trap » à la révélation, avec l’amende, aucune pièce, jamais deux fois', () => {
+    const tl = openingTimeline('trap');
+    const trap: Content = { kind: 'trap', amount: num(15) };
+    const seen = play(opening(trap, 3), tl.total);
+    expect(seen.map((s) => s.event.type)).toEqual(['openStart', 'impact', 'reveal', 'trap']);
+    const event = seen.find((s) => s.event.type === 'trap');
+    expect(event?.tick).toBe(tl.shake + tl.split);
+    expect(event?.event.type === 'trap' && event.event.amount.toNumber()).toBe(15);
+    expect(intensityOf(trap)).toBe(0);
+    expect(impactFor(trap)).toBe(TRAP_IMPACT);
+    expect(visibleCoins(trap)).toBe(0);
+  });
+
+  it('piège : les disques repartent du compteur, étalés, et le dernier arrive à la fin de l’ouverture', () => {
+    const tl = openingTimeline('trap');
+    const times = Array.from({ length: TRAP_FX.discs }, (_, i) =>
+      trapDiscTimes(i, TRAP_FX.discs, tl),
+    );
+    expect(times[0]!.depart).toBe(0);
+    expect(times.at(-1)!.arrive).toBeCloseTo(tl.reveal + tl.tail, 10);
+    for (let i = 1; i < times.length; i++) {
+      expect(times[i]!.depart).toBeGreaterThan(times[i - 1]!.depart);
+      expect(times[i]!.arrive).toBeGreaterThan(times[i]!.depart);
+    }
   });
 
   it('une image qui saute toute une phase ne perd aucun événement', () => {

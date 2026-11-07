@@ -8,6 +8,7 @@ import {
   DOLL_IMPACT,
   EMPTY_IMPACT,
   GRADE,
+  TRAP_IMPACT,
   TREASURE_IMPACT,
   AMPLITUDES,
   type ImpactPreset,
@@ -65,6 +66,8 @@ export function impactFor(content: Content): ImpactPreset {
       return TREASURE_IMPACT;
     case 'doll':
       return DOLL_IMPACT;
+    case 'trap':
+      return TRAP_IMPACT;
     case 'empty':
       return EMPTY_IMPACT;
   }

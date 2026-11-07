@@ -17,6 +17,8 @@ export const DURATIONS = {
   reveal: 0.4,
   /** Pièces : vol jusqu'au compteur, après la révélation. */
   coinFlight: 0.5,
+  /** Piège : les disques repartent du compteur vers la poupée (comme le vol des pièces, jamais plus long). */
+  trapFlight: 0.5,
   /** Vide : moitié basse vide gardée à l'écran après la révélation (plus court que le vol des pièces : le vide ne doit pas être le résultat le plus long). */
   emptyHold: 0.4,
   /** Les deux moitiés de l'ancienne poupée glissent sur les côtés et disparaissent. */
@@ -29,6 +31,9 @@ export const DURATIONS = {
   /** Bulle « Dedans » après une vente : durée totale et fondu à chaque bout. */
   saleReveal: 1.2,
   saleFade: 0.15,
+  /** Bulles d'aide uniques : à l'achat d'une nouveauté et au premier piège (s). */
+  tipBuy: 2,
+  tipTrap: 2.5,
   /** Fondu de l'étiquette et du panneau. */
   labelFade: 0.12,
 } as const;
@@ -156,6 +161,40 @@ export const EMPTY_IMPACT: ImpactPreset = {
   numberScale: 1,
 };
 
+/** Piège : sobre (un « boing » et un nuage, pas de récompense) ; l'étape « sensation » l'affinera. */
+export const TRAP_IMPACT: ImpactPreset = {
+  shake: 0.03,
+  punch: 0,
+  flash: 0.05,
+  hitstop: 0,
+  particles: 6,
+  particleSize: 0.05,
+  counterKick: 0,
+  numberScale: 1.1,
+};
+
+/**
+ * Piège (fiche piege.md §3), formes simples : un ressort (anneaux empilés) sous une tête ronde jaillit de la poupée à la
+ * révélation (hauteur en hauteurs de poupée) ; `discs` disques repartent du compteur vers la poupée (sens inverse des
+ * pièces), étalés sur la part `staggerShare` de la durée ; ils arrivent tous à la fin de l'ouverture.
+ */
+export const TRAP_FX = {
+  rings: 5,
+  height: 0.5,
+  ringRadius: 0.1,
+  ringTube: 0.022,
+  headRadius: 0.11,
+  /** Balancement de la tête : amplitude (hauteurs de poupée), fréquence (Hz) et décroissance (1/s). */
+  swing: 0.08,
+  swingHz: 4,
+  swingDecay: 3,
+  discs: 6,
+  staggerShare: 0.4,
+  arcHeight: 0.8,
+  /** Éclats du nuage à l'apparition du ressort. */
+  puff: { count: 8, size: 0.16, speed: 0.5, rise: 0.4, gravity: -0.2, life: 0.7 },
+} as const;
+
 /** Trésor du cœur : le plus fort de tout le jeu, et le seul à utiliser la couleur « rare ». */
 export const TREASURE_IMPACT: ImpactPreset = {
   shake: 0.14,
@@ -245,7 +284,13 @@ export const NUMBER_POP = { startScale: 0.5, overshoot: 1.25, peakAt: 12, settle
  * (événement `coinsArrived`), puis s'efface : `popSeconds` = durée de l'apparition (rebond inclus), `fadeSeconds` =
  * durée de l'effacement, `treasureDelay` = retard du « +N » du trésor après le mot TRÉSOR (s).
  */
-export const NUMBER_HOLD = { popSeconds: 0.16, fadeSeconds: 0.25, treasureDelay: 0.35 } as const;
+export const NUMBER_HOLD = {
+  popSeconds: 0.16,
+  fadeSeconds: 0.25,
+  treasureDelay: 0.35,
+  /** Retard du « −N » du piège après le mot « Piège » (s). */
+  trapDelay: 0.15,
+} as const;
 
 /**
  * Phrases du vide : une phrase seulement sur certaines ouvertures vides (motif répété, vrai = phrase), pour qu'elle

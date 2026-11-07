@@ -1,12 +1,16 @@
 // État de la partie et règles : file, tapis, vendre / ouvrir, animations comptées en ticks.
 // Pur : aucune dépendance au rendu. L'état est un objet simple (sérialisable), modifié par `step` et `act`.
-import { DELIVERY } from '../data/balance.ts';
+import { DELIVERY, LOUPE } from '../data/balance.ts';
 import { DURATIONS, INPUT } from '../data/feel.ts';
+import { LOUPE_ID, SHOP, SHOP_VISIBLE, type ShopItem } from '../data/shop.ts';
 import { TICKS_PER_SECOND } from '../data/timing.ts';
 import { drawDoll, salePrice, type Content, type Doll } from './doll.ts';
-import { num, type Num } from './numbers.ts';
+import { num, subFloorZero, type Num } from './numbers.ts';
 
 export type Action = 'sell' | 'open';
+
+/** Toute commande du joueur : un choix (vendre, ouvrir), la loupe, ou l'achat de l'article n° 1 à 3 de la boutique. */
+export type Command = Action | 'peek' | 'buy1' | 'buy2' | 'buy3';
 
 /**
  * Effet d'un appui : `executed` (le choix commence), `held` (retenu pendant la fenêtre de lecture, joué au début du
@@ -29,7 +33,15 @@ export type Phase =
   | { kind: 'arriving'; slot: Slot; elapsed: number; duration: number }
   | { kind: 'choice'; slot: Slot }
   | { kind: 'selling'; slot: Slot; gain: Num; elapsed: number; duration: number; rushed: boolean }
-  | { kind: 'opening'; slot: Slot; elapsed: number; duration: number; rushed: boolean };
+  | {
+      kind: 'opening';
+      slot: Slot;
+      elapsed: number;
+      duration: number;
+      rushed: boolean;
+      /** Piège : argent réellement retiré, fixé à la révélation (c'est le montant affiché). */
+      loss?: Num;
+    };
 
 export interface Game {
   readonly seed: number;
@@ -47,6 +59,18 @@ export interface Game {
   readTick: number;
   /** Appui retenu pendant la fenêtre de lecture, joué au début du choix (un nouvel appui le remplace). */
   pending: Action | null;
+  /** Délai du tapis (ticks) : change avec « Tapis rapide ». */
+  beltInterval: number;
+  /** Option de mesure du simulateur : livraison immédiate si le socle et la file sont vides. Faux en jeu. */
+  instantWhenEmpty: boolean;
+  /** Identifiants (data/shop.ts) des articles achetés, dans l'ordre d'achat. */
+  purchased: string[];
+  /** Loupe : charges restantes et poupées posées depuis la dernière recharge (ne compte pas quand elle est pleine). */
+  loupe: { charges: number; counter: number };
+  /** Poupée lisible déjà regardée avec la loupe (`index:couche`) ; une autre poupée est une nouvelle poupée. */
+  peekedKey: string | null;
+  /** Vrai dès qu'un piège a été ouvert (la bulle d'aide du premier piège ne se montre qu'une fois). */
+  seenTrap: boolean;
 }
 
 /** Durée en ticks (entier ≥ 0) d'une durée en secondes. */
@@ -73,13 +97,15 @@ export function openingTimeline(kind: Content['kind']): OpeningTimeline {
       ? ticksFor(DURATIONS.coinFlight)
       : kind === 'treasure'
         ? ticksFor(DURATIONS.treasureTail)
-        : kind === 'empty'
-          ? ticksFor(DURATIONS.emptyHold)
-          : 0;
+        : kind === 'trap'
+          ? ticksFor(DURATIONS.trapFlight)
+          : kind === 'empty'
+            ? ticksFor(DURATIONS.emptyHold)
+            : 0;
   return { shake, split, reveal, tail, total: shake + split + reveal + tail };
 }
 
-export function createGame(seed: number): Game {
+export function createGame(seed: number, options: { instantWhenEmpty?: boolean } = {}): Game {
   const first: Slot = { index: 0, doll: drawDoll(seed, 0) };
   const queue: Slot[] = [];
   for (let i = 1; i <= DELIVERY.startQueue; i++) queue.push({ index: i, doll: drawDoll(seed, i) });
@@ -98,7 +124,115 @@ export function createGame(seed: number): Game {
     tick: 0,
     readTick: 0,
     pending: null,
+    beltInterval: ticksFor(DELIVERY.intervalSeconds),
+    instantWhenEmpty: options.instantWhenEmpty ?? DELIVERY.instantWhenEmpty,
+    purchased: [],
+    loupe: { charges: LOUPE.startCharges, counter: 0 },
+    peekedKey: null,
+    seenTrap: false,
   };
+}
+
+/** Clé d'une poupée posée : numéro de livraison et couche (une poupée intérieure est une autre poupée). */
+export function slotKey(slot: Slot): string {
+  return `${slot.index}:${slot.doll.layer}`;
+}
+
+/** Argent réellement retiré par un piège : l'amende, jamais plus que l'argent possédé (jamais de dette). */
+export function trapLoss(money: Num, fine: Num): Num {
+  return fine.gt(money) ? money : fine;
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Boutique et loupe (fiches progression-15-min.md §2 et loupe.md §2).
+// ---------------------------------------------------------------------------------------------------------------
+
+export function owns(game: Game, id: string): boolean {
+  return game.purchased.includes(id);
+}
+
+/** Charges maximales de la loupe : celles de base, ou celles d'un palier acheté (le plus grand). */
+export function loupeMax(game: Game): number {
+  let max: number = LOUPE.max;
+  for (const item of SHOP) {
+    if (item.change.type === 'loupeMax' && owns(game, item.id))
+      max = Math.max(max, item.change.max);
+  }
+  return max;
+}
+
+/** Poupées posées entre deux recharges : celles de base, ou celles d'un palier acheté (le plus petit). */
+export function loupeRechargeDolls(game: Game): number {
+  let dolls: number = LOUPE.rechargeDolls;
+  for (const item of SHOP) {
+    if (item.change.type === 'loupeRecharge' && owns(game, item.id)) {
+      dolls = Math.min(dolls, item.change.dolls);
+    }
+  }
+  return dolls;
+}
+
+/** Les articles non achetés montrés dans la boutique (les `SHOP_VISIBLE` premiers de la liste). */
+export function visibleShop(game: Game): ShopItem[] {
+  return SHOP.filter((item) => !owns(game, item.id)).slice(0, SHOP_VISIBLE);
+}
+
+export function canAfford(game: Game, item: ShopItem): boolean {
+  return game.money.gte(item.price);
+}
+
+/** Achète l'article visible n° `position` (0 à 2) : prix retiré, effet appliqué. Faux si rien à acheter ou trop cher. */
+export function buy(game: Game, position: number): boolean {
+  const item = visibleShop(game)[position];
+  if (item === undefined || !canAfford(game, item)) return false;
+  game.money = subFloorZero(game.money, num(item.price));
+  game.purchased.push(item.id);
+  if (item.change.type === 'beltInterval') {
+    game.beltInterval = Math.min(game.beltInterval, ticksFor(item.change.seconds));
+  }
+  return true;
+}
+
+/**
+ * Vrai si la loupe peut regarder maintenant : achetée, poupée lisible depuis au moins `minReadSeconds`, couche 1 à
+ * `LOUPE.lastPeekLayer` (le cœur ne se regarde jamais), pas déjà regardée, une charge restante.
+ */
+export function canPeek(game: Game): boolean {
+  if (!owns(game, LOUPE_ID) || game.loupe.charges <= 0) return false;
+  const slot = readableSlot(game);
+  if (slot === null || slot.doll.layer > LOUPE.lastPeekLayer) return false;
+  if (game.tick - game.readTick < ticksFor(INPUT.minReadSeconds)) return false;
+  return game.peekedKey !== slotKey(slot);
+}
+
+/** Regarde dedans : une charge en moins, la poupée lisible est marquée. Aucune phase ne change, `pending` non plus. */
+export function peek(game: Game): boolean {
+  if (!canPeek(game)) return false;
+  const slot = readableSlot(game)!;
+  game.loupe.charges--;
+  game.peekedKey = slotKey(slot);
+  return true;
+}
+
+/** Contenu immédiat de la poupée lisible si elle a été regardée, sinon null. */
+export function peekedContent(game: Game): Content | null {
+  const slot = readableSlot(game);
+  if (slot === null || game.peekedKey !== slotKey(slot)) return null;
+  return slot.doll.content;
+}
+
+/** Une poupée vient d'être posée sur le socle depuis la file : la loupe avance vers sa prochaine charge. */
+function onDollPlaced(game: Game): void {
+  if (!owns(game, LOUPE_ID)) return;
+  if (game.loupe.charges >= loupeMax(game)) {
+    game.loupe.counter = 0;
+    return;
+  }
+  game.loupe.counter++;
+  if (game.loupe.counter >= loupeRechargeDolls(game)) {
+    game.loupe.charges++;
+    game.loupe.counter = 0;
+  }
 }
 
 /** Prix de vente de la poupée posée. */
@@ -221,6 +355,28 @@ export function act(game: Game, action: Action): ActResult {
   return 'ignored';
 }
 
+/** Exécute une commande du joueur (le résultat éventuel d'un choix est ignoré : l'état suffit). */
+export function perform(game: Game, command: Command): void {
+  switch (command) {
+    case 'sell':
+    case 'open':
+      act(game, command);
+      return;
+    case 'peek':
+      peek(game);
+      return;
+    case 'buy1':
+      buy(game, 0);
+      return;
+    case 'buy2':
+      buy(game, 1);
+      return;
+    case 'buy3':
+      buy(game, 2);
+      return;
+  }
+}
+
 function finishPhase(game: Game, phase: Exclude<Phase, { kind: 'idle' | 'choice' }>): void {
   switch (phase.kind) {
     case 'arriving':
@@ -238,6 +394,8 @@ function finishPhase(game: Game, phase: Exclude<Phase, { kind: 'idle' | 'choice'
       }
       if (content.kind === 'coins' || content.kind === 'treasure') {
         game.money = game.money.add(content.amount);
+      } else if (content.kind === 'trap') {
+        game.seenTrap = true; // l'amende a déjà été retirée à la révélation
       }
       game.phase = { kind: 'idle' };
       return;
@@ -245,14 +403,17 @@ function finishPhase(game: Game, phase: Exclude<Phase, { kind: 'idle' | 'choice'
   }
 }
 
+/** Le tapis livre la prochaine poupée dans la file. */
+function deliver(game: Game): void {
+  game.beltTicks = 0;
+  game.queue.push({ index: game.nextIndex, doll: drawDoll(game.seed, game.nextIndex) });
+  game.nextIndex++;
+}
+
 function runBelt(game: Game): void {
   if (game.queue.length >= DELIVERY.queueSize) return; // file pleine : le tapis s'arrête
   game.beltTicks++;
-  if (game.beltTicks >= ticksFor(DELIVERY.intervalSeconds)) {
-    game.beltTicks = 0;
-    game.queue.push({ index: game.nextIndex, doll: drawDoll(game.seed, game.nextIndex) });
-    game.nextIndex++;
-  }
+  if (game.beltTicks >= game.beltInterval) deliver(game);
 }
 
 /** Un tick de logique (1 / TICKS_PER_SECOND seconde). */
@@ -265,14 +426,23 @@ export function step(game: Game): void {
     // La poupée intérieure d'une ouverture devient lisible au début de la révélation.
     const reveal = revealStartTick();
     if (phase.kind === 'opening' && before < reveal && phase.elapsed >= reveal) {
-      if (phase.slot.doll.content.kind === 'doll') game.readTick = game.tick;
+      const content = phase.slot.doll.content;
+      if (content.kind === 'doll') game.readTick = game.tick;
+      if (content.kind === 'trap') {
+        // Le core connaît la perte réelle à la révélation : on la retire et on la mémorise (l'interface l'affiche).
+        phase.loss = trapLoss(game.money, content.amount);
+        game.money = subFloorZero(game.money, phase.loss);
+      }
     }
     if (phase.elapsed >= phase.duration) finishPhase(game, phase);
   }
   runBelt(game);
   if (game.phase.kind === 'idle') {
+    // Option de mesure : socle et file vides -> livraison immédiate (jamais activée en jeu).
+    if (game.instantWhenEmpty && game.queue.length === 0) deliver(game);
     const next = game.queue.shift();
     if (next !== undefined) {
+      onDollPlaced(game);
       game.phase = {
         kind: 'arriving',
         slot: next,
@@ -303,7 +473,7 @@ export function approachingDoll(
   game: Game,
   cache?: { index: number; doll: Doll | null },
 ): Approaching {
-  const interval = ticksFor(DELIVERY.intervalSeconds);
+  const interval = game.beltInterval;
   let doll: Doll;
   if (cache !== undefined && cache.index === game.nextIndex && cache.doll !== null) {
     doll = cache.doll;

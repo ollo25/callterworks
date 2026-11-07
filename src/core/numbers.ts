@@ -133,3 +133,9 @@ export function formatCost(v: DecimalSource, opts: FormatOptions = {}): string {
   const units = Math.ceil(clean(d.div(step).toNumber()));
   return formatNum(step.mul(units), opts);
 }
+
+/** a − b, jamais sous zéro et sans « −0 » (Decimal peut produire −0 quand a = b). */
+export function subFloorZero(a: Num, b: Num): Num {
+  const result = a.sub(b);
+  return result.lte(0) ? num(0) : result;
+}

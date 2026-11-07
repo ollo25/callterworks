@@ -11,11 +11,17 @@
 
 - Avant la reprise (demande de l'utilisateur, 19:19) : sons jugés stridents. ingenieur-son : mesure hors ligne de la part > 4 kHz et du centroïde (plus strident : coins 47,7 % / 3733 Hz ; open 4,3 %, aigus portés par la couche carton ; shake 0,0 %, 306 Hz) ; préréglages de ton A/B/C/D (`TONE_PRESETS`, `ACTIVE_TONE` = A) sur le bus des effets, sonie égalisée à 0,04 dB près ; section « Comparer le ton général » sur tests/audio/ecoute.html. Choix de l'utilisateur en attente ; le jeu reste sur A.
 
+- developpeur, 4a : piège (couches 2 et 3, amende Decimal, `subFloorZero` contre −0), boutique (src/data/shop.ts, 4 articles : loupe 100, tapis rapide 250, recharge 400, grande 600), loupe (touche L, 3 charges), simulateur de progression (profils pose, lent, presse, marteleur ; 20 graines × 15 min). Boutique en bas à droite (cachait la file à gauche).
+
 ## Problèmes rencontrés
 
+- Relecteur 4a : 6 écarts (matériau du piège hors style, seuils du simulateur en dur, « −N » du piège faux si achat pendant l'ouverture, docs). Corrigés : perte calculée et retirée à la révélation (`phase.loss`), affichée telle quelle ; test d'achat avant/après révélation.
+
 ## Résultats mesurés
+- 4a : 203 tests. Simulateur : P0 OK (7/7 avec piège) ; P1 ÉCHEC (lent, pire graine 78,3 s) ; P2 non évalué (4b) ; P3 ÉCHEC (lent : 4:34 entre deux achats, limite 3:30) ; P4 ÉCHEC (presse 22,1 %, marteleur 41,2 %) ; P5 ÉCHEC pour pose (0,987) ; P6 OK (loupe +9,4 %) ; P7 OK. Réglages laissés à l'equilibreur après 4b (boutique complète).
 
 ## Fichiers modifiés
+- 4a : src/core/{game,doll,numbers}.ts ; src/data/{shop (nouveau),balance,feel,texts,ui,controls}.ts ; src/input/controls.ts ; src/main.ts ; src/render/{board,styleKit,openingFx,feelEvents,juice,grade}.ts ; src/ui/hud.{ts,css} ; src/sim/{progress,progressCriteria (nouveaux),strategies,run,simulate}.ts ; tests/{shop,progress (nouveaux),doll,feel,numbers}.test.ts ; docs/architecture.md, docs/environnement.md. 204 tests.
 
 ## Reprendre ici
 - Arrêt quota : 5 h à 85 % après les fiches du concepteur (aucun code de l'étape 4 écrit). Je n'ai pas lancé le developpeur : la tâche 4a est grosse et dépasserait 90 % en cours de route.

@@ -210,3 +210,85 @@
   border-radius: 45% 45% 40% 40% / 55% 55% 45% 45%;
   flex: none;
 }
+
+/* Boutique (en bas à droite : à gauche elle cacherait la file de poupées) : carte achetable = contour plein ET texte « Acheter N » ; trop chère = contour fin ET « encore N ». */
+.hud .shop {
+  position: absolute;
+  right: 24px;
+  bottom: 28px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.hud button.card {
+  width: var(--shop-width);
+  height: auto;
+  min-height: var(--shop-height);
+  padding: 6px 12px;
+  align-items: flex-start;
+  text-align: left;
+  gap: 2px;
+  border-width: 2px;
+  box-shadow: none;
+  font-weight: 400;
+}
+.hud button.card.affordable {
+  border-width: 5px;
+  padding: 3px 9px;
+}
+.hud button.card .name {
+  font-size: var(--fs-shop-name);
+  font-weight: 700;
+}
+.hud button.card .effect {
+  font-size: var(--fs-shop-effect);
+}
+.hud button.card .price {
+  font-size: var(--fs-shop-price);
+  font-weight: 700;
+}
+
+/* Loupe : à gauche de « Vendre ». */
+.hud button.peek {
+  position: absolute;
+  right: 100%;
+  margin-right: 20px;
+  width: var(--peek-width);
+  font-size: var(--fs-peek);
+  white-space: nowrap;
+}
+
+/* Poupée regardée à la loupe : la ligne du contenu est encadrée, les autres sont barrées. */
+.hud .inside li.peek-hit {
+  outline: 2px solid var(--ui-border);
+  outline-offset: 3px;
+  font-weight: 700;
+}
+.hud .inside li.peek-miss {
+  text-decoration: line-through;
+}
+
+/* Piège : le mot au-dessus, le montant perdu (signe moins) sur fond « danger ». */
+.hud .float.trap-word {
+  top: var(--trap-word-top);
+}
+/* Montant perdu (« −N ») : sous le mot, au-dessus du ressort. */
+.hud .float.loss {
+  top: var(--trap-amount-top);
+  background: var(--danger);
+}
+
+/* Bulle d'aide unique (achat d'une nouveauté, premier piège). */
+.hud .tip {
+  position: absolute;
+  left: 50%;
+  bottom: 104px;
+  transform: translateX(-50%);
+  font-size: var(--fs-tip);
+  font-weight: 600;
+  opacity: 0;
+  white-space: nowrap;
+  animation-name: hud-bubble;
+  animation-timing-function: linear;
+  animation-fill-mode: both;
+}

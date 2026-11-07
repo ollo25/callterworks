@@ -26,6 +26,8 @@ export interface StyleKit {
   readonly pedestal: Material;
   readonly belt: Material;
   readonly coin: Material;
+  /** Piège (ressort et tête) : surface des pièces, couleur « danger » du style. */
+  readonly trap: Material;
   /** Contour des poupées (coque inversée poussée le long des normales) ; null sans contour. */
   readonly dollOutline: Material | null;
   /** Contour du décor (coque inversée unie, agrandie) ; null sans contour. */
@@ -141,6 +143,7 @@ export function createStyleKit(style: StyleSpec): StyleKit {
     color: palette.coin,
     bumpMap: bumpCopy(BUMP_REPEAT.coin),
   });
+  const trap = material({ ...surfaces.coin, bump: 0 }, { color: palette.danger });
 
   let dollOutline: Material | null = null;
   let worldOutline: Material | null = null;
@@ -168,6 +171,7 @@ export function createStyleKit(style: StyleSpec): StyleKit {
     pedestal,
     belt,
     coin,
+    trap,
     dollOutline,
     worldOutline,
     dispose(): void {
