@@ -1,0 +1,1 @@
+- [Méthode des fiches](methode-fiches.md) — seuils par couche, perte d'une règle simple, trilemme profondeur/gros lot/couche, tapis ≈ vitesse de l'optimale, priorité des critères

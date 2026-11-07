@@ -1,25 +1,58 @@
-// Point d'entrée : crée la scène et lance la boucle (logique à pas fixe, rendu limité par pacing).
+// Point d'entrée : crée la partie, la scène et l'interface, puis lance la boucle
+// (logique à pas fixe, rendu limité par pacing).
 import { advance, createClock } from './core/clock.ts';
+import { act, createGame, step, type Action } from './core/game.ts';
+import { SEED_PARAM } from './data/controls.ts';
 import {
   DEBUG_PARAM,
   FRAME_INTERVAL_TOLERANCE_MS,
   FRAME_LIMIT,
   INACTIVE_FPS,
 } from './data/graphics.ts';
+import { bindControls } from './input/controls.ts';
 import { pace } from './platform/pacing.ts';
+import { createBoard } from './render/board.ts';
 import { createScene } from './render/scene.ts';
+import { createHud } from './ui/hud.ts';
 
 const container = document.getElementById('app');
 if (container === null) throw new Error('Élément #app introuvable');
 
+const params = new URLSearchParams(location.search);
+
+/** Graine de la partie : `?seed=N` rejoue la même partie, sinon tirage au hasard au lancement. */
+function readSeed(): number {
+  const raw = params.get(SEED_PARAM);
+  if (raw !== null) {
+    const value = Number(raw);
+    if (Number.isInteger(value) && value >= 0 && value < 2 ** 32) return value;
+    console.warn(`Paramètre ?${SEED_PARAM}=${raw} ignoré : entier de 0 à 2^32 − 1 attendu.`);
+  }
+  return Math.floor(Math.random() * 2 ** 32);
+}
+
+const seed = readSeed();
+const game = createGame(seed);
 const kit = createScene(container);
+const board = createBoard(kit.scene, kit.camera);
 const clock = createClock();
 
-// Mode debug (/?debug) : expose les compteurs du rendu (appels de rendu, mémoire) aux outils de mesure.
-if (new URLSearchParams(location.search).has(DEBUG_PARAM)) {
+// Les actions du joueur (clavier, boutons) attendent le prochain tick : la logique reste à pas fixe.
+let pendingAction: Action | null = null;
+const request = (action: Action): void => {
+  // Hors phase de choix, l'action est perdue tout de suite (rien n'est mémorisé pour plus tard).
+  if (game.phase.kind === 'choice') pendingAction = action;
+};
+bindControls(window, request);
+const hud = createHud(container, request);
+
+// Mode debug (/?debug) : expose les compteurs du rendu et la partie aux outils de mesure.
+if (params.has(DEBUG_PARAM)) {
   (window as unknown as { __matriochka: unknown }).__matriochka = {
     info: kit.renderer.info,
     clock,
+    game,
+    seed,
   };
 }
 
@@ -41,9 +74,15 @@ function frame(now: number): void {
   nextDue = pacing.nextDue;
   if (!pacing.draw) return;
   advance(clock, (now - last) / 1000, () => {
-    // Aucune règle de jeu pour l'instant : la logique arrive à l'étape 1.
+    if (pendingAction !== null) {
+      act(game, pendingAction); // sans effet pendant une animation : rien n'est mémorisé
+      pendingAction = null;
+    }
+    step(game);
   });
   last = now;
+  board.update(game, clock.alpha);
+  hud.update(game);
   kit.render(clock.alpha);
 }
 requestAnimationFrame(frame);

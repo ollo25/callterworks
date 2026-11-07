@@ -1,0 +1,338 @@
+// Interface HTML par-dessus le canvas : compteur, infos de la poupée posée, boutons, file, bulle d'après-vente.
+// Lit l'état, ne le modifie pas (sauf par les actions qu'elle renvoie via `onAction`).
+// Textes dans data/texts.ts, tailles dans data/ui.ts, durées dans data/feel.ts.
+import './hud.css';
+import {
+  coinBounds,
+  contentOdds,
+  dollHeight,
+  salePrice,
+  treasureBounds,
+  type Content,
+} from '../core/doll.ts';
+import {
+  openingTimeline,
+  slotPrice,
+  ticksFor,
+  type Action,
+  type Game,
+  type Slot,
+} from '../core/game.ts';
+import { formatNum } from '../core/numbers.ts';
+import { DELIVERY, MAX_LAYER, NOTES } from '../data/balance.ts';
+import { DURATIONS } from '../data/feel.ts';
+import { PALETTE } from '../data/palette.ts';
+import { TEXTS } from '../data/texts.ts';
+import { TICKS_PER_SECOND } from '../data/timing.ts';
+import { UI_BAR, UI_BUBBLE, UI_FLOAT, UI_SIZES } from '../data/ui.ts';
+
+export interface Hud {
+  update(game: Game): void;
+  dispose(): void;
+}
+
+function el<K extends keyof HTMLElementTagNameMap>(
+  tag: K,
+  className?: string,
+  text?: string,
+): HTMLElementTagNameMap[K] {
+  const node = document.createElement(tag);
+  if (className !== undefined) node.className = className;
+  if (text !== undefined) node.textContent = text;
+  return node;
+}
+
+function cssColor(hex: number): string {
+  return `#${hex.toString(16).padStart(6, '0')}`;
+}
+
+function percent(p: number): string {
+  return `${Math.round(p * 100)} %`;
+}
+
+/** Secondes avec une décimale et une virgule (« 2,1 »). */
+function seconds(ticks: number): string {
+  return (Math.max(0, ticks) / TICKS_PER_SECOND).toFixed(1).replace('.', ',');
+}
+
+function noteDots(note: number): string {
+  return TEXTS.dotFull.repeat(note) + TEXTS.dotEmpty.repeat(NOTES.length - note);
+}
+
+export function createHud(container: HTMLElement, onAction: (action: Action) => void): Hud {
+  const root = el('div', 'hud');
+  const vars: Record<string, string> = {
+    '--ui-text': cssColor(PALETTE.uiText),
+    '--ui-panel': cssColor(PALETTE.uiPanel),
+    '--ui-border': cssColor(PALETTE.uiBorder),
+    '--ui-button': cssColor(PALETTE.uiButton),
+    '--ui-button-disabled': cssColor(PALETTE.uiButtonDisabled),
+    '--ui-bar': cssColor(PALETTE.uiBar),
+    '--ui-doll': cssColor(PALETTE.uiDoll),
+    '--fs-counter': `${UI_SIZES.counterFont}px`,
+    '--fs-label': `${UI_SIZES.labelFont}px`,
+    '--fs-panel': `${UI_SIZES.panelFont}px`,
+    '--fs-status': `${UI_SIZES.statusFont}px`,
+    '--fs-button': `${UI_SIZES.buttonFont}px`,
+    '--fs-button-sub': `${UI_SIZES.buttonSubFont}px`,
+    '--fs-float': `${UI_SIZES.floatFont}px`,
+    '--fs-treasure': `${UI_SIZES.treasureFont}px`,
+    '--fs-bubble': `${UI_SIZES.bubbleFont}px`,
+    '--fs-wait': `${UI_SIZES.waitFont}px`,
+    '--button-width': `${UI_SIZES.buttonWidth}px`,
+    '--button-height': `${UI_SIZES.buttonHeight}px`,
+    '--bar-width': `${UI_BAR.width}px`,
+    '--bar-height': `${UI_BAR.height}px`,
+    '--label-fade': `${DURATIONS.labelFade}s`,
+  };
+  for (const [name, value] of Object.entries(vars)) root.style.setProperty(name, value);
+
+  const counter = el('div', 'counter panel');
+  const counterValue = el('span');
+  counter.append(`${TEXTS.counter} : `, counterValue);
+
+  const label = el('div', 'label panel fade off');
+  const noteLine = el('div', 'note');
+  const layerLine = el('div', 'layer');
+  label.append(noteLine, layerLine);
+
+  const wait = el('div', 'wait panel fade off');
+
+  const inside = el('div', 'inside panel fade off');
+  const list = el('ul');
+  inside.append(el('h2', undefined, TEXTS.inside), list);
+
+  const queue = el('div', 'queue panel');
+  const queueText = el('div');
+  const bar = el('div', 'bar');
+  const fill = el('div', 'fill');
+  bar.append(fill);
+  const nextText = el('div');
+  queue.append(queueText, bar, nextText);
+
+  const actions = el('div', 'actions');
+  const sellButton = el('button');
+  const openButton = el('button');
+  for (const [button, action] of [
+    [sellButton, 'sell'],
+    [openButton, 'open'],
+  ] as const) {
+    button.type = 'button';
+    button.tabIndex = -1; // jamais focalisé : Espace ne doit pas cliquer deux fois
+    button.addEventListener('mousedown', (e) => e.preventDefault());
+    button.addEventListener('click', () => onAction(action));
+  }
+  actions.append(sellButton, openButton);
+
+  root.append(counter, label, wait, inside, queue, actions);
+
+  // Animations des textes qui jaillissent et de la bulle : instants et montée viennent de data/ (les pourcentages
+  // d'un @keyframes ne peuvent pas être des variables CSS, on écrit donc la règle ici).
+  const fadePercent = (DURATIONS.saleFade / DURATIONS.saleReveal) * 100;
+  const keyframes = el('style');
+  keyframes.textContent = `
+@keyframes hud-rise {
+  0% { opacity: 0; transform: translate(-50%, 0); }
+  ${UI_FLOAT.riseVisibleAt}% { opacity: 1; }
+  100% { opacity: 0; transform: translate(-50%, -${UI_FLOAT.risePx}px); }
+}
+@keyframes hud-hold {
+  0% { opacity: 0; transform: translate(-50%, 0); }
+  ${UI_FLOAT.holdVisibleAt}%, ${UI_FLOAT.holdFadeFrom}% { opacity: 1; transform: translate(-50%, 0); }
+  100% { opacity: 0; transform: translate(-50%, 0); }
+}
+@keyframes hud-bubble {
+  0% { opacity: 0; }
+  ${fadePercent}%, ${100 - fadePercent}% { opacity: 1; }
+  100% { opacity: 0; }
+}`;
+  root.append(keyframes);
+  container.append(root);
+
+  // Dernières valeurs écrites : on ne touche au DOM que si elles changent.
+  const shown = { money: '', slotKey: '', fill: -1, queue: '', next: '', wait: '' };
+  let buttonSignature = '';
+  let lastPhase: Game['phase'] | null = null;
+
+  function setVisible(node: HTMLElement, visible: boolean): void {
+    node.classList.toggle('off', !visible);
+  }
+
+  /** Remplit l'étiquette et le panneau « Dedans » pour cette poupée (seulement si elle change). */
+  function setInfo(slot: Slot): void {
+    const key = `${slot.index}:${slot.doll.layer}`;
+    if (key === shown.slotKey) return;
+    shown.slotKey = key;
+    const { layer, note } = slot.doll;
+    noteLine.textContent = `${NOTES[note - 1]!.name} ${noteDots(note)}`;
+    layerLine.textContent =
+      layer >= MAX_LAYER ? TEXTS.layerCore : `${TEXTS.layer} ${layer} / ${MAX_LAYER}`;
+    const odds = contentOdds(layer);
+    const lines: string[] = [];
+    if (odds.doll > 0) {
+      const name = layer === MAX_LAYER - 1 ? TEXTS.heartRow : TEXTS.dollRow;
+      const low = formatNum(salePrice(layer + 1, 1));
+      const high = formatNum(salePrice(layer + 1, NOTES.length));
+      lines.push(
+        `${TEXTS.iconDoll} ${name} — ${percent(odds.doll)} — ${TEXTS.worth} ${low} ${TEXTS.to} ${high}`,
+      );
+    }
+    if (odds.treasure > 0) {
+      const t = treasureBounds();
+      lines.push(
+        `${TEXTS.iconTreasure} ${TEXTS.treasureRow} — ${percent(odds.treasure)} — ${formatNum(t.min)} ${TEXTS.to} ${formatNum(t.max)}`,
+      );
+    }
+    const coins = coinBounds(layer);
+    lines.push(
+      `${TEXTS.iconCoins} ${TEXTS.coinsRow} — ${percent(odds.coins)} — ${formatNum(coins.min)} ${TEXTS.to} ${formatNum(coins.max)}`,
+    );
+    lines.push(`${TEXTS.iconEmpty} ${TEXTS.emptyRow} — ${percent(odds.empty)}`);
+    list.replaceChildren(...lines.map((text) => el('li', undefined, text)));
+  }
+
+  function setButtons(slot: Slot | null): void {
+    const enabled = slot !== null;
+    const price = slot === null ? '' : formatNum(slotPrice(slot));
+    const signature = `${enabled}|${price}`;
+    if (signature === buttonSignature) return;
+    buttonSignature = signature;
+    const sellMain = enabled ? `[${TEXTS.keySell}] ${TEXTS.sell} ${price}` : TEXTS.busy;
+    const openMain = enabled ? `[${TEXTS.keyOpen}] ${TEXTS.open}` : TEXTS.busy;
+    const openSub = enabled ? `${TEXTS.giveUp} ${price}` : '';
+    sellButton.replaceChildren(el('span', undefined, sellMain));
+    openButton.replaceChildren(el('span', undefined, openMain), el('span', 'sub', openSub));
+    sellButton.disabled = !enabled;
+    openButton.disabled = !enabled;
+  }
+
+  function spawnFloat(
+    text: string,
+    delayTicks: number,
+    durationSeconds: number,
+    options: { hold?: boolean; treasure?: boolean } = {},
+  ): void {
+    const classes = ['float', 'panel'];
+    if (options.hold === true) classes.push('hold');
+    if (options.treasure === true) classes.push('treasure');
+    const node = el('div', classes.join(' '), text);
+    node.style.animationDelay = `${delayTicks / TICKS_PER_SECOND}s`;
+    node.style.animationDuration = `${durationSeconds}s`;
+    node.addEventListener('animationend', () => node.remove());
+    root.append(node);
+  }
+
+  /** Bulle « Dedans : … » : seulement le contenu immédiat de la poupée vendue. */
+  function spawnBubble(content: Content): void {
+    for (const old of root.querySelectorAll('.bubble')) old.remove();
+    const bubble = el('div', 'bubble panel');
+    let text: string;
+    if (content.kind === 'doll') {
+      const inner = content.doll;
+      const height = dollHeight(inner.layer) * UI_BUBBLE.pxPerUnit;
+      const silhouette = el('div', 'silhouette');
+      silhouette.style.height = `${height}px`;
+      silhouette.style.width = `${height * UI_BUBBLE.widthRatio}px`;
+      bubble.append(silhouette);
+      const price = formatNum(salePrice(inner.layer, inner.note));
+      text = `${TEXTS.bubbleInside} ${TEXTS.bubbleDollArticle} ${NOTES[inner.note - 1]!.name} (${price})`;
+    } else if (content.kind === 'coins') {
+      text = `${TEXTS.bubbleInside} ${formatNum(content.amount)} ${TEXTS.bubbleCoins}`;
+    } else if (content.kind === 'treasure') {
+      text = `${TEXTS.bubbleInside} ${TEXTS.treasureFloat} ${formatNum(content.amount)}`;
+    } else {
+      text = `${TEXTS.bubbleInside} ${TEXTS.bubbleEmpty}`;
+    }
+    bubble.append(el('span', undefined, text));
+    bubble.style.animationDuration = `${DURATIONS.saleReveal}s`;
+    bubble.addEventListener('animationend', () => bubble.remove());
+    root.append(bubble);
+  }
+
+  function onPhaseChange(game: Game): void {
+    const phase = game.phase;
+    if (phase.kind === 'selling') {
+      spawnFloat(`+${formatNum(phase.gain)}`, 0, DURATIONS.floatText);
+      spawnBubble(phase.slot.doll.content);
+    } else if (phase.kind === 'opening') {
+      const content = phase.slot.doll.content;
+      const tl = openingTimeline(content.kind);
+      const delay = tl.shake + tl.split;
+      if (content.kind === 'coins') {
+        spawnFloat(`+${formatNum(content.amount)}`, delay, DURATIONS.floatText);
+      } else if (content.kind === 'treasure') {
+        spawnFloat(TEXTS.treasureFloat, delay, DURATIONS.treasureText, {
+          hold: true,
+          treasure: true,
+        });
+        spawnFloat(
+          `+${formatNum(content.amount)}`,
+          delay + ticksFor(DURATIONS.treasureText),
+          DURATIONS.floatText,
+          { treasure: true },
+        );
+      } else if (content.kind === 'empty') {
+        spawnFloat(TEXTS.empty, delay, (tl.reveal + tl.tail) / TICKS_PER_SECOND, { hold: true });
+      }
+    }
+  }
+
+  function update(game: Game): void {
+    const money = formatNum(game.money);
+    if (money !== shown.money) {
+      shown.money = money;
+      counterValue.textContent = money;
+    }
+    if (game.phase !== lastPhase) {
+      lastPhase = game.phase;
+      onPhaseChange(game);
+    }
+
+    // Étiquette et panneau : visibles pour la poupée qui arrive ou posée, cachés dès qu'on agit.
+    const phase = game.phase;
+    const shownSlot = phase.kind === 'arriving' || phase.kind === 'choice' ? phase.slot : null;
+    if (shownSlot !== null) setInfo(shownSlot);
+    setVisible(label, shownSlot !== null);
+    setVisible(inside, shownSlot !== null);
+
+    // Socle vide : temps avant la prochaine poupée (le tapis tourne, la file est vide).
+    const interval = ticksFor(DELIVERY.intervalSeconds);
+    const toBelt = interval - game.beltTicks;
+    if (phase.kind === 'idle') {
+      const text = `${TEXTS.nextIn} ${seconds(toBelt + ticksFor(DURATIONS.deliver))} ${TEXTS.secondsUnit}`;
+      if (text !== shown.wait) {
+        shown.wait = text;
+        wait.textContent = text;
+      }
+    }
+    setVisible(wait, phase.kind === 'idle');
+
+    setButtons(phase.kind === 'choice' ? phase.slot : null);
+
+    const full = game.queue.length >= DELIVERY.queueSize;
+    const queueLabel = full
+      ? TEXTS.queueFull
+      : `${TEXTS.queue} ${game.queue.length}/${DELIVERY.queueSize}`;
+    if (queueLabel !== shown.queue) {
+      shown.queue = queueLabel;
+      queueText.textContent = queueLabel;
+    }
+    const nextLabel = full ? '' : `${TEXTS.nextShort} : ${seconds(toBelt)} ${TEXTS.secondsUnit}`;
+    if (nextLabel !== shown.next) {
+      shown.next = nextLabel;
+      nextText.textContent = nextLabel;
+    }
+    const width = Math.round((full ? 0 : game.beltTicks / interval) * UI_BAR.width);
+    if (width !== shown.fill) {
+      shown.fill = width;
+      fill.style.width = `${width}px`;
+    }
+  }
+
+  return {
+    update,
+    dispose(): void {
+      root.remove();
+    },
+  };
+}

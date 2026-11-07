@@ -1,4 +1,4 @@
-// Scène 3D vide : fond, sol, lumière principale avec ombre douce, lumière d'ambiance, caméra.
+// Scène 3D : fond, sol, lumière principale avec ombre douce, lumière d'ambiance, caméra (le plateau s'y ajoute).
 // Lit des réglages (data/) ; ne modifie jamais l'état du jeu.
 import {
   Color,
@@ -16,6 +16,8 @@ import { PALETTE } from '../data/palette.ts';
 
 export interface SceneKit {
   readonly renderer: WebGLRenderer;
+  readonly scene: Scene;
+  readonly camera: PerspectiveCamera;
   /** Redessine la scène (alpha = fraction de tick, pour l'interpolation des futurs objets animés). */
   render(alpha: number): void;
   /** Libère tout : géométries, matériaux, ombres, rendu, écouteurs et canvas. */
@@ -74,6 +76,8 @@ export function createScene(container: HTMLElement): SceneKit {
 
   return {
     renderer,
+    scene,
+    camera,
     render(): void {
       renderer.render(scene, camera);
     },

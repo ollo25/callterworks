@@ -1,8 +1,14 @@
 # Mémoire developpeur (Matriochka)
 
 - Three 0.186 : `PCFSoftShadowMap` supprimé ; utiliser `PCFShadowMap` + `light.shadow.radius`.
-- Outil Write : paramètre `file_path` (pas `path`) ; Write fonctionne avec accents, pas de heredoc.
+- Outil Write : paramètre `file_path` (pas `path`) ; Write fonctionne avec accents, pas de heredoc. Pas de python dans Bash (introuvable) : utiliser sed ou Edit.
 - Playwright MCP n'écrit les captures que dans le dossier du projet (`.playwright-mcp/`, ignoré par git).
 - Serveur Vite lancé en arrière-plan : le fermer à la fin (netstat -ano pour le PID, taskkill //PID n //F).
-- `npx prettier --check .` échoue sur les .md du kit (.claude/, CLAUDE.md, docs/) : pas des fichiers de code, ne pas les reformater sans accord.
+- `npx prettier --check .` : passe en entier à l'étape 1 ; lancer `prettier --write` sur mes fichiers avant de conclure.
 - Méthode qui a marché : `git rm` par liste explicite, puis réécrire les fichiers gardés ; `npm install --package-lock-only` après renommage du paquet.
+- Étape 1 : tests d'abord (3 fichiers core), puis code ; les 88 tests sont passés du premier coup. Vérifier le rendu avec `browser_run_code_unsafe` (captures `clip` en boucle + `page.evaluate` sur `window.__matriochka.game` via `?debug`).
+- Crédit d'argent à la fin de l'animation (core), pas à l'action : l'UI n'a pas besoin d'un compteur « affiché » séparé.
+- Écran 1280×800 : 1 unité de scène ≈ 95 px au socle ; la file de 3 doit tenir entre x = −6 et −2 (sinon la 3e sort de l'écran).
+- Après `prettier --write`, l'outil prévient que les fichiers ont changé : c'est mon propre formatage, pas un tiers.
+- Révision 1 : modifier un fichier avec `node -e` (pas de backticks dans le texte : bash les exécute) ou l'outil Edit ; vérifier ensuite par grep.
+- Poupée en approche : position = ligne droite du bord gauche à la place libre, passée dans le même lissage que la file (pas de saut quand la file change).

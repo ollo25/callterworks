@@ -70,6 +70,13 @@ Une information non vérifiée n'a rien à faire ici : elle va dans « À vérif
 - `npm uninstall @dimforge/rapier3d-compat` a réussi ; `package-lock.json` garde `@dimforge/rapier3d-compat` 0.12.0 comme dépendance imbriquée de `@types/three` (types seulement). `npm audit` signale une alerte modérée (minimatch via eslint 10), antérieure à l'étape ; non traitée.
 - Dans l'outil Bash des agents, `npx vite --port 5199 --strictPort` lancé en arrière-plan sert la page ; Playwright (plugin) la charge : 1 appel de rendu (`renderer.info.render.calls`), aucune erreur console (après ajout d'une icône `data:,` : sans elle, `/favicon.ico` renvoie 404). Les captures Playwright doivent être écrites dans le dossier du projet (`.playwright-mcp/`).
 
+## Étape 1 (2026-11-07, branche matriochka)
+
+- `npm test` (88), `npm run lint`, `npx tsc`, `npm run build` (avertissement : fichier JS de 614 kB > 500 kB), `npx prettier --check .` et `npm run sim` (≈ 1,3 s, Node v24.22.1) passent sous Windows (lancés par l'agent développeur).
+- `LatheGeometry`, `CircleGeometry`, `TorusGeometry` et `mergeGeometries` (`three/examples/jsm/utils/BufferGeometryUtils.js`, types dans `@types/three`) fonctionnent avec three 0.186.1 : fusion lathe + disque vérifiée à l'écran (Chrome via Playwright).
+- Playwright (plugin) : `browser_run_code_unsafe` avec `page.keyboard.press`, `page.screenshot({ clip })` et `page.evaluate` pilote la page ; une capture prend ≈ 25 à 50 ms de jeu (1 à 2 ticks), donc une ouverture de 20 ticks se découpe en ≈ 16 à 40 captures. Un `python`/`python3` lancé depuis l'outil Bash affiche « Python est introuvable » (raccourci du Microsoft Store) : ne pas compter dessus.
+- Mesure de rendu à l'étape 1 : 21 appels au repos, 23 au plus pendant une ouverture avec pièces, mémoire three stable (8 géométries, 3 textures), 60 i/s demandés (rAF à ≈ 160 Hz sur la machine, rendu limité par `pace`).
+
 ## Réglages faits
 
 - 2026-10-26 : `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` exécuté dans PowerShell. Avant, `npm` échouait (« l'exécution de scripts est désactivée »). Après, `npm -v` fonctionne.

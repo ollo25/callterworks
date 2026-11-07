@@ -1,0 +1,8 @@
+- Phase 'idle' dure 1 tick (le tick la remplace par 'arriving') : attendre 'arriving', jamais 'idle'.
+- Les touches sont prises au tick suivant : après press, attendre ~120 ms avant de lire game.phase.
+- `?debug` expose window.__matriochka {info, clock, game, seed} ; info.render.frame donne les i/s.
+- Playwright MCP : run_code_unsafe + page.screenshot jpeg en boucle dans .playwright-mcp/ puis Pillow (python OK via Git Bash sur cette machine) ; ~37 captures/s à 1280x720.
+- Seed de test GIF étape 1 : ?seed=42 (ouvrir -> poupée, ouvrir -> vide, vendre une Superbe). Scan de graines : node script .mts important src/core/doll.ts.
+- Arrêt de Vite : netstat -ano | grep :PORT puis taskkill //PID //F //T.
+- Politique optimale pilotée depuis le DOM (sans ?debug) : lire .label .note/.layer, dispatch KeyboardEvent code Space/ArrowLeft sur window ; captures Node en boucle ≈ 29/s à 1280x720.
+- Mesures en page : page.evaluate + rAF + window.__matriochka (80 s d'un coup) ; Pillow : quantize(128) + 1 image sur 2 donne un GIF de 1,3 Mo.

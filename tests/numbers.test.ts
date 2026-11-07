@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatCost, formatNum, num } from '../src/core/numbers.ts';
+import { formatCost, formatNum, num, roundHalfUp } from '../src/core/numbers.ts';
 
 // U+00A0 (espace insécable)
 const S = ' ';
@@ -91,5 +91,20 @@ describe('formatCost (arrondi au supérieur)', () => {
       }
     }
     expect(equalShown).toBeGreaterThan(100);
+  });
+});
+
+describe('roundHalfUp', () => {
+  it.each<[number, number]>([
+    [7.5, 8],
+    [7.49, 7],
+    [7.51, 8],
+    [0.5, 1],
+    [0.49, 0],
+    [8, 8],
+    [16.875, 17],
+    [0, 0],
+  ])('%s -> %s', (input, expected) => {
+    expect(roundHalfUp(num(input)).eq(expected)).toBe(true);
   });
 });

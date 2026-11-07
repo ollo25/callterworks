@@ -1,0 +1,176 @@
+/* Interface par-dessus le canvas. Couleurs et tailles viennent de variables posées par hud.ts (data/palette.ts, data/ui.ts). */
+.hud {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  color: var(--ui-text);
+  font-family: system-ui, 'Segoe UI', Roboto, sans-serif;
+  user-select: none;
+}
+
+.hud .panel {
+  background: var(--ui-panel);
+  border: 2px solid var(--ui-border);
+  border-radius: 8px;
+  padding: 8px 14px;
+}
+
+.hud .counter {
+  position: absolute;
+  top: 16px;
+  left: 20px;
+  font-size: var(--fs-counter);
+  font-weight: 700;
+}
+
+.hud .label {
+  position: absolute;
+  top: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  text-align: center;
+  font-size: var(--fs-label);
+  min-width: 260px;
+}
+.hud .label .note {
+  font-weight: 700;
+}
+
+.hud .inside {
+  position: absolute;
+  top: 26%;
+  right: 24px;
+  width: 340px;
+  font-size: var(--fs-panel);
+  line-height: 1.35;
+}
+.hud .inside h2 {
+  margin: 0 0 6px;
+  font-size: var(--fs-panel);
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+.hud .inside ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.hud .inside li {
+  margin: 6px 0;
+}
+
+.hud .queue {
+  position: absolute;
+  left: 24px;
+  top: 64%;
+  font-size: var(--fs-status);
+}
+.hud .queue .bar {
+  margin-top: 4px;
+  width: var(--bar-width);
+  height: var(--bar-height);
+  border: 1px solid var(--ui-border);
+  background: var(--ui-panel);
+}
+.hud .queue .fill {
+  height: 100%;
+  width: 0;
+  background: var(--ui-bar);
+}
+
+.hud .actions {
+  position: absolute;
+  bottom: 28px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 24px;
+}
+.hud button {
+  pointer-events: auto;
+  width: var(--button-width);
+  height: var(--button-height);
+  background: var(--ui-button);
+  color: var(--ui-text);
+  border: 3px solid var(--ui-border);
+  border-radius: 10px;
+  font: inherit;
+  font-size: var(--fs-button);
+  font-weight: 700;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  line-height: 1.15;
+}
+.hud button .sub {
+  font-size: var(--fs-button-sub);
+  font-weight: 400;
+}
+.hud button:disabled {
+  background: var(--ui-button-disabled);
+  border-style: dashed;
+  cursor: default;
+}
+
+.hud .float {
+  position: absolute;
+  left: 50%;
+  top: 40%;
+  font-size: var(--fs-float);
+  font-weight: 800;
+  opacity: 0;
+  white-space: nowrap;
+  animation-name: hud-rise;
+  animation-timing-function: ease-out;
+  animation-fill-mode: both;
+}
+.hud .float.hold {
+  animation-name: hud-hold;
+}
+
+/* Étiquette et panneau : fondu à l'apparition et à la disparition (durée = DURATIONS.labelFade). */
+.hud .fade {
+  transition: opacity var(--label-fade) linear;
+}
+.hud .fade.off {
+  opacity: 0;
+}
+.hud .wait {
+  position: absolute;
+  top: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  font-size: var(--fs-wait);
+  font-weight: 700;
+}
+.hud .float.treasure {
+  font-size: var(--fs-treasure);
+  font-weight: 900;
+}
+
+/* Bulle « Dedans » après une vente. */
+.hud .bubble {
+  position: absolute;
+  left: calc(50% + 130px);
+  top: 46%;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: var(--fs-bubble);
+  font-weight: 600;
+  opacity: 0;
+  white-space: nowrap;
+  animation-name: hud-bubble;
+  animation-timing-function: linear;
+  animation-fill-mode: both;
+}
+.hud .silhouette {
+  background: var(--ui-doll);
+  border: 2px solid var(--ui-border);
+  border-radius: 45% 45% 40% 40% / 55% 55% 45% 45%;
+  flex: none;
+}

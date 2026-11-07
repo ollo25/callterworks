@@ -24,6 +24,11 @@ export function num(v: DecimalSource): Num {
   return Decimal.fromValue(v);
 }
 
+/** Arrondi à l'entier, moitié vers le haut (7,5 → 8). */
+export function roundHalfUp(n: Num): Num {
+  return n.add(0.5).floor();
+}
+
 /** Chaîne de sauvegarde (relue par numFromString). */
 export function numToString(n: Num): string {
   return n.toString();
