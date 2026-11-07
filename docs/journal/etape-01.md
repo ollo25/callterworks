@@ -41,4 +41,4 @@ core : poupée, tirage à graine, vendre / ouvrir, argent en Decimal ; data : pr
 
 ## Reprendre ici
 - Quota à la fin : 5 h 88 %, 7 j 21 % (remise à zéro du 5 h à 03:20, heure de Paris).
-- État : étape 1 commitée, tests verts. Reste : 2e passage du `joueur-critique` sur la révision 1 (ses 3 problèmes à traiter ou à reporter), puis l'étape 2 [HUMAIN] (l'artiste propose 3 ou 4 styles, puis arrêt pour le choix).
+- État : étape 1 commitée (872a39d), tests verts. Reste : 2e passage du `joueur-critique` sur la révision 1 (ses 3 problèmes à traiter ou à reporter), puis l'étape 2 [HUMAIN] (l'artiste propose 3 ou 4 styles, puis arrêt pour le choix).
