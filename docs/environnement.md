@@ -103,3 +103,10 @@ Une information non vérifiée n'a rien à faire ici : elle va dans « À vérif
 
 - 2026-10-26 : pendant l'étape 1, un programme non identifié a réécrit `src/core/numbers.ts`, `tests/numbers.test.ts` et `docs/decisions.md` (`\u00A0` remplacé par le caractère, fins de ligne CRLF). Disparu ensuite. Si ça revient : vérifier quels éditeurs sont ouverts sur le dossier.
 - Origine et utilité du dépôt Git de C:\Users\User (`git -C $env:USERPROFILE remote -v` et `git -C $env:USERPROFILE log --oneline -5`). Décision de le garder ou non : à l'utilisateur.
+
+## Étape 2, propositions de style (2026-11-07, branche matriochka)
+
+- `?style=1..4` (ou l'identifiant `bois`, `papier`, `laque`, `argile`) choisit un style d'essai ; sans paramètre : gris de l'étape 1. Vérifié en chargeant `npx vite --port 5199 --strictPort` dans Playwright 1280×720, `?debug&seed=8` : 0 erreur console par style ; `laque` (matière `MeshPhysicalMaterial`) affiche un avertissement du compilateur de shaders (X4122, pilote Windows), sans effet visible.
+- `py` (lanceur Windows) exécute Python avec Pillow 12.3.0 depuis l'outil Bash (`python` et `python3` non). Une sortie Node redirigée vers un fichier depuis Git Bash est en cp1252 (accents abîmés) : ne pas passer de texte accentué par ce canal.
+- `RoomEnvironment` + `PMREMGenerator` (three 0.186.1) fonctionnent en code, sans image. `taskkill //PID <pid> //F` arrête le serveur Vite lancé en arrière-plan (PID trouvé avec `netstat -ano`).
+- `npm test` (137), `npm run lint`, `npm run build` (avertissement 500 kB), `npx prettier --check .` passent. Rendu : 23 appels de rendu en gris au repos.

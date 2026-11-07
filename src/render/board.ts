@@ -5,17 +5,18 @@ import {
   CylinderGeometry,
   Group,
   InstancedMesh,
+  LatheGeometry,
   Mesh,
-  MeshStandardMaterial,
   Object3D,
+  Vector2,
   Vector3,
+  type BufferGeometry,
   type PerspectiveCamera,
   type Scene,
 } from 'three';
-import { BOARD, COIN, DOLL_CUT, SEGMENTS } from '../data/board.ts';
+import { BOARD, COIN, DOLL_CUT, DOLL_PROFILE, SEGMENTS } from '../data/board.ts';
 import { DELIVERY } from '../data/balance.ts';
 import { AMPLITUDES } from '../data/feel.ts';
-import { PALETTE } from '../data/palette.ts';
 import { TICKS_PER_SECOND } from '../data/timing.ts';
 import { dollHeight, type Doll } from '../core/doll.ts';
 import {
@@ -28,6 +29,7 @@ import {
 } from '../core/game.ts';
 import { DURATIONS } from '../data/feel.ts';
 import { createDollGeometries, type DollGeometries } from './dollGeometry.ts';
+import type { StyleKit } from './styleKit.ts';
 
 export interface Board {
   /** Place les objets selon l'état du jeu ; `alpha` = fraction de tick écoulée (interpolation). */
@@ -63,34 +65,73 @@ function easeOut(u: number): number {
   return 1 - (1 - u) * (1 - u);
 }
 
-export function createBoard(scene: Scene, camera: PerspectiveCamera): Board {
+export function createBoard(scene: Scene, camera: PerspectiveCamera, kit: StyleKit): Board {
   const group = new Group();
   scene.add(group);
 
-  const geometries: DollGeometries = createDollGeometries();
-  const dollMaterial = new MeshStandardMaterial({ color: PALETTE.doll, roughness: 0.85 });
-  const dotMaterial = new MeshStandardMaterial({ color: PALETTE.dollDot, roughness: 0.9 });
-  const pedestalMaterial = new MeshStandardMaterial({ color: PALETTE.pedestal, roughness: 0.9 });
-  const beltMaterial = new MeshStandardMaterial({ color: PALETTE.belt, roughness: 0.95 });
-  const coinMaterial = new MeshStandardMaterial({ color: PALETTE.coin, roughness: 0.6 });
-
-  const pedestalGeometry = new CylinderGeometry(
-    BOARD.pedestal.radius,
-    BOARD.pedestal.radius,
-    BOARD.pedestal.height,
-    SEGMENTS.pedestal,
+  const { doll: dollStyle } = kit.style;
+  const geometries: DollGeometries = createDollGeometries(
+    dollStyle.profile ?? DOLL_PROFILE,
+    dollStyle.beads,
   );
-  const pedestal = new Mesh(pedestalGeometry, pedestalMaterial);
-  pedestal.position.set(BOARD.pedestal.x, BOARD.pedestal.height / 2, 0);
+  const ownGeometries: BufferGeometry[] = [];
+
+  // Socle : cylindre, ou disque au bord arrondi si le style le demande.
+  const bevel = kit.style.pedestalBevel;
+  const { radius, height } = BOARD.pedestal;
+  const pedestalGeometry: BufferGeometry =
+    bevel > 0
+      ? new LatheGeometry(
+          [
+            new Vector2(0, 0),
+            new Vector2(radius - bevel, 0),
+            new Vector2(radius, bevel),
+            new Vector2(radius, height - bevel),
+            new Vector2(radius - bevel, height),
+            new Vector2(0, height),
+          ],
+          SEGMENTS.pedestal,
+        )
+      : new CylinderGeometry(radius, radius, height, SEGMENTS.pedestal);
+  ownGeometries.push(pedestalGeometry);
+  const pedestal = new Mesh(pedestalGeometry, kit.pedestal);
+  // Le cylindre est centré ; le disque arrondi part de y = 0.
+  pedestal.position.set(BOARD.pedestal.x, bevel > 0 ? 0 : height / 2, 0);
   pedestal.receiveShadow = true;
   group.add(pedestal);
 
   const beltWidth = BOARD.belt.xMax - BOARD.belt.xMin;
   const beltGeometry = new BoxGeometry(beltWidth, BOARD.belt.height, BOARD.belt.depth);
-  const belt = new Mesh(beltGeometry, beltMaterial);
+  ownGeometries.push(beltGeometry);
+  const belt = new Mesh(beltGeometry, kit.belt);
   belt.position.set((BOARD.belt.xMin + BOARD.belt.xMax) / 2, BOARD.belt.height / 2, 0);
   belt.receiveShadow = true;
   group.add(belt);
+
+  // Contour du décor (coques inversées agrandies), si le style en a un.
+  const outline = dollStyle.outline;
+  if (kit.worldOutline !== null && outline !== null) {
+    const t = outline.worldThickness;
+    const hullPedestal = new CylinderGeometry(
+      radius + t,
+      radius + t,
+      height + t,
+      SEGMENTS.pedestal,
+    );
+    const hullBelt = new BoxGeometry(
+      beltWidth + t * 2,
+      BOARD.belt.height + t,
+      BOARD.belt.depth + t * 2,
+    );
+    ownGeometries.push(hullPedestal, hullBelt);
+    const pedestalHull = new Mesh(hullPedestal, kit.worldOutline);
+    // Le dessus reste au ras du décor : le trait n'entoure que les côtés.
+    pedestalHull.position.set(BOARD.pedestal.x, (height - t) / 2, 0);
+    const beltHull = new Mesh(hullBelt, kit.worldOutline);
+    beltHull.position.copy(belt.position);
+    beltHull.position.y -= t / 2;
+    group.add(pedestalHull, beltHull);
+  }
 
   const coinGeometry = new CylinderGeometry(
     COIN.radius,
@@ -100,7 +141,7 @@ export function createBoard(scene: Scene, camera: PerspectiveCamera): Board {
   );
   const coins = new InstancedMesh(
     coinGeometry,
-    coinMaterial,
+    kit.coin,
     Math.max(AMPLITUDES.maxCoins, AMPLITUDES.maxTreasureCoins),
   );
   coins.castShadow = true;
@@ -120,17 +161,26 @@ export function createBoard(scene: Scene, camera: PerspectiveCamera): Board {
   function createView(): DollView {
     const root = new Group();
     const lowerGroup = new Group();
-    const lower = new Mesh(geometries.lower, dollMaterial);
+    const lower = new Mesh(geometries.lower, kit.doll);
     lower.castShadow = true;
     lower.receiveShadow = true;
-    const dots = new Mesh(geometries.dots[0], dotMaterial);
+    const dots = new Mesh(geometries.dots[0], kit.dot);
 
     lowerGroup.add(lower, dots);
     const upperPivot = new Group();
-    const upper = new Mesh(geometries.upper, dollMaterial);
+    const upper = new Mesh(geometries.upper, kit.doll);
     upper.castShadow = true;
     upper.receiveShadow = true;
     upperPivot.add(upper);
+    if (kit.dollOutline !== null) {
+      lowerGroup.add(new Mesh(geometries.lower, kit.dollOutline));
+      upperPivot.add(new Mesh(geometries.upper, kit.dollOutline));
+    }
+    if (geometries.beads !== null) {
+      const beads = new Mesh(geometries.beads, kit.bead);
+      beads.castShadow = true;
+      upperPivot.add(beads);
+    }
     root.add(lowerGroup, upperPivot);
     group.add(root);
     const view: DollView = { root, lowerGroup, upperPivot, dots, key: '', stamp: 0 };
@@ -381,15 +431,9 @@ export function createBoard(scene: Scene, camera: PerspectiveCamera): Board {
       scene.remove(group);
       for (const view of allViews) group.remove(view.root);
       geometries.dispose();
-      pedestalGeometry.dispose();
-      beltGeometry.dispose();
+      for (const geometry of ownGeometries) geometry.dispose();
       coinGeometry.dispose();
       coins.dispose();
-      dollMaterial.dispose();
-      dotMaterial.dispose();
-      pedestalMaterial.dispose();
-      beltMaterial.dispose();
-      coinMaterial.dispose();
     },
   };
 }

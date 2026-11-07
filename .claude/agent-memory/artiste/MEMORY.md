@@ -1,0 +1,1 @@
+- [Styles étape 2](projet_styles.md) — architecture des styles d'essai (StyleSpec, styleKit, paint) et pièges rencontrés

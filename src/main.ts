@@ -3,6 +3,7 @@
 import { advance, createClock } from './core/clock.ts';
 import { act, createGame, step, type Action } from './core/game.ts';
 import { MAX_QUEUED_ACTIONS, SEED_PARAM } from './data/controls.ts';
+import { pickStyle } from './data/styles/index.ts';
 import {
   DEBUG_PARAM,
   FRAME_INTERVAL_TOLERANCE_MS,
@@ -14,6 +15,7 @@ import { pace } from './platform/pacing.ts';
 import { createBoard } from './render/board.ts';
 import { createCameraDive } from './render/cameraDive.ts';
 import { createScene } from './render/scene.ts';
+import { createStyleKit } from './render/styleKit.ts';
 import { createHud } from './ui/hud.ts';
 
 const container = document.getElementById('app');
@@ -34,9 +36,12 @@ function readSeed(): number {
 
 const seed = readSeed();
 const game = createGame(seed);
-const kit = createScene(container);
+// Style visuel : ?style=1..4 (étape 2, comparaison), sinon le gris de l'étape 1.
+const style = pickStyle(params);
+const styleKit = createStyleKit(style);
+const kit = createScene(container, styleKit);
 const dive = createCameraDive(kit.camera);
-const board = createBoard(kit.scene, kit.camera);
+const board = createBoard(kit.scene, kit.camera, styleKit);
 const clock = createClock();
 
 // Les appuis du joueur (clavier, boutons) attendent le prochain tick : la logique reste à pas fixe. C'est `act`
@@ -46,7 +51,7 @@ const request = (action: Action): void => {
   if (requested.length < MAX_QUEUED_ACTIONS) requested.push(action);
 };
 bindControls(window, request);
-const hud = createHud(container, request);
+const hud = createHud(container, request, style);
 
 // Mode debug (/?debug) : expose les compteurs du rendu et la partie aux outils de mesure.
 if (params.has(DEBUG_PARAM)) {

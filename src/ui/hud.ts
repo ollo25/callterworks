@@ -23,7 +23,7 @@ import {
 import { formatNum } from '../core/numbers.ts';
 import { DELIVERY, MAX_LAYER, NOTES } from '../data/balance.ts';
 import { DURATIONS, INPUT } from '../data/feel.ts';
-import { PALETTE } from '../data/palette.ts';
+import type { StyleSpec } from '../data/styles/types.ts';
 import { TEXTS } from '../data/texts.ts';
 import { TICKS_PER_SECOND } from '../data/timing.ts';
 import { UI_BAR, UI_BUBBLE, UI_FLOAT, UI_SIZES } from '../data/ui.ts';
@@ -61,7 +61,12 @@ function noteDots(note: number): string {
   return TEXTS.dotFull.repeat(note) + TEXTS.dotEmpty.repeat(NOTES.length - note);
 }
 
-export function createHud(container: HTMLElement, onAction: (action: Action) => void): Hud {
+export function createHud(
+  container: HTMLElement,
+  onAction: (action: Action) => void,
+  style: StyleSpec,
+): Hud {
+  const { palette: PALETTE, ui } = style;
   const root = el('div', 'hud');
   const vars: Record<string, string> = {
     '--ui-text': cssColor(PALETTE.uiText),
@@ -71,6 +76,12 @@ export function createHud(container: HTMLElement, onAction: (action: Action) => 
     '--ui-button-disabled': cssColor(PALETTE.uiButtonDisabled),
     '--ui-bar': cssColor(PALETTE.uiBar),
     '--ui-doll': cssColor(PALETTE.uiDoll),
+    '--ui-font': ui.fontFamily,
+    '--ui-panel-radius': `${ui.panelRadius}px`,
+    '--ui-button-radius': `${ui.buttonRadius}px`,
+    '--ui-panel-border': `${ui.panelBorder}px`,
+    '--ui-button-border': `${ui.buttonBorder}px`,
+    '--ui-hard-shadow': `${ui.hardShadow}px ${ui.hardShadow}px 0 ${cssColor(PALETTE.uiBorder)}`,
     '--fs-counter': `${UI_SIZES.counterFont}px`,
     '--fs-label': `${UI_SIZES.labelFont}px`,
     '--fs-panel': `${UI_SIZES.panelFont}px`,

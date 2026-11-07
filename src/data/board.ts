@@ -34,6 +34,7 @@ export const DOLL_DOTS = {
 export const SEGMENTS = {
   lathe: 40,
   dot: 20,
+  bead: 12,
   coin: 20,
   pedestal: 48,
 } as const;
@@ -50,3 +51,57 @@ export const BOARD = {
 
 /** Pièces : rayon, épaisseur, point visé par le vol (le compteur), en coordonnées d'écran normalisées. */
 export const COIN = { radius: 0.2, thickness: 0.05, targetNdc: [-0.86, 0.86] } as const;
+
+/**
+ * Disposition des peintures de la poupée (styles peints en code), en hauteur normalisée (1 = poupée entière) et en
+ * degrés autour de la poupée (0 = face à la caméra). Les billes en relief des styles s'y alignent.
+ */
+export const DOLL_LAYOUT = {
+  /** Visage : centre, demi-angle, demi-hauteur ; yeux et joues (angle, hauteur, rayon) ; bouche. */
+  faceY: 0.8,
+  faceHalfAngle: 36,
+  faceHalfHeight: 0.115,
+  eyeY: 0.825,
+  eyeAngle: 15,
+  eyeRadius: 0.014,
+  cheekY: 0.76,
+  cheekAngle: 25,
+  cheekRadius: 0.026,
+  mouthY: 0.72,
+  mouthRadius: 0.025,
+  /** Foulard : bord bas (le nœud), bande de bord, et semis de pois. */
+  scarfEdgeY: 0.625,
+  scarfEdgeHeight: 0.035,
+  dotRowStep: 0.07,
+  dotColumnStepDegrees: 24,
+  dotRadius: 0.012,
+  /** Jupe : bandeau d'ourlet, tablier de face (bas, haut, demi-angle), fleur de face. */
+  hemHeight: 0.055,
+  apronBottom: 0.08,
+  apronTop: 0.5,
+  apronHalfAngle: 58,
+  flowerY: 0.41,
+  flowerRadius: 0.042,
+  /** Petites fleurs de côté : angles (degrés), hauteur et taille relative. */
+  sideFlowerAngles: [-105, 105, 180],
+  sideFlowerY: 0.3,
+  sideFlowerScale: 0.8,
+  /** Bande de la coupe. */
+  seamHeight: 0.022,
+} as const;
+
+/** Répétitions de la texture de relief (pâte à modeler) autour et sur la hauteur de chaque objet. */
+export const BUMP_REPEAT = {
+  doll: [4, 3],
+  pedestal: [4, 1],
+  belt: [3, 1],
+  coin: [1, 1],
+} as const;
+
+/** Taille (px) des textures peintes en code : poupée (angle × hauteur), sol, relief. */
+export const TEXTURE_SIZES = {
+  dollWidth: 1024,
+  dollHeight: 512,
+  ground: 1024,
+  bump: 256,
+} as const;

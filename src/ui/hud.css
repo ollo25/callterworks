@@ -4,14 +4,15 @@
   inset: 0;
   pointer-events: none;
   color: var(--ui-text);
-  font-family: system-ui, 'Segoe UI', Roboto, sans-serif;
+  font-family: var(--ui-font);
   user-select: none;
 }
 
 .hud .panel {
   background: var(--ui-panel);
-  border: 2px solid var(--ui-border);
-  border-radius: 8px;
+  border: var(--ui-panel-border) solid var(--ui-border);
+  border-radius: var(--ui-panel-radius);
+  box-shadow: var(--ui-hard-shadow);
   padding: 8px 14px;
 }
 
@@ -94,8 +95,9 @@
   height: var(--button-height);
   background: var(--ui-button);
   color: var(--ui-text);
-  border: 3px solid var(--ui-border);
-  border-radius: 10px;
+  border: var(--ui-button-border) solid var(--ui-border);
+  border-radius: var(--ui-button-radius);
+  box-shadow: var(--ui-hard-shadow);
   font: inherit;
   font-size: var(--fs-button);
   font-weight: 700;
