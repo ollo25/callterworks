@@ -77,13 +77,13 @@ describe('simulateur', () => {
   });
 
   it('la moyenne pondérée des notes et le trésor entrent dans la valeur d’ouverture du cœur', () => {
-    // ouvrir(cœur) = 0,30 × moyenne(26..52) + 0,22 × moyenne(157..262) = 0,3 × 39 + 0,22 × 209,5 = 57,79
+    // ouvrir(cœur) = 0,30 × moyenne(26..52) + 0,37 × moyenne(92..151) = 0,3 × 39 + 0,37 × 121,5 = 56,655
     const heart = optimalTable()[MAX_LAYER - 1]![0]!;
-    const heartValue = 0.3 * 39 + CONTENT_ODDS[MAX_LAYER - 1]!.treasure * 209.5;
-    expect(heartValue).toBeCloseTo(57.79, 10);
-    expect(heart.openValue.toNumber()).toBeCloseTo(57.79, 10);
-    // couche 4 : 0,62 × W5 pondéré + 0,12 × 24,5 ; W5 = 0,25×57,79 + 0,22×57,79 + 0,25×66 + 0,2×131 + 0,08×262
-    const w5 = 0.47 * heartValue + 0.25 * 66 + 0.2 * 131 + 0.08 * 262;
+    const heartValue = 0.3 * 39 + CONTENT_ODDS[MAX_LAYER - 1]!.treasure * 121.5;
+    expect(heartValue).toBeCloseTo(56.655, 10);
+    expect(heart.openValue.toNumber()).toBeCloseTo(56.655, 10);
+    // couche 4 : 0,62 × W5 pondéré + 0,12 × 24,5 ; W5 = 0,25×56,655 + 0,22×56,655 + 0,25×85 + 0,2×144 + 0,08×328
+    const w5 = 0.47 * heartValue + 0.25 * 85 + 0.2 * 144 + 0.08 * 328;
     const c4 = optimalTable()[3]![0]!;
     expect(c4.openValue.toNumber()).toBeCloseTo(0.62 * w5 + 0.12 * 24.5, 8);
   });

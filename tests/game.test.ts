@@ -21,6 +21,12 @@ function run(game: Game, ticks: number): void {
   for (let i = 0; i < ticks; i++) step(game);
 }
 
+/** Joue jusqu’à la prochaine livraison du tapis si le socle est vide (au plus un intervalle). */
+function awaitDelivery(game: Game): void {
+  for (let i = 0; i <= ticksFor(DELIVERY.intervalSeconds) && game.phase.kind === 'idle'; i++)
+    step(game);
+}
+
 /** Première graine dont la poupée n°0 vérifie `ok`. */
 function seedWhere(ok: (d: Doll) => boolean): number {
   for (let s = 1; s < 100000; s++) if (ok(drawDoll(s, 0))) return s;
@@ -40,7 +46,7 @@ const withCoins = seedWhere((d) => d.content.kind === 'coins');
 const withEmpty = seedWhere((d) => d.content.kind === 'empty');
 
 describe('départ', () => {
-  it('argent Decimal à 0, 2 poupées dans la file, une arrive sur le socle', () => {
+  it('argent Decimal à 0, file de départ de DELIVERY.startQueue poupées, une arrive sur le socle', () => {
     const game = createGame(1);
     expect(game.money instanceof Decimal).toBe(true);
     expect(game.money.eq(0)).toBe(true);
@@ -92,6 +98,7 @@ describe('actions', () => {
     expect(game.money.eq(salePrice(first.layer, first.note))).toBe(true);
     expect(game.money instanceof Decimal).toBe(true);
     // Livraison suivante : poupée n°1.
+    awaitDelivery(game); // file de départ vide (DELIVERY.startQueue = 0) : la suivante arrive avec le tapis
     expect(game.phase.kind).toBe('arriving');
     run(game, ticksFor(DURATIONS.deliver));
     expect(game.phase.kind).toBe('choice');
@@ -126,6 +133,7 @@ describe('actions', () => {
     expect(game.money.eq(0)).toBe(true);
     step(game);
     if (outer.content.kind === 'coins') expect(game.money.eq(outer.content.amount)).toBe(true);
+    awaitDelivery(game); // file de départ vide (DELIVERY.startQueue = 0) : la suivante arrive avec le tapis
     expect(game.phase.kind).toBe('arriving');
     run(game, ticksFor(DURATIONS.deliver));
     expect(game.phase.kind).toBe('choice');
@@ -136,6 +144,7 @@ describe('actions', () => {
     expect(act(game, 'open')).toBe('executed');
     run(game, openingTimeline('empty').total);
     expect(game.money.eq(0)).toBe(true);
+    awaitDelivery(game); // file de départ vide (DELIVERY.startQueue = 0) : la suivante arrive avec le tapis
     expect(game.phase.kind).toBe('arriving');
   });
 
@@ -183,6 +192,7 @@ describe('trésor du cœur', () => {
     step(game);
     expect(game.money.eq(400)).toBe(true);
     expect(game.money instanceof Decimal).toBe(true);
+    awaitDelivery(game); // file de départ vide (DELIVERY.startQueue = 0) : la suivante arrive avec le tapis
     expect(game.phase.kind).toBe('arriving');
   });
 

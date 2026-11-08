@@ -15,13 +15,13 @@ import {
 import { createRng, deriveSeed } from '../src/core/rng.ts';
 import { CONTENT_ODDS, MAX_LAYER, NOTES } from '../src/data/balance.ts';
 
-// Table de boucle-de-base.md §R3.2 (prix selon la rareté, facteurs 0,3 / 0,6 / 1 / 2 / 4) : lignes = couches 1 à 5, colonnes = notes 1 à 5.
+// Table de prix (facteurs 0,1 / 0,2 / 1,3 / 2,2 / 5, équilibrage du 2026-11-08) : lignes = couches 1 à 5, colonnes = notes 1 à 5.
 const PRICE_TABLE = [
-  [3, 6, 10, 20, 40],
-  [5, 10, 16, 32, 64],
-  [8, 15, 26, 51, 102],
-  [12, 25, 41, 82, 164],
-  [20, 39, 66, 131, 262],
+  [1, 2, 13, 22, 50],
+  [2, 3, 21, 35, 80],
+  [3, 5, 33, 56, 128],
+  [4, 8, 53, 90, 205],
+  [7, 13, 85, 144, 328],
 ];
 
 function chain(doll: Doll): Doll[] {
@@ -62,7 +62,7 @@ describe('prix de vente', () => {
       expect([b.min.toNumber(), b.max.toNumber()]).toEqual([min, max]);
     });
     const t = treasureBounds();
-    expect([t.min.toNumber(), t.max.toNumber()]).toEqual([157, 262]);
+    expect([t.min.toNumber(), t.max.toNumber()]).toEqual([92, 151]);
   });
 
   it('les probabilités de chaque couche somment à 1 et contentOdds les relit', () => {
@@ -180,15 +180,15 @@ describe('tirage', () => {
     expect([...seen].sort((a, b) => a - b)).toEqual([4, 5, 6, 7, 8]);
   });
 
-  it('un trésor est tiré, avec un montant entre 190 et 321', () => {
+  it('un trésor est tiré, avec un montant entre 92 et 151', () => {
     const rng = createRng(21);
     let found = 0;
     for (let i = 0; i < 2000; i++) {
       const c = drawContent(rng, MAX_LAYER, 3);
       if (c.kind === 'treasure') {
         found++;
-        expect(c.amount.toNumber()).toBeGreaterThanOrEqual(157);
-        expect(c.amount.toNumber()).toBeLessThanOrEqual(262);
+        expect(c.amount.toNumber()).toBeGreaterThanOrEqual(92);
+        expect(c.amount.toNumber()).toBeLessThanOrEqual(151);
       }
     }
     expect(found).toBeGreaterThan(100);
@@ -196,8 +196,8 @@ describe('tirage', () => {
 });
 
 describe('piège (fiche piege.md)', () => {
-  it('fréquences affichées : 6 % en couche 2, 8 % en couche 3 (± 1 point sur 100 000 tirages), 0 ailleurs', () => {
-    const expected = [0, 0.06, 0.08, 0, 0];
+  it('fréquences affichées : 5 % en couche 2, 4 % en couche 3 (± 1 point sur 100 000 tirages), 0 ailleurs', () => {
+    const expected = [0, 0.05, 0.04, 0, 0];
     expected.forEach((p, k) => {
       expect(contentOdds(k + 1).trap).toBe(p);
       const rng = createRng(500 + k);
@@ -217,9 +217,9 @@ describe('piège (fiche piege.md)', () => {
     }
   });
 
-  it('amende = prix de vente de la poupée qui contient le piège (Superbe couche 2 : 64 ; Abîmée couche 3 : 8), en Decimal', () => {
-    expect(trapFine(2, 5).toNumber()).toBe(64);
-    expect(trapFine(3, 1).toNumber()).toBe(8);
+  it('amende = prix de vente de la poupée qui contient le piège (Superbe couche 2 : 80 ; Abîmée couche 3 : 3), en Decimal', () => {
+    expect(trapFine(2, 5).toNumber()).toBe(80);
+    expect(trapFine(3, 1).toNumber()).toBe(3);
     for (const layer of [2, 3]) {
       for (let note = 1; note <= NOTES.length; note++) {
         expect(trapFine(layer, note).toNumber()).toBe(PRICE_TABLE[layer - 1]![note - 1]);
@@ -257,7 +257,7 @@ describe('piège (fiche piege.md)', () => {
       { doll: 0.65, coins: 0.2, treasure: 0 },
       { doll: 0.62, coins: 0.16, treasure: 0 },
       { doll: 0.62, coins: 0.12, treasure: 0 },
-      { doll: 0, coins: 0.3, treasure: 0.22 },
+      { doll: 0, coins: 0.3, treasure: 0.37 },
     ];
     let traps = 0;
     for (let seed = 1; seed <= 3; seed++) {

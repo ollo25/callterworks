@@ -6,11 +6,11 @@
  * (somme = 1). Le poids ne change pas le contenu : seulement la fréquence de la note.
  */
 export const NOTES = [
-  { name: 'Abîmée', factor: 0.3, weight: 0.25 },
-  { name: 'Ordinaire', factor: 0.6, weight: 0.22 },
-  { name: 'Belle', factor: 1, weight: 0.25 },
-  { name: 'Très belle', factor: 2, weight: 0.2 },
-  { name: 'Superbe', factor: 4, weight: 0.08 },
+  { name: 'Abîmée', factor: 0.1, weight: 0.25 },
+  { name: 'Ordinaire', factor: 0.2, weight: 0.22 },
+  { name: 'Belle', factor: 1.3, weight: 0.25 },
+  { name: 'Très belle', factor: 2.2, weight: 0.2 },
+  { name: 'Superbe', factor: 5, weight: 0.08 },
 ] as const;
 
 /** Valeur de base de la couche d : `base × growth^(d−1)`. */
@@ -25,10 +25,10 @@ export const MAX_LAYER = 5;
  */
 export const CONTENT_ODDS = [
   { doll: 0.65, coins: 0.3, treasure: 0, trap: 0, empty: 0.05 },
-  { doll: 0.65, coins: 0.2, treasure: 0, trap: 0.06, empty: 0.09 },
-  { doll: 0.62, coins: 0.16, treasure: 0, trap: 0.08, empty: 0.14 },
+  { doll: 0.65, coins: 0.2, treasure: 0, trap: 0.05, empty: 0.1 },
+  { doll: 0.62, coins: 0.16, treasure: 0, trap: 0.04, empty: 0.18 },
   { doll: 0.62, coins: 0.12, treasure: 0, trap: 0, empty: 0.26 },
-  { doll: 0, coins: 0.3, treasure: 0.22, trap: 0, empty: 0.48 },
+  { doll: 0, coins: 0.3, treasure: 0.37, trap: 0, empty: 0.33 },
 ] as const;
 
 /**
@@ -42,7 +42,7 @@ export const TRAP = { priceFactor: 1 } as const;
 export const COINS_RANGE = { min: 0.4, max: 0.8 } as const;
 
 /** Trésor du cœur : entier uniforme entre `min × base(MAX_LAYER)` et `max × base(MAX_LAYER)` (arrondis). */
-export const TREASURE_RANGE = { min: 2.4, max: 4.0 } as const;
+export const TREASURE_RANGE = { min: 1.4, max: 2.3 } as const;
 
 /**
  * Tapis de livraison : une poupée toutes les `intervalSeconds`, dans une file de `queueSize` places.
@@ -54,7 +54,7 @@ export const DELIVERY: {
   readonly queueSize: number;
   readonly startQueue: number;
   readonly instantWhenEmpty: boolean;
-} = { intervalSeconds: 3.6, queueSize: 3, startQueue: 2, instantWhenEmpty: false };
+} = { intervalSeconds: 3.6, queueSize: 3, startQueue: 0, instantWhenEmpty: false };
 
 /**
  * Loupe (fiche loupe.md) : charges au départ, maximum, poupées posées entre deux recharges, et dernière couche où l'on
@@ -66,7 +66,7 @@ export const LOUPE = { startCharges: 3, max: 3, rechargeDolls: 8, lastPeekLayer:
  * Peinture dorée (fiche peinture-doree.md) : facteur sur les pièces et le trésor trouvés dans la chaîne peinte, pots au
  * départ de l'achat, maximum de base (« Second pot » le monte) et poupées posées entre deux pots.
  */
-export const PAINT = { factor: 3, startPots: 1, max: 1, rechargeDolls: 10 } as const;
+export const PAINT = { factor: 3.5, startPots: 1, max: 1, rechargeDolls: 10 } as const;
 
 /** Une commande de client (fiche commandes.md) : couche exacte, note minimale, multiplicateur du prix, délai en poupées posées. */
 export interface OrderSpec {

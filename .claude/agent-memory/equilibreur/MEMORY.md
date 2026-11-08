@@ -13,3 +13,10 @@
 - D1 (peinture cœur vs c4 < 15 %) : rechargeDolls pot 15 -> 10 (12 ne suffit pas : 16,5 %).
 - Prix : lent-pire-graine a des minutes à 80-120 pièces ; pour P3b <= 3:30 les pas de prix doivent rester <= ~300 passé 3 min. Résultat : joueur posé a tout acheté vers 6 min (pièces non dépensées ~4500) -> le dire au chef.
 - Tests de prix : écrire les attentes à partir de SHOP/ORDERS (Math.round(26 * o2.mult)) pour qu'un rééquilibrage ne casse plus.
+
+## M1 marteler ne paie pas (2026-11-08)
+- Le marteleur gagne surtout par les trésors (variance) : 5x plus de trésors que le lecteur. Ce qui a marché : trésor plus fréquent et plus petit (P 0,22 -> 0,37, x moyenne 46 gardé), startQueue 2 -> 0, facteurs de note bas aux notes basses et Superbe 5 (vendre vaut moins, lire plus), piège peu utile (amendes ne changent presque rien), Belle 1,3.
+- Outil efficace : recherche aléatoire parallèle (11 sandbox node, copie de src/{core,data,sim} dans un dossier du dépôt pour trouver node_modules) + évaluateur JSON ; objectif sur 300 graines (100 seules = surapprentissage du 10e centile). 2,5 s/éval ; ~15 s/tour.
+- ERREURS : (1) lancé 2 orchestrateurs sur les mêmes sandboxes (logs mêlés) : toujours TaskStop l'ancien avant ; (2) laissé .sbx/ dans le dépôt (rm refusé) -> ne jamais créer de dossier de travail dans le dépôt, utiliser le scratchpad + junction.
+- Tests de valeurs : réécrire les attentes depuis SHOP/PAINT/ORDERS/PRICE_TABLE ; startQueue 0 casse les tests "la suivante arrive" (helper awaitDelivery).
+- P5 posé monte avec PAINT.factor (3 -> 3,5 : 1,046 -> 1,072) et D1 (peinture c4 devenait 0 gain) aussi.

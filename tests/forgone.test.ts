@@ -38,22 +38,22 @@ function openIt(d: Doll, options: { painted?: boolean; money?: number } = {}): G
 }
 
 describe('forgone : ce qu’on a laissé en vente', () => {
-  it('pièces plus petites que le prix : renvoie le prix (12 pièces sur une Belle de couche 3 : 26)', () => {
+  it('pièces plus petites que le prix : renvoie le prix (12 pièces sur une Belle de couche 3 : 33)', () => {
     const phase = openIt(doll(3, 3, coins(12)));
-    expect(forgone(phase)?.toNumber()).toBe(26);
+    expect(forgone(phase)?.toNumber()).toBe(33);
   });
 
-  it('pièces plus grandes que le prix : null (20 pièces sur une Abîmée de couche 3 qui vaut 8)', () => {
+  it('pièces plus grandes que le prix : null (20 pièces sur une Abîmée de couche 3 qui vaut 3)', () => {
     expect(forgone(openIt(doll(3, 1, coins(20))))).toBeNull();
   });
 
   it('égalité : null (strictement plus petit seulement)', () => {
-    expect(forgone(openIt(doll(3, 3, coins(26))))).toBeNull();
-    expect(forgone(openIt(doll(3, 3, coins(25))))?.toNumber()).toBe(26);
+    expect(forgone(openIt(doll(3, 3, coins(33))))).toBeNull();
+    expect(forgone(openIt(doll(3, 3, coins(32))))?.toNumber()).toBe(33);
   });
 
   it('vide : le prix', () => {
-    expect(forgone(openIt(doll(4, 5, { kind: 'empty' })))?.toNumber()).toBe(164);
+    expect(forgone(openIt(doll(4, 5, { kind: 'empty' })))?.toNumber()).toBe(205);
   });
 
   it('piège : le prix, même sans argent à perdre (l’argent retiré vaut au plus l’amende)', () => {
@@ -61,26 +61,26 @@ describe('forgone : ce qu’on a laissé en vente', () => {
       kind: 'trap',
       amount: salePrice(3, note).mul(TRAP.priceFactor),
     });
-    expect(forgone(openIt(doll(3, 4, trap(4))))?.toNumber()).toBe(51);
-    expect(forgone(openIt(doll(3, 4, trap(4)), { money: 0 }))?.toNumber()).toBe(51);
+    expect(forgone(openIt(doll(3, 4, trap(4))))?.toNumber()).toBe(56);
+    expect(forgone(openIt(doll(3, 4, trap(4)), { money: 0 }))?.toNumber()).toBe(56);
   });
 
   it('trésor : renoncé si le trésor vaut moins que la Superbe du cœur, sinon null', () => {
-    const small: Doll['content'] = { kind: 'treasure', amount: num(157) };
-    const big: Doll['content'] = { kind: 'treasure', amount: num(262) };
-    expect(forgone(openIt(doll(5, 5, small)))?.toNumber()).toBe(262);
+    const small: Doll['content'] = { kind: 'treasure', amount: num(92) };
+    const big: Doll['content'] = { kind: 'treasure', amount: num(328) };
+    expect(forgone(openIt(doll(5, 5, small)))?.toNumber()).toBe(328);
     expect(forgone(openIt(doll(5, 5, big)))).toBeNull();
-    expect(forgone(openIt(doll(5, 3, small)))).toBeNull(); // Belle du cœur : 66
+    expect(forgone(openIt(doll(5, 3, small)))).toBeNull(); // Belle du cœur : 85
   });
 
   it('chaîne peinte : le montant × 3 compte (trésor peint plus grand que le prix : null)', () => {
-    const small: Doll['content'] = { kind: 'treasure', amount: num(157) };
-    // 157 × 3 = 471 > 262 : on n'a rien laissé. Sans peinture, 157 < 262 : renoncé.
+    const small: Doll['content'] = { kind: 'treasure', amount: num(120) };
+    // 120 × 3 = 360 > 328 : on n'a rien laissé. Sans peinture, 120 < 328 : renoncé.
     expect(forgone(openIt(doll(5, 5, small), { painted: true }))).toBeNull();
-    expect(forgone(openIt(doll(5, 5, small)))?.toNumber()).toBe(262);
-    // Pièces peintes : 12 × 3 = 36 > 26 (null) ; 7 × 3 = 21 < 26 (renoncé).
+    expect(forgone(openIt(doll(5, 5, small)))?.toNumber()).toBe(328);
+    // Pièces peintes : 12 × 3 = 36 > 33 (null) ; 7 × 3 = 21 < 33 (renoncé).
     expect(forgone(openIt(doll(3, 3, coins(12)), { painted: true }))).toBeNull();
-    expect(forgone(openIt(doll(3, 3, coins(7)), { painted: true }))?.toNumber()).toBe(26);
+    expect(forgone(openIt(doll(3, 3, coins(7)), { painted: true }))?.toNumber()).toBe(33);
   });
 
   it('null hors d’une ouverture et pour une poupée intérieure (jamais après une vente ni sur une révélation)', () => {
@@ -138,8 +138,8 @@ describe('boutique de la révision 1 (progression-15-min.md §R1.5)', () => {
 });
 
 describe('notes de la révision 1 (boucle-de-base.md §R3.2)', () => {
-  it('facteurs 0,3 / 0,6 / 1 / 2 / 4 et poids 25 / 22 / 25 / 20 / 8 %', () => {
-    expect(NOTES.map((n) => n.factor)).toEqual([0.3, 0.6, 1, 2, 4]);
+  it('facteurs 0,1 / 0,2 / 1,3 / 2,2 / 5 et poids 25 / 22 / 25 / 20 / 8 %', () => {
+    expect(NOTES.map((n) => n.factor)).toEqual([0.1, 0.2, 1.3, 2.2, 5]);
     expect(NOTES.map((n) => n.weight)).toEqual([0.25, 0.22, 0.25, 0.2, 0.08]);
   });
 

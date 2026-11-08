@@ -30,23 +30,23 @@ import { bestValue, optimalTable, peekGainTable, tableFor } from '../src/sim/str
 const SEED = 20261107;
 
 describe('table optimale par case (boucle-de-base.md §R3.2, piege.md §R1)', () => {
-  it('valeurs d’ouverture par case : c1 25,7 · c2 35,0 à 31,5 · c3 46,5 à 39,0 · c4 59,2 · c5 57,8 (le piège reprend le prix)', () => {
+  it('valeurs d’ouverture par case : c1 29,8 · c2 40,5 à 36,6 · c3 53,4 à 48,4 · c4 66,7 · c5 56,7 (le piège reprend le prix)', () => {
     const table = optimalTable();
-    // Valeurs de la fiche (arrondies à 0,1) : écart toléré 0,06 (31,449 contre 31,5).
+    // Valeurs de l'équilibrage du 2026-11-08 (facteurs 0,1 / 0,2 / 1,3 / 2,2 / 5), arrondies à 0,1 : écart toléré 0,06.
     const open = (layer: number): number[] => table[layer - 1]!.map((e) => e.openValue.toNumber());
     const expected = [
-      [25.7, 25.7, 25.7, 25.7, 25.7],
-      [35.0, 34.7, 34.3, 33.4, 31.5],
-      [46.5, 46.0, 45.1, 43.1, 39.0],
-      [59.3, 59.3, 59.3, 59.3, 59.3],
-      [57.8, 57.8, 57.8, 57.8, 57.8],
+      [29.8, 29.8, 29.8, 29.8, 29.8],
+      [40.5, 40.5, 39.6, 38.9, 36.6],
+      [53.4, 53.3, 52.2, 51.3, 48.4],
+      [66.7, 66.7, 66.7, 66.7, 66.7],
+      [56.7, 56.7, 56.7, 56.7, 56.7],
     ];
     expected.forEach((row, k) =>
       row.forEach((value, n) => expect(Math.abs(open(k + 1)[n]! - value)).toBeLessThan(0.06)),
     );
   });
 
-  it('décisions du tableau R3.2, cas serrés : Très belle de couche 2 (+4,3 %), Belle du cœur (−12,4 %)', () => {
+  it('décisions du tableau, cas serrés : Très belle de couche 2 (+11,1 %), Très belle de couche 3 (−8,4 %)', () => {
     const table = optimalTable();
     expect(table.map((row) => row.map((e) => (e.open ? 'O' : 'V')).join(''))).toEqual([
       'OOOOV',
@@ -55,17 +55,17 @@ describe('table optimale par case (boucle-de-base.md §R3.2, piege.md §R1)', ()
       'OOOVV',
       'OOVVV',
     ]);
-    expect(table[1]![3]!.gap).toBeCloseTo(0.043, 3);
-    expect(table[4]![2]!.gap).toBeCloseTo(-0.124, 3);
+    expect(table[1]![3]!.gap).toBeCloseTo(0.111, 3);
+    expect(table[2]![3]!.gap).toBeCloseTo(-0.084, 3);
   });
 
-  it('valeur par poupée de la politique optimale : 26,84 ± 0,05 ; de « ouvrir » (aveugle) : 12,45 ± 0,05', () => {
+  it('valeur par poupée de la politique optimale : 31,43 ± 0,05 ; de « ouvrir » (aveugle) : 12,84 ± 0,05', () => {
     const table = optimalTable();
     const optimal = NOTES.reduce(
       (sum, note, k) => sum + note.weight * bestValue(table[0]![k]!).toNumber(),
       0,
     );
-    expect(Math.abs(optimal - 26.84)).toBeLessThan(0.05);
+    expect(Math.abs(optimal - 31.43)).toBeLessThan(0.05);
     // Récurrence exacte de « toujours ouvrir » : l'amende dépend de la note de la poupée ouverte.
     let next = 0;
     for (let layer = MAX_LAYER; layer >= 1; layer--) {
@@ -83,8 +83,8 @@ describe('table optimale par case (boucle-de-base.md §R3.2, piege.md §R1)', ()
       });
       next = mean;
     }
-    expect(Math.abs(next - 12.45)).toBeLessThan(0.05);
-    expect(optimal / next).toBeGreaterThan(2.1); // lire vaut plus de 2 fois l'aveugle (cible de la fiche : 2,16)
+    expect(Math.abs(next - 12.84)).toBeLessThan(0.05);
+    expect(optimal / next).toBeGreaterThan(2.3); // lire vaut plus de 2,3 fois l'aveugle (mesuré : 2,45)
   });
 });
 
@@ -92,15 +92,15 @@ describe('gain d’une charge de loupe (fiche loupe.md §4)', () => {
   it('reprend les valeurs de la fiche à 0,1 près', () => {
     const gains = peekGainTable(optimalTable());
     const g = (layer: number, note: number): number => gains[layer - 1]![note - 1]!.toNumber();
-    // Révision 1 de loupe.md : c4 Très belle +15,0 · c3 Très belle +13,1 · c4 Belle +12,6 · c2 Très belle +11,2 ·
-    // c3 Belle +9,6 · c1 Très belle +5,2 · c2 Superbe +2,0.
-    expect(g(4, 4)).toBeCloseTo(15.0, 1);
-    expect(g(3, 4)).toBeCloseTo(13.1, 1);
-    expect(g(4, 3)).toBeCloseTo(12.6, 1);
-    expect(g(2, 4)).toBeCloseTo(11.2, 1);
-    expect(g(3, 3)).toBeCloseTo(9.6, 1);
-    expect(g(1, 4)).toBeCloseTo(5.2, 1);
-    expect(g(2, 5)).toBeCloseTo(2.0, 1);
+    // Équilibrage du 2026-11-08 : c4 Très belle +18,5 · c3 Très belle +16,4 · c4 Belle +17,2 · c2 Très belle +12,1 ·
+    // c3 Belle +11,5 · c1 Très belle +5,9 · c2 Superbe +2,5.
+    expect(g(4, 4)).toBeCloseTo(18.5, 1);
+    expect(g(3, 4)).toBeCloseTo(16.4, 1);
+    expect(g(4, 3)).toBeCloseTo(17.2, 1);
+    expect(g(2, 4)).toBeCloseTo(12.1, 1);
+    expect(g(3, 3)).toBeCloseTo(11.46, 1);
+    expect(g(1, 4)).toBeCloseTo(5.9, 1);
+    expect(g(2, 5)).toBeCloseTo(2.5, 1);
   });
 
   it('jamais négatif (voir ne peut pas coûter) et seulement pour les couches 1 à 4', () => {
@@ -273,9 +273,9 @@ describe('statistiques', () => {
 });
 
 describe('table optimale avec peinture (fiche peinture-doree.md §4)', () => {
-  it('valeurs d’ouverture peintes (Abîmée) : c5 173,4 · c4 120,7 (peinture-doree.md R1) · c1 44,2', () => {
+  it('valeurs d’ouverture peintes (Abîmée) : c5 198,3 · c4 139,7 · c1 52,8 (facteur 3,5)', () => {
     const table = optimalTable({ factor: PAINT.factor });
-    [44.2, 59.9, 83.5, 120.7, 173.4].forEach((value, k) => {
+    [52.78, 71.4, 98.11, 139.66, 198.29].forEach((value, k) => {
       expect(table[k]![0]!.openValue.toNumber()).toBeCloseTo(value, 1);
     });
   });
@@ -291,7 +291,7 @@ describe('table optimale avec peinture (fiche peinture-doree.md §4)', () => {
     ]);
   });
 
-  it('gain de peindre G_P : cœur +115,6 (Abîmée), 0 (Superbe, qui se vend) ; couche 4 +61,5 ; couche 3 +37,0', () => {
+  it('gain de peindre G_P : cœur +141,6 (Abîmée), 0 (Superbe, qui se vend) ; couche 4 +72,9 ; couche 3 +44,7', () => {
     const plain = optimalTable();
     const gilded = optimalTable({ factor: PAINT.factor });
     const gain = (layer: number, note: number): number => {
@@ -300,10 +300,10 @@ describe('table optimale avec peinture (fiche peinture-doree.md §4)', () => {
       const best = (e: typeof a): number => (e.open ? e.openValue : e.sellValue).toNumber();
       return best(b) - best(a);
     };
-    expect(gain(5, 1)).toBeCloseTo(115.6, 0);
+    expect(gain(5, 1)).toBeCloseTo(141.6, 0);
     expect(gain(5, 5)).toBeCloseTo(0, 5);
-    expect(gain(4, 1)).toBeCloseTo(61.5, 0);
-    expect(gain(3, 1)).toBeCloseTo(37.0, 0);
+    expect(gain(4, 1)).toBeCloseTo(72.9, 0);
+    expect(gain(3, 1)).toBeCloseTo(44.7, 0);
   });
 });
 
@@ -315,25 +315,26 @@ describe('tables avec commande (fiche commandes.md §2.1 et §4)', () => {
   it('livrer remplace vendre : la Belle de couche 3 vaut arrondi(M × prix) avec o2', () => {
     const entry = tableFor(o2, false)[2]![2]!;
     expect(entry.deliver).toBe(true);
-    expect(entry.sellValue.toNumber()).toBe(Math.round(26 * o2.mult)); // Belle de couche 3 : 26 pièces
+    expect(entry.sellValue.toNumber()).toBe(Math.round(33 * o2.mult)); // Belle de couche 3 : 33 pièces
     expect(entry.open).toBe(false);
   });
 
-  it('o2 (couche 3) relève la valeur d’ouverture de la couche 2 sans faire ouvrir la Superbe (52,7 contre 64)', () => {
+  it('o2 (couche 3) relève la valeur d’ouverture de la couche 2 sans faire ouvrir la Superbe (80 en vente)', () => {
     const entry = tableFor(o2, false)[1]![4]!;
     expect(entry.open).toBe(false);
-    expect(entry.sellValue.toNumber()).toBe(64);
+    expect(entry.sellValue.toNumber()).toBe(80);
     expect(entry.openValue.toNumber()).toBeGreaterThan(optimalTable()[1]![4]!.openValue.toNumber());
   });
 
-  it('cas serrés (loupe, commandes §R1) : o1 Belle de couche 2 (32 contre 34,3) et o4 Belle de couche 4 (53 contre 59,2) : ne pas livrer', () => {
+  it('cas serrés (loupe, commandes §R1) : o1 Belle de couche 2 (livrer 42 contre 39,6) et o4 Belle de couche 4 (livrer 69 contre 66,7)', () => {
     const c2 = tableFor(o1, false)[1]![2]!;
-    expect(c2.sellValue.toNumber()).toBe(32);
-    expect(c2.open).toBe(true);
-    expect(c2.openValue.toNumber()).toBeCloseTo(34.3, 1);
+    expect(c2.sellValue.toNumber()).toBe(Math.round(21 * o1.mult));
+    expect(c2.open).toBe(false);
+    expect(c2.openValue.toNumber()).toBeCloseTo(39.6, 1);
     const c4 = tableFor(o4, false)[3]![2]!;
-    expect(c4.sellValue.toNumber()).toBe(53);
-    expect(c4.open).toBe(true);
+    expect(c4.sellValue.toNumber()).toBe(Math.round(53 * o4.mult));
+    expect(c4.open).toBe(false);
+    expect(c4.openValue.toNumber()).toBeCloseTo(66.7, 1);
   });
 
   it('une commande dorée ne change rien tant que la chaîne n’est pas peinte', () => {
@@ -341,14 +342,15 @@ describe('tables avec commande (fiche commandes.md §2.1 et §4)', () => {
     expect(tableFor(g1, false)).toBe(tableFor(null, false));
     const painted = tableFor(g1, true)[3]![2]!;
     expect(painted.deliver).toBe(true);
-    expect(painted.sellValue.toNumber()).toBe(Math.round(41 * g1.mult)); // Belle de couche 4 : 41 pièces
+    expect(painted.sellValue.toNumber()).toBe(Math.round(53 * g1.mult)); // Belle de couche 4 : 53 pièces
   });
 
-  it('critères C1 et C2 de la fiche : au moins 2 cases serrées, au moins 1 case où ne pas livrer vaut mieux', () => {
+  it('critères C1 et C2 : au moins 2 cases serrées (dont o1 et o4 sur la Belle), au moins 1 case où ne pas livrer vaut mieux (o6 Ordinaire)', () => {
     const cells = orderChoiceCells();
     expect(cells.filter((c) => c.relGap < 0.15).length).toBeGreaterThanOrEqual(2);
-    expect(cells.some((c) => c.keepBetter && c.order === 'o1' && c.note === 3)).toBe(true);
-    expect(cells.some((c) => c.keepBetter && c.order === 'o4' && c.note === 3)).toBe(true);
+    expect(cells.some((c) => c.relGap < 0.15 && c.order === 'o1' && c.note === 3)).toBe(true);
+    expect(cells.some((c) => c.relGap < 0.15 && c.order === 'o4' && c.note === 3)).toBe(true);
+    expect(cells.some((c) => c.keepBetter && c.order === 'o6' && c.note === 2)).toBe(true);
   });
 });
 

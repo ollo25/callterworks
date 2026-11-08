@@ -114,7 +114,7 @@ describe('peinture dorée : règle du core (fiche peinture-doree.md §2)', () =>
     }
   });
 
-  it('pièces × 3 en Decimal, créditées à la fin ; le prix de vente et le contenu brut ne changent pas', () => {
+  it('pièces × PAINT.factor en Decimal, créditées à la fin ; le prix de vente et le contenu brut ne changent pas', () => {
     const game = withChoice(doll(4, coins(25)));
     paint(game);
     act(game, 'open');
@@ -123,14 +123,14 @@ describe('peinture dorée : règle du core (fiche peinture-doree.md §2)', () =>
     const opened = openedContent(phase);
     expect(opened.kind).toBe('coins');
     expect(opened.kind === 'coins' && opened.amount instanceof Decimal).toBe(true);
-    expect(opened.kind === 'coins' && opened.amount.toNumber()).toBe(75);
+    expect(opened.kind === 'coins' && opened.amount.toNumber()).toBe(Math.round(25 * PAINT.factor));
     expect(phase.slot.doll.content).toEqual(coins(25));
     run(game, openingTimeline('coins').total);
-    expect(game.money.toNumber()).toBe(75);
+    expect(game.money.toNumber()).toBe(Math.round(25 * PAINT.factor));
     expect(game.painted).toBe(false);
   });
 
-  it('trésor × 3 jusqu’au bout de la chaîne ; la poupée intérieure sort peinte', () => {
+  it('trésor × PAINT.factor jusqu’au bout de la chaîne ; la poupée intérieure sort peinte', () => {
     const heart = doll(5, { kind: 'treasure', amount: num(200) }, 1);
     const outer = doll(4, { kind: 'doll', doll: heart }, 1);
     const game = withChoice(outer);
@@ -148,7 +148,7 @@ describe('peinture dorée : règle du core (fiche peinture-doree.md §2)', () =>
     const phase = game.phase as Extract<Game['phase'], { kind: 'opening' }>;
     expect(phase.painted).toBe(true);
     run(game, openingTimeline('treasure').total);
-    expect(game.money.toNumber()).toBe(600);
+    expect(game.money.toNumber()).toBe(Math.round(200 * PAINT.factor));
     expect(game.painted).toBe(false);
   });
 
@@ -169,9 +169,9 @@ describe('peinture dorée : règle du core (fiche peinture-doree.md §2)', () =>
     act(game, 'sell');
     const phase = game.phase as Extract<Game['phase'], { kind: 'selling' }>;
     expect(phase.painted).toBe(true);
-    expect(phase.gain.toNumber()).toBe(26); // couche 3, Belle : 25,6 arrondi
+    expect(phase.gain.toNumber()).toBe(33); // couche 3, Belle : 10 × 1,6² × 1,3 = 33,3 arrondi
     run(game, ticksFor(DURATIONS.sell));
-    expect(game.money.toNumber()).toBe(26);
+    expect(game.money.toNumber()).toBe(33);
     expect(game.painted).toBe(false);
   });
 
@@ -238,7 +238,7 @@ describe('peinture dorée : règle du core (fiche peinture-doree.md §2)', () =>
 });
 
 describe('événement de sensation de la peinture', () => {
-  it('paint est annoncé une fois, avec la couche ; le contenu annoncé est déjà × 3', () => {
+  it('paint est annoncé une fois, avec la couche ; le contenu annoncé est déjà × PAINT.factor', () => {
     const game = withChoice(doll(4, coins(20)));
     const detector = createFeelEvents();
     expect(detector.update(game, 0)).toEqual([]);
@@ -259,6 +259,6 @@ describe('événement de sensation de la peinture', () => {
       reveal?.type === 'reveal' &&
         reveal.content.kind === 'coins' &&
         reveal.content.amount.toNumber(),
-    ).toBe(60);
+    ).toBe(Math.round(20 * PAINT.factor));
   });
 });

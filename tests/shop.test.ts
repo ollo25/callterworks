@@ -1,6 +1,6 @@
 import Decimal from 'break_eternity.js';
 import { describe, expect, it } from 'vitest';
-import type { Doll } from '../src/core/doll.ts';
+import { salePrice, type Doll } from '../src/core/doll.ts';
 import {
   act,
   approachingDoll,
@@ -119,7 +119,7 @@ describe('piège : règle du core', () => {
     const game = withChoice(TRAP2, 50);
     act(game, 'sell');
     run(game, ticksFor(DURATIONS.sell));
-    expect(game.money.toNumber()).toBe(50 + 16);
+    expect(game.money.toNumber()).toBe(50 + salePrice(2, 3).toNumber());
     expect(game.seenTrap).toBe(false);
   });
 });
