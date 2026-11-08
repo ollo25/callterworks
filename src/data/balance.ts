@@ -140,7 +140,7 @@ export const SIM_PROGRESS = {
   paintGainThreshold: 60,
   paintGainThresholdFull: 40,
   paintFullDolls: 15,
-  paintGainThresholdGolden: 100,
+  paintGainThresholdGolden: 150,
   /** D1 : variantes `peindre-coeur` (cœur seulement, seuil) et `peindre-c4` (couche 4 seulement) ; poupées visées (minutes de jeu déduites). */
   paintHeartThreshold: 85,
   paintVariantMinutes: 600,

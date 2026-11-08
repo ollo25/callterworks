@@ -20,3 +20,8 @@
 - ERREURS : (1) lancé 2 orchestrateurs sur les mêmes sandboxes (logs mêlés) : toujours TaskStop l'ancien avant ; (2) laissé .sbx/ dans le dépôt (rm refusé) -> ne jamais créer de dossier de travail dans le dépôt, utiliser le scratchpad + junction.
 - Tests de valeurs : réécrire les attentes depuis SHOP/PAINT/ORDERS/PRICE_TABLE ; startQueue 0 casse les tests "la suivante arrive" (helper awaitDelivery).
 - P5 posé monte avec PAINT.factor (3 -> 3,5 : 1,046 -> 1,072) et D1 (peinture c4 devenait 0 gain) aussi.
+
+## Etape 5 R3.5 (2026-11-08)
+- paintGainThresholdGolden : sweep {40..250} ; 150 et 250 quasi ex aequo (11886 vs 11873 en moyenne depuis l'achat) : trancher sur 60 graines (SIM_PROGRESS.seeds 20 -> 60 temporaire, ~90 s/run) ; la médiane des totaux est trop bruitée, utiliser la moyenne "avec" du détail P6. 150 : dorées +4,1 % ; 250 : P5 pressé passe mais ce n'est pas le critère de choix.
+- Tapis rapide 3,3 est déjà le bas de [3,3 ; 3,45] ; P5 posé 0,933 (3,3) / 0,900 (3,45) : le tapis ne suffit pas, P5 posé est structurel (verrous vs belles+).
+- Balayage : sed sur balance.ts + npm run sim (28 s) dans une boucle bash timeout 600000 ; toujours restaurer la valeur et vérifier git diff.
