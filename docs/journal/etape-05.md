@@ -25,6 +25,8 @@
 
 - developpeur, Révision 2 (la Grande, verrous D poupées / T, lisibilité de l'arrivée L1–L4, P4a', P8, corrections relecteur a–c) : 318 tests (vérifié), eslint src tests OK. Sim (rapport du developpeur) : M1a 3,491 ; M1b 2,031 / 2,133 / 2,515 / 2,292 / 2,909 ; M1c 2,813 ; M2, P0 7/7, P1, P2 (posé 4:03, lent 4:23), P3, P4a', P7, P8, G1, G2 OK ; ÉCHEC P5 posé 0,869 (1,016 sans Grande) et P6 commandes dorées −39,3 % (une graine : peinture sur la Grande).
 
+- Reprise 2026-11-08 13:25 (quota 5 h 8 %, 7 j 80 %). Utilisateur : `.sbx/` dans .gitignore et ESLint (fait, lint OK), règle des fichiers temporaires dans environnement.md, equilibreur.md, testeur.md (fait). Vérifié par moi : 318 tests ; sim M1a 3,491, M1b 2,031 à 2,909, M1c 2,813 : problème 1 réglé ; ÉCHEC P5 (posé 0,869) et P6 (commandes dorées −39,3 %).
+
 ## Fichiers modifiés
 - M1 réglage : src/data/balance.ts, tests (doll, forgone, game, orders, paint, progress, shop, sim).
 

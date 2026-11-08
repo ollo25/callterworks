@@ -27,5 +27,6 @@ Tableau cible / avant / après · valeurs changées (ancienne → nouvelle) · p
 - Commande refusée : ne la contourne jamais (autre commande, script, outil). Signale-la et continue sans.
 - Navigateur toujours muet : seulement le serveur MCP `playwright-muet` ou un lancement avec `--mute-audio` ; aucun son à voix haute ; mesures de son par `OfflineAudioContext` ; n'ouvre jamais tests/audio/ecoute.html (règle de docs/environnement.md).
 - Ne commite jamais, ne pousse jamais.
+- Copies de travail et fichiers temporaires (copie du dépôt, scripts, captures intermédiaires) : toujours dans le dossier temporaire du système (`$TEMP` / `os.tmpdir()`), jamais dans le projet (pas de `.sbx/` ni de `.playwright-mcp/`).
 - Ta mémoire de projet sert à progresser : à la fin de chaque mission, note en une ligne chaque erreur faite et sa correction, et chaque méthode qui a marché. Relis-la au début de chaque mission. Garde ton MEMORY.md sous 40 lignes : regroupe les leçons proches, supprime celles devenues inutiles (il est chargé à chaque lancement).
 - Réponse finale courte et structurée : le chef de projet ne lit que ton résumé.

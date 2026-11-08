@@ -168,3 +168,7 @@ Une information non vérifiée n'a rien à faire ici : elle va dans « À vérif
 - `npm run sim` dure ≈ 35 s avec la Grande, les verrous et les 16 séries (mesuré avec `time`). `npm test` : 318 tests, `npx eslint src tests`, `npx tsc --noEmit`, `npm run build` (avertissement 500 kB seulement) et `npx prettier --check docs/architecture.md src tests` passent.
 - Un script `.ts` du dossier temporaire lancé par `node script.ts` (TypeScript natif) doit importer les modules du projet par URL `file:///C:/Users/User/Documents/matriochka/src/...` : un chemin absolu `C:/...` est refusé (`ERR_UNSUPPORTED_ESM_URL_SCHEME`). Vérifié en le lançant.
 - Navigateur muet : `playwright-core` du cache npx (`.../npm-cache/_npx/314abffa6aaf2cd1/node_modules/playwright-core`) + `chromium.launch({ channel: 'chrome', args: ['--mute-audio'], headless: false })` sur `npx vite --port 5199 --strictPort` ; page 1280×800 chargée sans erreur console, police minimale des textes de l'interface 13 px (mesurée sur `.hud *`).
+
+## Fichiers temporaires des agents (2026-11-08, règle de l'utilisateur)
+
+- Les dossiers `.sbx/` et `.playwright-mcp/` ont été supprimés par l'utilisateur (vérifié : absents de `ls -a` à la racine le 2026-11-08). Règle : les agents mettent leurs copies de travail et fichiers temporaires dans le dossier temporaire du système, jamais dans le projet. `.sbx/` est ajouté à `.gitignore` et aux `ignores` de `eslint.config.js` par sécurité.
