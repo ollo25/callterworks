@@ -1,1 +1,1 @@
-- [Méthode et pièges sensation](sensation_methode.md) — captures image par image, graduation, pièges rencontrés à l'étape 3
+- [Méthode et pièges sensation](sensation_methode.md) — captures image par image, graduation, pièges (étapes 3, 4, 5 la Grande)

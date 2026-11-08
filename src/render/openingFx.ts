@@ -14,6 +14,7 @@ import {
   DURATIONS,
   EMPTY_FX,
   EMPTY_HEART_FX,
+  GRANDE_FEEL,
   PAINT_FX,
   PEEK_FX,
   PURCHASE_FX,
@@ -33,9 +34,13 @@ export function spring(seconds: number, decay: number, hz: number): number {
   return Math.exp(-decay * seconds) * Math.cos(2 * Math.PI * hz * seconds);
 }
 
-/** Pause d'impact (ticks) pour ce contenu, bornée pour que la séparation garde au moins un tick. */
-export function hitstopTicks(content: Content, tl: OpeningTimeline): number {
-  return Math.max(0, Math.min(tl.split - 1, ticksFor(impactFor(content).hitstop)));
+/**
+ * Pause d'impact (ticks) pour ce contenu, bornée pour que la séparation garde au moins un tick. Dans la Grande, la pause est
+ * la même pour tous les contenus (le joueur ne devine rien).
+ */
+export function hitstopTicks(content: Content, tl: OpeningTimeline, grande = false): number {
+  const seconds = grande ? GRANDE_FEEL.impact.hitstop : impactFor(content).hitstop;
+  return Math.max(0, Math.min(tl.split - 1, ticksFor(seconds)));
 }
 
 /** Pose de la poupée qui s'ouvre (multiplicateurs et décalages relatifs à la pose de repos). */
@@ -56,41 +61,49 @@ export interface OpeningPose {
 /**
  * Pose à `t` ticks du début de l'ouverture. L'anticipation (tremblement qui grossit, tassement) dépend de la couche
  * seulement ; l'impact est le tick `tl.shake` ; la séparation attend la pause d'impact ; le vide retombe de travers.
+ * `grande` : dans la Grande, tout est plus lent, plus ample et plus lourd (GRANDE_FEEL.anticipation), sans changer les durées.
  */
 export function openingPose(
   content: Content,
   layer: number,
   t: number,
   tl: OpeningTimeline,
+  grande = false,
 ): OpeningPose {
   const gravity = stake(layer);
   const shakeU = clamp01(t / tl.shake);
+  const heavy = GRANDE_FEEL.anticipation;
 
   // Anticipation : roulis qui grossit, tassement (progressif), puis étirement amorti au relâchement.
-  const rollAmp = AMPLITUDES.shakeRollDegrees * DEG * gravity;
-  const growth = ANTICIPATION.rollStart + (1 - ANTICIPATION.rollStart) * shakeU;
-  const roll =
-    t < tl.shake
-      ? Math.sin(shakeU * Math.PI * 2 * AMPLITUDES.shakeOscillations) * rollAmp * growth
-      : 0;
+  const rollAmp = AMPLITUDES.shakeRollDegrees * DEG * gravity * (grande ? heavy.rollMult : 1);
+  const rollStart = grande ? heavy.rollStart : ANTICIPATION.rollStart;
+  const growth = rollStart + (1 - rollStart) * shakeU;
+  const oscillations = grande ? heavy.oscillations : AMPLITUDES.shakeOscillations;
+  const roll = t < tl.shake ? Math.sin(shakeU * Math.PI * 2 * oscillations) * rollAmp * growth : 0;
   let scaleY: number;
   let scaleX: number;
   if (t < tl.shake) {
-    const squash = ANTICIPATION.squash * gravity * shakeU * shakeU;
+    const squash =
+      ANTICIPATION.squash * (grande ? heavy.squashMult : 1) * gravity * shakeU * shakeU;
     scaleY = 1 - squash;
     scaleX = 1 + squash * ANTICIPATION.squashWidth;
   } else {
     const seconds = (t - tl.shake) / TICKS_PER_SECOND;
     const stretch =
       ANTICIPATION.releaseStretch *
+      (grande ? heavy.releaseStretchMult : 1) *
       gravity *
-      spring(seconds, ANTICIPATION.releaseDecay, ANTICIPATION.releaseHz);
+      spring(
+        seconds,
+        ANTICIPATION.releaseDecay * (grande ? heavy.releaseDecayMult : 1),
+        ANTICIPATION.releaseHz,
+      );
     scaleY = 1 + stretch;
     scaleX = 1 - stretch * ANTICIPATION.squashWidth;
   }
 
   // Séparation (après la pause d'impact) : la moitié haute monte et bascule.
-  const hold = hitstopTicks(content, tl);
+  const hold = hitstopTicks(content, tl, grande);
   const splitU = easeOut(clamp01((t - tl.shake - hold) / Math.max(1, tl.split - hold)));
   const riseMax =
     content.kind === 'empty' ? AMPLITUDES.splitRise * EMPTY_FX.riseShare : AMPLITUDES.splitRise;
@@ -295,4 +308,64 @@ export function paintLook(age: number): {
       : PAINT_FX.glintStrength *
         clamp01(1 - (age - PAINT_FX.sweepSeconds * 0.5) / PAINT_FX.glintSeconds);
   return { sweeping: age >= 0 && u < 1, upper: u >= PAINT_FX.upperAt, lower, ring, glint };
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Étape 5 : fonctions pures de la sensation de la Grande (achat, arrivée sur le socle de jeu, trophée).
+// ---------------------------------------------------------------------------------------------------------------
+
+/** Un ressort amorti est considéré au repos quand exp(−SETTLED) < 1 % de son amplitude (aucun calcul avec l'infini). */
+const SETTLED = 5;
+
+/** Courbe lente au départ, rapide au milieu, freinée à l'arrivée (cubique). */
+export function easeInOut(u: number): number {
+  const x = clamp01(u);
+  return x < 0.5 ? 4 * x * x * x : 1 - (-2 * x + 2) ** 3 / 2;
+}
+
+/** Saut de la Grande achetée sur son socle, `age` secondes après l'achat : hauteur en hauteurs de poupée (0 hors saut). */
+export function buyHop(age: number): number {
+  const u = age / GRANDE_FEEL.buy.hopSeconds;
+  if (u <= 0 || u >= 1) return 0;
+  return 4 * u * (1 - u) * GRANDE_FEEL.buy.hop;
+}
+
+/** Glissement de la Grande du socle de droite au socle de jeu, `p` = avancement de l'arrivée (0..1). */
+export function grandeArrivePose(p: number): { travel: number; arc: number; roll: number } {
+  const u = clamp01(p);
+  return {
+    travel: easeInOut(u),
+    arc: 4 * u * (1 - u) * GRANDE_FEEL.arrive.arc,
+    roll: Math.sin(u * Math.PI * 2) * GRANDE_FEEL.arrive.rollDegrees * DEG,
+  };
+}
+
+/** Tassement de la Grande posée (part de la hauteur, négatif = étirement), `age` secondes après l'atterrissage. */
+export function grandeLandSquash(age: number): number {
+  const { landSquash, landDecay, landHz } = GRANDE_FEEL.arrive;
+  if (age < 0 || age > SETTLED / landDecay) return 0;
+  return landSquash * spring(age, landDecay, landHz);
+}
+
+/** Trophée, `age` secondes après la fin de la chaîne : avancement du vol (0..1), arc, échelle, ouverture et tassement. */
+export function trophyPose(age: number): {
+  flight: number;
+  arc: number;
+  scale: number;
+  open: number;
+  squash: number;
+} {
+  const t = GRANDE_FEEL.trophy;
+  const flight = clamp01(age / t.seconds);
+  const moved = easeOut(flight);
+  return {
+    flight,
+    arc: 4 * flight * (1 - flight) * t.arc,
+    scale: lerp(t.startScale, 1, moved),
+    open: moved,
+    squash:
+      age > t.seconds && age - t.seconds < SETTLED / t.landDecay
+        ? t.landSquash * spring(age - t.seconds, t.landDecay, t.landHz)
+        : 0,
+  };
 }

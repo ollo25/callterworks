@@ -7,7 +7,7 @@
 //   openStart    ouverture commencée (début du tremblement) { stake: 0..1, selon la couche seulement }
 //   impact       fin du tremblement, séparation          { content, intensity: 0..1 }
 //   reveal       contenu montré (poupée, pièces, trésor, vide) { content, intensity }
-//   emptyLand    le vide : la moitié haute retombe de travers { }
+//   emptyLand    le vide : la moitié haute retombe de travers { painted, grande }
 //   trap         le piège jaillit (au moment de la révélation)  { amount }
 //   coinHit      une pièce arrive au compteur            { content, index, count, last, intensity }
 //   coinsArrived la dernière pièce est arrivée           { content, intensity }
@@ -19,7 +19,10 @@
 //   purchase     un article vient d'être acheté               { id, price }
 //   orderStamp   la poupée livrée arrive sur la carte (fin de la vente) { layer, gain, mult, golden }
 //   grandeBought une Grande vient d'être achetée (son d'achat, la-grande.md) { }
-// openStart, impact et reveal portent `grande` : vrai si la poupée qui s'ouvre est (une couche de) une Grande.
+//   grandeLand   la Grande arrive sur le socle de jeu (fin de son glissement) { }
+//   grandeTrophy la chaîne de la Grande est finie : ses moitiés partent en trophée { index }
+// openStart, impact et reveal portent `grande` : vrai si la poupée qui s'ouvre est (une couche de) une Grande ;
+// reveal, coinHit et coinsArrived portent `k` : l'échelle de la chaîne (1 pour une poupée normale, 96 pour la première Grande).
 // Pour une chaîne peinte, `content` est le contenu obtenu (pièces et trésor déjà × 3).
 import type { Content } from '../core/doll.ts';
 import {
@@ -48,7 +51,7 @@ export type FeelEvent =
       readonly golden: boolean;
     }
   | { readonly type: 'orderLeft' }
-  | { readonly type: 'paint'; readonly layer: number }
+  | { readonly type: 'paint'; readonly layer: number; readonly grande: boolean }
   | {
       readonly type: 'trapDisc';
       readonly layer: number;
@@ -56,7 +59,12 @@ export type FeelEvent =
       readonly count: number;
       readonly last: boolean;
     }
-  | { readonly type: 'peek'; readonly layer: number; readonly content: Content }
+  | {
+      readonly type: 'peek';
+      readonly layer: number;
+      readonly grande: boolean;
+      readonly content: Content;
+    }
   | { readonly type: 'purchase'; readonly id: string; readonly price: Num }
   | {
       readonly type: 'orderStamp';
@@ -66,6 +74,8 @@ export type FeelEvent =
       readonly golden: boolean;
     }
   | { readonly type: 'grandeBought' }
+  | { readonly type: 'grandeLand' }
+  | { readonly type: 'grandeTrophy'; readonly index: number }
   | {
       readonly type: 'openStart';
       readonly layer: number;
@@ -83,14 +93,26 @@ export type FeelEvent =
       readonly type: 'reveal';
       readonly layer: number;
       readonly grande: boolean;
+      readonly k: number;
       readonly content: Content;
       readonly intensity: number;
     }
-  | { readonly type: 'emptyLand'; readonly layer: number; readonly painted: boolean }
-  | { readonly type: 'trap'; readonly layer: number; readonly amount: Num }
+  | {
+      readonly type: 'emptyLand';
+      readonly layer: number;
+      readonly grande: boolean;
+      readonly painted: boolean;
+    }
+  | {
+      readonly type: 'trap';
+      readonly layer: number;
+      readonly grande: boolean;
+      readonly amount: Num;
+    }
   | {
       readonly type: 'coinHit';
       readonly layer: number;
+      readonly k: number;
       readonly content: Content;
       readonly index: number;
       readonly count: number;
@@ -100,6 +122,7 @@ export type FeelEvent =
   | {
       readonly type: 'coinsArrived';
       readonly layer: number;
+      readonly k: number;
       readonly content: Content;
       readonly intensity: number;
     };
@@ -194,9 +217,18 @@ export function createFeelEvents(): FeelEvents {
       }
       return;
     }
+    if (phase.kind === 'arriving') {
+      // La Grande touche le socle de jeu à la fin de son glissement.
+      if (isGrande(phase.slot) && !flags.land && (done || t >= phase.duration)) {
+        flags.land = true;
+        out.push({ type: 'grandeLand' });
+      }
+      return;
+    }
     if (phase.kind !== 'opening') return;
     const { layer } = phase.slot.doll;
     const grande = isGrande(phase.slot);
+    const k = phase.slot.scale === undefined ? 1 : phase.slot.scale.toNumber();
     const content = openedContent(phase);
     const tl = openingTimeline(content.kind);
     const intensity = intensityOf(content);
@@ -212,19 +244,19 @@ export function createFeelEvents(): FeelEvents {
     }
     if (!flags.reveal && (done || t >= revealAt)) {
       flags.reveal = true;
-      out.push({ type: 'reveal', layer, grande, content, intensity });
+      out.push({ type: 'reveal', layer, grande, k, content, intensity });
     }
     if (content.kind === 'empty') {
       if (!flags.land && (done || t - revealAt >= EMPTY_FX.dropSeconds * TICKS_PER_SECOND)) {
         flags.land = true;
-        out.push({ type: 'emptyLand', layer, painted: phase.painted });
+        out.push({ type: 'emptyLand', layer, grande, painted: phase.painted });
       }
       return;
     }
     if (content.kind === 'trap') {
       if (!flags.land && (done || t >= revealAt)) {
         flags.land = true;
-        out.push({ type: 'trap', layer, amount: content.amount });
+        out.push({ type: 'trap', layer, grande, amount: content.amount });
       }
       // Chaque disque qui quitte le compteur est annoncé à son départ (le compteur « paie » disque par disque).
       const discs = TRAP_FX.discs;
@@ -259,6 +291,7 @@ export function createFeelEvents(): FeelEvents {
       out.push({
         type: 'coinHit',
         layer,
+        k,
         content,
         index: i,
         count,
@@ -268,7 +301,7 @@ export function createFeelEvents(): FeelEvents {
     }
     if (!flags.allArrived && flags.arrived === count) {
       flags.allArrived = true;
-      out.push({ type: 'coinsArrived', layer, content, intensity });
+      out.push({ type: 'coinsArrived', layer, k, content, intensity });
     }
   }
 
@@ -286,7 +319,12 @@ export function createFeelEvents(): FeelEvents {
         seenPeek = game.peekedKey;
         const slot = readableSlot(game);
         if (game.peekedKey !== null && slot !== null) {
-          out.push({ type: 'peek', layer: slot.doll.layer, content: slot.doll.content });
+          out.push({
+            type: 'peek',
+            layer: slot.doll.layer,
+            grande: isGrande(slot),
+            content: slot.doll.content,
+          });
         }
       }
       while (game.purchased.length > seenPurchases) {
@@ -301,7 +339,11 @@ export function createFeelEvents(): FeelEvents {
       if (game.paint.uses > seenPaints) {
         seenPaints = game.paint.uses;
         const slot = readableSlot(game);
-        out.push({ type: 'paint', layer: slot === null ? 0 : slot.doll.layer });
+        out.push({
+          type: 'paint',
+          layer: slot === null ? 0 : slot.doll.layer,
+          grande: slot !== null && isGrande(slot),
+        });
       }
       if (game.orders.left > seenLeft) {
         seenLeft = game.orders.left;
@@ -311,13 +353,22 @@ export function createFeelEvents(): FeelEvents {
       if (phase !== current) {
         // La phase précédente est finie : on annonce ce qui n'a pas été vu entre deux images, puis on repart à zéro.
         if (current !== null) scan(current, Infinity, true);
+        // La chaîne de la Grande est finie quand la phase suivante n'est plus de la même chaîne (même numéro de poupée).
+        if (
+          current !== null &&
+          'slot' in current &&
+          isGrande(current.slot) &&
+          (!('slot' in phase) || phase.slot.index !== current.slot.index)
+        ) {
+          out.push({ type: 'grandeTrophy', index: game.grande.bought - 1 });
+        }
         current = phase;
         flags = freshFlags();
         currentCount = 0;
         currentAmount = null;
         currentTrapCount = 0;
       }
-      if (phase.kind === 'selling' || phase.kind === 'opening') {
+      if (phase.kind === 'selling' || phase.kind === 'opening' || phase.kind === 'arriving') {
         scan(phase, phaseTime(phase, alpha), false);
       }
       return out;

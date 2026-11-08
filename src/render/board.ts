@@ -21,7 +21,15 @@ import {
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { BELT_SLATS, BOARD, COIN, DOLL_CUT, DOLL_PROFILE, SEGMENTS } from '../data/board.ts';
 import { DELIVERY } from '../data/balance.ts';
-import { AMPLITUDES, COIN_FLIGHT, DELIVERY_FX, PAINT_FX, PEEK_FX, TRAP_FX } from '../data/feel.ts';
+import {
+  AMPLITUDES,
+  ANTICIPATION,
+  COIN_FLIGHT,
+  DELIVERY_FX,
+  PAINT_FX,
+  PEEK_FX,
+  TRAP_FX,
+} from '../data/feel.ts';
 import { GRANDE_VISUAL } from '../data/graphics.ts';
 import { GRANDE } from '../data/shop.ts';
 import { TICKS_PER_SECOND } from '../data/timing.ts';
@@ -39,11 +47,14 @@ import {
 } from '../core/game.ts';
 import { worldAtNdc, type Anchors } from './anchors.ts';
 import { createDollGeometries, type DollGeometries } from './dollGeometry.ts';
-import { clamp01, visibleCoins } from './grade.ts';
+import { clamp01, lerp, visibleCoins } from './grade.ts';
 import {
+  buyHop,
   coinTimes,
   deliveryPose,
   easeOut,
+  grandeArrivePose,
+  grandeLandSquash,
   lensPose,
   openingPose,
   paintLook,
@@ -51,6 +62,7 @@ import {
   profileRadius,
   trapBoing,
   trapDiscTimes,
+  trophyPose,
 } from './openingFx.ts';
 import type { StyleKit } from './styleKit.ts';
 
@@ -282,6 +294,13 @@ export function createBoard(
   let seenUses = 0;
   let glint = 0;
   let ghostView: DollView | null = null;
+  /** La Grande : instant (s de jeu) du dernier achat, de la dernière pose sur le socle de jeu, de chaque départ en trophée. */
+  let seenBought: number | null = null;
+  let boughtAt = -Infinity;
+  let landKey = '';
+  let landAt = -Infinity;
+  let seenFinished: number | null = null;
+  const trophyAt: number[] = [];
   const deliveryAim = new Vector3();
 
   function createView(): DollView {
@@ -395,9 +414,10 @@ export function createBoard(
     return dollHeight(layer) * visualScale(slot);
   }
 
-  function setBase(view: DollView, x: number, layer: number, scale = 1, roll = 0): void {
+  function setBase(view: DollView, x: number, layer: number, scale = 1, roll = 0, z = 0): void {
     view.root.position.x = x;
     view.root.position.y = TOP;
+    view.root.position.z = z;
     view.root.scale.setScalar(dollHeight(layer) * scale);
     view.root.rotation.z = roll;
   }
@@ -423,6 +443,19 @@ export function createBoard(
     p.z = 0;
     p.note = slot.doll.note;
     p.index = slot.index;
+    return p;
+  }
+
+  /** La Grande achetée attend dans la file, sur son socle (elle fait un saut à l'achat) ; renvoie son point d'ancrage. */
+  function waitingGrande(slot: Slot, time: number, point: ArrivalPoint | undefined): ArrivalPoint {
+    const view = acquire(slotKey(slot), slot.doll.note);
+    const lift = buyHop(time - boughtAt) * heightOf(slot);
+    const { x, z } = GRANDE_VISUAL.pedestal;
+    setBase(view, x, slot.doll.layer, GRANDE_VISUAL.scale, 0, z);
+    view.root.position.y = TOP + lift;
+    const p = pointAbove(slot, x, point);
+    p.y += lift;
+    p.z = z;
     return p;
   }
 
@@ -646,16 +679,27 @@ export function createBoard(
     const readableGold: Gold =
       paint === null ? NO_GOLD : { lower: paint.lower, upper: paint.upper };
 
+    if (seenBought === null) seenBought = game.grande.bought;
+    if (game.grande.bought > seenBought) boughtAt = time;
+    seenBought = game.grande.bought;
+
+    // La file : les poupées du tapis se rangent sans trou ; la Grande achetée attend sur son socle (à droite).
+    let lined = 0;
     arrival.queue.length = game.queue.length;
     game.queue.forEach((slot, i) => {
-      const x = travel(slot, BOARD.slotX[i] ?? BOARD.slotX[BOARD.slotX.length - 1]!, dt);
+      if (isGrande(slot)) {
+        arrival.queue[i] = waitingGrande(slot, time, arrival.queue[i]);
+        return;
+      }
+      const x = travel(slot, BOARD.slotX[lined] ?? BOARD.slotX[BOARD.slotX.length - 1]!, dt);
+      lined++;
       arrival.queue[i] = pointAbove(slot, x, arrival.queue[i]);
     });
 
     // Poupée en approche : glisse à vitesse constante du bord gauche vers la prochaine place libre de la file.
     if (game.queue.length < DELIVERY.queueSize) {
       const next = approachingDoll(game, approachCache);
-      const freeX = BOARD.slotX[game.queue.length] ?? BOARD.slotX[0];
+      const freeX = BOARD.slotX[lined] ?? BOARD.slotX[0];
       const lineX = BOARD.spawnX + (freeX - BOARD.spawnX) * next.progress;
       const incoming: Slot = { index: next.index, doll: next.doll };
       const x = travel(incoming, lineX, dt);
@@ -668,17 +712,46 @@ export function createBoard(
     switch (phase.kind) {
       case 'idle':
         break;
-      case 'arriving':
-        travel(phase.slot, BOARD.pedestal.x, dt, readableGold);
+      case 'arriving': {
+        const { slot } = phase;
+        if (!isGrande(slot)) {
+          travel(slot, BOARD.pedestal.x, dt, readableGold);
+          break;
+        }
+        // La Grande glisse de son socle (à droite) vers le socle de jeu : départ lent, arc bas, roulis, freinage.
+        const pose = grandeArrivePose(phaseTime(phase, alpha) / phase.duration);
+        const view = acquire(slotKey(slot), slot.doll.note, readableGold);
+        const from = GRANDE_VISUAL.pedestal;
+        setBase(
+          view,
+          lerp(from.x, BOARD.pedestal.x, pose.travel),
+          slot.doll.layer,
+          GRANDE_VISUAL.scale,
+          pose.roll,
+          lerp(from.z, 0, pose.travel),
+        );
+        view.root.position.y = TOP + pose.arc * heightOf(slot);
         break;
+      }
       case 'choice': {
         const { slot } = phase;
-        setBase(
-          acquire(slotKey(slot), slot.doll.note, readableGold),
-          BOARD.pedestal.x,
-          slot.doll.layer,
-          visualScale(slot),
-        );
+        const view = acquire(slotKey(slot), slot.doll.note, readableGold);
+        setBase(view, BOARD.pedestal.x, slot.doll.layer, visualScale(slot));
+        if (isGrande(slot) && slot.doll.layer === 1) {
+          // La Grande vient de se poser : elle se tasse sous son poids, puis se redresse (ressort lent).
+          const key = slotKey(slot);
+          if (landKey !== key) {
+            landKey = key;
+            landAt = time;
+          }
+          const squash = grandeLandSquash(time - landAt);
+          const h = heightOf(slot);
+          view.root.scale.set(
+            h * (1 + squash * ANTICIPATION.squashWidth),
+            h * (1 - squash),
+            h * (1 + squash * ANTICIPATION.squashWidth),
+          );
+        }
         break;
       }
       case 'selling': {
@@ -722,7 +795,7 @@ export function createBoard(
 
         // Anticipation (tremblement, tassement), impact (étirement, pause), séparation, retombée du vide :
         // toute la pose vient de openingPose (graduée par la couche, jamais par le contenu avant la révélation).
-        const pose = openingPose(content, slot.doll.layer, t, tl);
+        const pose = openingPose(content, slot.doll.layer, t, tl, isGrande(slot));
         setBase(view, BOARD.pedestal.x, slot.doll.layer, visualScale(slot), pose.roll);
         const height = heightOf(slot);
         view.root.scale.set(height * pose.scaleX, height * pose.scaleY, height * pose.scaleX);
@@ -793,14 +866,40 @@ export function createBoard(
       waiting.root.position.z = GRANDE_VISUAL.pedestal.z;
     }
     const finished = game.grande.bought - (inFlight ? 1 : 0);
+    if (seenFinished === null || finished < seenFinished) seenFinished = finished;
+    while (seenFinished < finished) trophyAt[seenFinished++] = time;
     const trophy = GRANDE_VISUAL.trophy;
+    const trophyFrom = dollHeight(1) * GRANDE_VISUAL.scale;
     for (let i = 0; i < finished; i++) {
+      // Les moitiés quittent le socle de jeu en arc, se rouvrent, se posent à côté du socle de la Grande et se tassent.
+      const at = trophyAt[i];
+      const pose = trophyPose(at === undefined ? Infinity : time - at);
       const half = acquire(`trophy:${i}`, GRANDE.outerNote);
-      setBase(half, GRANDE_VISUAL.pedestal.x + trophy.x + i * trophy.step, 1, trophy.scale);
-      half.root.position.z = GRANDE_VISUAL.pedestal.z + trophy.z;
-      half.lowerGroup.position.x = -trophy.gap * 0.5;
-      half.upperPivot.position.set(trophy.gap * 0.7, DOLL_CUT * 0.3, 0);
-      half.upperPivot.rotation.z = trophy.tilt;
+      const restX = GRANDE_VISUAL.pedestal.x + trophy.x + i * trophy.step;
+      const restZ = GRANDE_VISUAL.pedestal.z + trophy.z;
+      const moved = easeOut(pose.flight);
+      setBase(
+        half,
+        lerp(BOARD.pedestal.x, restX, moved),
+        1,
+        lerp(GRANDE_VISUAL.scale, trophy.scale, moved) * pose.scale,
+        0,
+        lerp(0, restZ, moved),
+      );
+      half.root.position.y = TOP + pose.arc * trophyFrom;
+      const size = half.root.scale.x;
+      half.root.scale.set(
+        size * (1 + pose.squash * ANTICIPATION.squashWidth),
+        size * (1 - pose.squash),
+        size * (1 + pose.squash * ANTICIPATION.squashWidth),
+      );
+      half.lowerGroup.position.x = -trophy.gap * 0.5 * pose.open;
+      half.upperPivot.position.set(
+        trophy.gap * 0.7 * pose.open,
+        DOLL_CUT * (1 - 0.7 * pose.open),
+        0,
+      );
+      half.upperPivot.rotation.z = trophy.tilt * pose.open;
     }
 
     // Loupe : moitié haute translucide, silhouette du contenu dans la cavité, lentille devant la poupée.

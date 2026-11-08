@@ -520,3 +520,123 @@ export const PURCHASE_FX = {
   /** Paliers du compteur qui roule (le texte n'est réécrit que lorsque la valeur change). */
   rollSteps: 24,
 } as const;
+
+// ---------------------------------------------------------------------------------------------------------------
+// Étape 5 : sensation de la Grande (la-grande.md §3). Plages de départ, à régler en regardant les captures.
+// Aucune de ces valeurs ne change une durée de la chronologie (DURATIONS) : la Grande a le même rythme que les autres
+// poupées, en plus lourd. Graduation : l'impact de la Grande dépasse celui des pièces ordinaires mais reste sous le
+// trésor (shake 0,14) ; seul le trésor de la Grande dépasse le trésor ordinaire (événement rare, 2,6 % des Grandes).
+// ---------------------------------------------------------------------------------------------------------------
+
+export const GRANDE_FEEL = {
+  /**
+   * Achat : le compteur plonge, la Grande fait un saut sur son socle (hauteur en hauteurs de poupée, durée en s), un
+   * nuage de poussière et des étincelles or partent du socle, légère secousse et éclair or.
+   */
+  buy: {
+    counterDip: 2.4,
+    shake: 0.035,
+    flash: 0.05,
+    hop: 0.16,
+    hopSeconds: 0.4,
+    dust: { count: 10, size: 0.3, speed: 0.8, rise: 0.4, gravity: -0.2, life: 0.9 },
+    sparkles: { count: 18, size: 0.1 },
+  },
+  /**
+   * Arrivée sur le socle de jeu : elle glisse du socle de droite (courbe lente puis freinée, arc bas en hauteurs de poupée,
+   * roulis en degrés), puis se tasse à l'atterrissage (part de la hauteur, décroissance en 1/s, fréquence en Hz : un ressort
+   * plus lent que celui d'une poupée normale), secousse et nuage de poussière au contact.
+   */
+  arrive: {
+    arc: 0.1,
+    rollDegrees: 3,
+    landSquash: 0.2,
+    landDecay: 7,
+    landHz: 2.2,
+    shake: 0.08,
+    punch: 0.04,
+    dust: { count: 14, size: 0.32, speed: 0.9, rise: 0.4, gravity: -0.2, life: 1 },
+  },
+  /**
+   * Anticipation (même durée que les autres poupées) : balancement plus lent et plus ample, tassement plus fort, détente
+   * plus lourde (ressort plus lent), grondement de la caméra (`rumble.count` petites secousses qui montent de `from` à `to`,
+   * étalées sur l'anticipation).
+   */
+  anticipation: {
+    rollStart: 0.2,
+    rollMult: 1.5,
+    oscillations: 2,
+    squashMult: 1.8,
+    releaseStretchMult: 1.5,
+    releaseDecayMult: 0.55,
+  },
+  rumble: { count: 4, from: 0.004, to: 0.022 },
+  /** Impact : le même pour tous les contenus (le joueur ne devine rien) ; pause d'impact plus longue que celle du trésor. */
+  impact: {
+    shake: 0.09,
+    punch: 0.1,
+    flash: 0.14,
+    hitstop: 0.15,
+    particles: 18,
+    particleSize: 0.11,
+    counterKick: 0,
+    numberScale: 1,
+  } satisfies ImpactPreset,
+  /**
+   * Révélation : graduée par la valeur relative du contenu (de `low` à `high`), jamais au-dessus du trésor. `dollGrade` : part
+   * de la graduation donnée à une poupée révélée selon sa note (de la plus basse à la plus haute).
+   */
+  reveal: {
+    low: {
+      shake: 0.015,
+      punch: 0.01,
+      flash: 0.04,
+      hitstop: 0,
+      particles: 8,
+      particleSize: 0.08,
+      counterKick: 1.4,
+      numberScale: 1.15,
+    } satisfies ImpactPreset,
+    high: {
+      shake: 0.07,
+      punch: 0.06,
+      flash: 0.14,
+      hitstop: 0,
+      particles: 24,
+      particleSize: 0.11,
+      counterKick: 2.6,
+      numberScale: 1.7,
+    } satisfies ImpactPreset,
+  },
+  dollGrade: { min: 0.2, max: 0.6 },
+  /** Trésor de la Grande : un cran au-dessus du trésor ordinaire. */
+  treasure: {
+    shake: 0.18,
+    punch: 0.2,
+    flash: 0.36,
+    hitstop: 0,
+    particles: 34,
+    particleSize: 0.11,
+    counterKick: 3.4,
+    numberScale: 2.2,
+  } satisfies ImpactPreset,
+  /** Le « +N » d'une Grande jaillit plus fort (dépassement de l'échelle, au lieu de `NUMBER_POP.overshoot`). */
+  numberOvershoot: 1.45,
+  /** Poupée révélée dans la Grande : « vaut N × 96 » (durée en s, taille en part de la police de base). */
+  worth: { seconds: 1.1, scaleMin: 1.1, scaleMax: 1.5 },
+  /**
+   * Retour des moitiés en trophée : vol (s), arc (hauteurs de poupée), échelle de départ (part de l'échelle de la Grande),
+   * tassement à l'atterrissage, secousse, poussière et étincelles or au contact.
+   */
+  trophy: {
+    seconds: 0.55,
+    arc: 0.9,
+    startScale: 0.5,
+    landSquash: 0.18,
+    landDecay: 8,
+    landHz: 2.4,
+    shake: 0.04,
+    dust: { count: 8, size: 0.22, speed: 0.6, rise: 0.3, gravity: -0.2, life: 0.8 },
+    sparkles: { count: 12, size: 0.06 },
+  },
+} as const;

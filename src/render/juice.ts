@@ -13,9 +13,11 @@ import {
   CAMERA_FX,
   COUNTER_FX,
   DELIVERY_FX,
+  DURATIONS,
   EMPTY_FX,
   EMPTY_HEART_FX,
   FLASH_FX,
+  GRANDE_FEEL,
   PAINT_FX,
   PARTICLES,
   PEEK_FX,
@@ -24,11 +26,12 @@ import {
   TREASURE_IMPACT,
   type ImpactPreset,
 } from '../data/feel.ts';
+import { GRANDE_VISUAL } from '../data/graphics.ts';
 import type { Palette } from '../data/palette.ts';
 import { TICKS_PER_SECOND } from '../data/timing.ts';
 import { createAnchors, worldAtNdc, type Anchors } from './anchors.ts';
 import { createFeelEvents, type FeelEvent } from './feelEvents.ts';
-import { clamp01, impactFor, lerp } from './grade.ts';
+import { clamp01, grandeRevealPreset, impactFor, lerp } from './grade.ts';
 import { deliveryGrade, heldBackLoss, rollingPrice } from './openingFx.ts';
 import { createParticles, type BurstSpec } from './particles.ts';
 import { createTreasureGlow } from './treasureGlow.ts';
@@ -164,36 +167,147 @@ export function createJuice(
     };
   }
 
-  /** Point d'où partent les éclats : la coupe de la poupée qui s'ouvre. */
-  function cutY(layer: number): number {
-    return TOP + dollHeight(layer) * DOLL_CUT;
+  /** Point d'où partent les éclats : la coupe de la poupée qui s'ouvre (la Grande est plus haute). */
+  function cutY(layer: number, grande = false): number {
+    return TOP + dollHeight(layer) * (grande ? GRANDE_VISUAL.scale : 1) * DOLL_CUT;
+  }
+
+  /** Nuage de poussière (`puff`) ou gerbe d'étincelles or, depuis (x, y, z), à l'instant `at` (peut être futur). */
+  function dustAt(
+    dust: {
+      count: number;
+      size: number;
+      speed: number;
+      rise: number;
+      gravity: number;
+      life: number;
+    },
+    x: number,
+    y: number,
+    z: number,
+    at: number,
+  ): void {
+    particles.burst(
+      {
+        count: dust.count,
+        colors: [palette.pedestal, palette.uiPanel],
+        size: dust.size,
+        speedMin: dust.speed * EMPTY_FX.dust.speedMinShare,
+        speedMax: dust.speed,
+        upward: dust.rise,
+        gravity: dust.gravity,
+        life: dust.life,
+        shape: 'puff',
+      },
+      x,
+      y,
+      z,
+      at,
+    );
+  }
+
+  function sparklesAt(
+    sparkles: { count: number; size: number },
+    x: number,
+    y: number,
+    z: number,
+    at: number,
+  ): void {
+    particles.burst(
+      {
+        count: sparkles.count,
+        colors: [palette.gold, palette.reward, palette.uiPanel],
+        size: sparkles.size,
+        speedMin: PARTICLES.speedMin,
+        speedMax: PARTICLES.speedMax,
+        upward: PARTICLES.upward,
+        gravity: PARTICLES.gravity,
+        life: PARTICLES.life,
+        shape: 'burst',
+      },
+      x,
+      y,
+      z,
+      at,
+    );
   }
 
   function handle(event: FeelEvent, time: number): void {
     switch (event.type) {
       case 'impact': {
-        const preset = impactFor(event.content);
+        // Dans la Grande, l'impact est le même pour tous les contenus (le joueur ne devine rien) : plus ample que celui des
+        // pièces ordinaires, sous celui du trésor ; la graduation par la valeur vient à la révélation.
+        const preset = event.grande ? GRANDE_FEEL.impact : impactFor(event.content);
         const kind = event.content.kind;
         addShock(time, { shake: preset.shake, punch: preset.punch, sag: 0 });
-        const flashColor = kind === 'coins' ? palette.reward : palette.uiPanel;
+        const flashColor = kind === 'coins' && !event.grande ? palette.reward : palette.uiPanel;
         addFlash(time, flashColor, preset.flash);
-        const colors =
-          kind === 'treasure'
+        const colors = event.grande
+          ? [palette.reward, palette.doll, palette.uiPanel]
+          : kind === 'treasure'
             ? [palette.rare, palette.reward, palette.uiPanel]
             : kind === 'coins'
               ? [palette.reward, palette.reward, palette.uiPanel]
               : [palette.doll, palette.pedestal];
         if (preset.particles > 0) {
-          particles.burst(burstSpec(preset, colors), BOARD.pedestal.x, cutY(event.layer), 0, time);
+          particles.burst(
+            burstSpec(preset, colors),
+            BOARD.pedestal.x,
+            cutY(event.layer, event.grande),
+            0,
+            time,
+          );
+        }
+        break;
+      }
+      case 'openStart': {
+        // Grondement de la Grande : de petites secousses de plus en plus fortes pendant l'anticipation.
+        if (!event.grande) break;
+        const { count, from, to } = GRANDE_FEEL.rumble;
+        for (let i = 0; i < count; i++) {
+          const u = count > 1 ? i / (count - 1) : 1;
+          addShock(time + (DURATIONS.shake * i) / count, {
+            shake: lerp(from, to, u),
+            punch: 0,
+            sag: 0,
+          });
         }
         break;
       }
       case 'reveal': {
+        if (
+          event.grande &&
+          (event.content.kind === 'coins' ||
+            event.content.kind === 'doll' ||
+            event.content.kind === 'treasure')
+        ) {
+          // Révélation dans la Grande : secousse, éclair et éclats gradués par la valeur (jamais au-dessus du trésor, sauf
+          // le trésor de la Grande lui-même).
+          const preset = grandeRevealPreset(event.content, event.k);
+          addShock(time, { shake: preset.shake, punch: preset.punch, sag: 0 });
+          addFlash(
+            time,
+            event.content.kind === 'coins' ? palette.reward : palette.uiPanel,
+            preset.flash,
+          );
+          particles.burst(
+            burstSpec(
+              preset,
+              event.content.kind === 'treasure'
+                ? [palette.rare, palette.reward, palette.uiPanel]
+                : [palette.reward, palette.reward, palette.uiPanel],
+            ),
+            BOARD.pedestal.x,
+            cutY(event.layer, true),
+            0,
+            time,
+          );
+        }
         if (event.content.kind === 'treasure') {
           particles.burst(
             burstSpec(TREASURE_IMPACT, [palette.reward, palette.rare], PARTICLES.treasureReveal),
             BOARD.pedestal.x,
-            cutY(event.layer),
+            cutY(event.layer, event.grande),
             0,
             time,
           );
@@ -218,7 +332,7 @@ export function createJuice(
             shape: 'puff',
           },
           BOARD.pedestal.x,
-          cutY(event.layer),
+          cutY(event.layer, event.grande),
           0,
           time,
         );
@@ -247,7 +361,7 @@ export function createJuice(
             shape: 'burst',
           },
           BOARD.pedestal.x,
-          cutY(event.layer),
+          cutY(event.layer, event.grande),
           0,
           time,
         );
@@ -268,7 +382,8 @@ export function createJuice(
             shape: 'burst',
           },
           BOARD.pedestal.x,
-          TOP + dollHeight(Math.max(1, event.layer)) * 0.5,
+          TOP +
+            dollHeight(Math.max(1, event.layer)) * (event.grande ? GRANDE_VISUAL.scale : 1) * 0.5,
           0,
           time,
         );
@@ -340,7 +455,7 @@ export function createJuice(
               shape: 'burst',
             },
             BOARD.pedestal.x,
-            cutY(event.layer),
+            cutY(event.layer, event.grande),
             0,
             time,
           );
@@ -361,7 +476,7 @@ export function createJuice(
             shape: 'puff',
           },
           BOARD.pedestal.x,
-          cutY(event.layer),
+          cutY(event.layer, event.grande),
           0,
           time,
         );
@@ -372,8 +487,43 @@ export function createJuice(
         });
         break;
       }
+      case 'grandeBought': {
+        // Achat de la Grande : le compteur plonge, elle saute sur son socle, poussière et étincelles or à l'atterrissage.
+        const buy = GRANDE_FEEL.buy;
+        const { x, z } = GRANDE_VISUAL.pedestal;
+        counterV -= buy.counterDip * intensity.shake;
+        addShock(time, { shake: buy.shake, punch: 0, sag: 0 });
+        addFlash(time, palette.gold, buy.flash);
+        sparklesAt(buy.sparkles, x, TOP + dollHeight(1) * GRANDE_VISUAL.scale * 0.5, z, time);
+        dustAt(buy.dust, x, TOP + 0.05, z, time + buy.hopSeconds);
+        addShock(time + buy.hopSeconds, { shake: buy.shake * 0.6, punch: 0, sag: 0 });
+        break;
+      }
+      case 'grandeLand': {
+        // La Grande se pose sur le socle de jeu : secousse lourde, poussière autour du socle.
+        const land = GRANDE_FEEL.arrive;
+        addShock(time, { shake: land.shake, punch: land.punch, sag: 0 });
+        dustAt(land.dust, BOARD.pedestal.x, TOP + 0.05, 0.2, time);
+        break;
+      }
+      case 'grandeTrophy': {
+        // Les moitiés partent en trophée : à l'atterrissage (fin du vol), secousse, poussière et étincelles or.
+        const trophy = GRANDE_FEEL.trophy;
+        const x =
+          GRANDE_VISUAL.pedestal.x +
+          GRANDE_VISUAL.trophy.x +
+          event.index * GRANDE_VISUAL.trophy.step;
+        const z = GRANDE_VISUAL.pedestal.z + GRANDE_VISUAL.trophy.z;
+        const landing = time + trophy.seconds;
+        addShock(landing, { shake: trophy.shake, punch: 0, sag: 0 });
+        dustAt(trophy.dust, x, TOP + 0.05, z, landing);
+        sparklesAt(trophy.sparkles, x, TOP + 0.4, z, landing);
+        break;
+      }
       case 'coinHit': {
-        const kick = impactFor(event.content).counterKick;
+        const kick = (
+          event.k > 1 ? grandeRevealPreset(event.content, event.k) : impactFor(event.content)
+        ).counterKick;
         counterV += kick * COUNTER_FX.hitShare * intensity.shake;
         counterGlow = Math.max(
           counterGlow,
@@ -382,7 +532,10 @@ export function createJuice(
         break;
       }
       case 'coinsArrived': {
-        counterV += impactFor(event.content).counterKick * COUNTER_FX.finale * intensity.shake;
+        const kick = (
+          event.k > 1 ? grandeRevealPreset(event.content, event.k) : impactFor(event.content)
+        ).counterKick;
+        counterV += kick * COUNTER_FX.finale * intensity.shake;
         counterGlow = 1;
         break;
       }

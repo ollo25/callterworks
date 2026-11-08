@@ -81,6 +81,9 @@ export const UI_FLOAT = {
   /** Position verticale (en % de l'écran) du mot « TRÉSOR » et de son « +N » : plus haut que les pièces. */
   treasureTop: 17,
   treasureAmountTop: 32,
+  /** Dans la Grande (plus haute) : « +N » et « vaut N » (en % de l'écran), au-dessus de sa tête ; « +N » du trésor, plus haut aussi. */
+  grandeAmountTop: 15,
+  grandeTreasureAmountTop: 27,
   /** Mot « Piège » et son montant « −N » (en % de l'écran) : au-dessus du ressort qui jaillit de la poupée. */
   trapWordTop: 12,
   trapAmountTop: 19,

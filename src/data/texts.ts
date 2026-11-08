@@ -123,6 +123,9 @@ export const TEXTS = {
   grandeEffectAll: 'Tout dedans ×',
   grandeEffectSells: 'se revend',
   grandeTag: '· la Grande',
+  /** Marque du multiplicateur après un montant révélé dans la Grande (« × 96 »), et « vaut N » d'une poupée qui en sort. */
+  grandeMult: '×',
+  grandeWorth: 'vaut',
   grandeTipBefore: 'La Grande : tout ce qu’elle contient ×',
   grandeTipAfter: '. Vendre te rembourse.',
   dotFull: '●',

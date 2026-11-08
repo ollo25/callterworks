@@ -1,13 +1,14 @@
 // Graduation de la sensation : plus l'enjeu est grand, plus le retour est fort. Fonctions pures (sans Three.js),
 // partagées par le rendu, l'interface et le détecteur d'événements. Les réglages sont dans data/feel.ts.
 import { coinBounds, type Content } from '../core/doll.ts';
-import { MAX_LAYER } from '../data/balance.ts';
+import { MAX_LAYER, NOTES } from '../data/balance.ts';
 import {
   COIN_FLIGHT,
   COINS_IMPACT,
   DOLL_IMPACT,
   EMPTY_IMPACT,
   GRADE,
+  GRANDE_FEEL,
   TRAP_IMPACT,
   TREASURE_IMPACT,
   AMPLITUDES,
@@ -73,9 +74,41 @@ export function impactFor(content: Content): ImpactPreset {
   }
 }
 
-/** Taille (px) du texte « +N » d'un gain : suit la valeur (pièces graduées, trésor au sommet). */
-export function amountFontPx(content: Content): number {
-  return Math.round(UI_SIZES.floatFont * impactFor(content).numberScale);
+/**
+ * Graduation 0..1 d'un contenu révélé dans la Grande d'échelle `k` : les pièces se comparent à la même échelle que
+ * celles d'une poupée normale (montant / k), une poupée selon sa note, le trésor au sommet ; piège et vide à 0.
+ */
+export function grandeGrade(content: Content, k: number): number {
+  switch (content.kind) {
+    case 'coins':
+      return coinIntensity(content.amount.toNumber() / Math.max(1, k));
+    case 'treasure':
+      return 1;
+    case 'doll':
+      return lerp(
+        GRANDE_FEEL.dollGrade.min,
+        GRANDE_FEEL.dollGrade.max,
+        (content.doll.note - 1) / Math.max(1, NOTES.length - 1),
+      );
+    default:
+      return 0;
+  }
+}
+
+/**
+ * Réglage de la révélation d'un contenu de la Grande (`k` > 1) : au-dessus de celui d'une poupée normale, graduée par la
+ * valeur, jamais au-dessus du trésor ordinaire (sauf le trésor de la Grande). Piège et vide gardent leur réglage habituel.
+ */
+export function grandeRevealPreset(content: Content, k: number): ImpactPreset {
+  if (content.kind === 'treasure') return GRANDE_FEEL.treasure;
+  if (content.kind !== 'coins' && content.kind !== 'doll') return impactFor(content);
+  return mix(GRANDE_FEEL.reveal.low, GRANDE_FEEL.reveal.high, grandeGrade(content, k));
+}
+
+/** Taille (px) du texte « +N » d'un gain : suit la valeur (pièces graduées, trésor au sommet) ; `k` > 1 : dans la Grande. */
+export function amountFontPx(content: Content, k = 1): number {
+  const preset = k > 1 ? grandeRevealPreset(content, k) : impactFor(content);
+  return Math.round(UI_SIZES.floatFont * preset.numberScale);
 }
 
 /** Nombre de disques dessinés pour ce contenu (0 si le contenu n'a pas de pièces). */

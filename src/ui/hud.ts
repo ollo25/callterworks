@@ -18,6 +18,7 @@ import {
   canPeek,
   forgone,
   grandeOffer,
+  isGrande,
   isRushable,
   isUnlocked,
   loupeMax,
@@ -48,6 +49,7 @@ import {
   EMPTY_HEART_FX,
   INPUT,
   NUMBER_HOLD,
+  GRANDE_FEEL,
   NUMBER_POP,
   TRAP_FX,
 } from '../data/feel.ts';
@@ -343,13 +345,13 @@ export function createHud(
   keyframes.textContent = `
 @keyframes hud-rise {
   0% { opacity: 0; transform: translate(-50%, 0) scale(calc(var(--s) * ${pop.startScale})); }
-  ${pop.peakAt}% { opacity: 1; transform: translate(-50%, ${rise(pop.peakAt)}) scale(calc(var(--s) * ${pop.overshoot})); }
+  ${pop.peakAt}% { opacity: 1; transform: translate(-50%, ${rise(pop.peakAt)}) scale(calc(var(--s) * var(--ov, ${pop.overshoot}))); }
   ${pop.settleAt}% { opacity: 1; transform: translate(-50%, ${rise(pop.settleAt)}) scale(var(--s)); }
   100% { opacity: 0; transform: translate(-50%, -${UI_FLOAT.risePx}px) scale(var(--s)); }
 }
 @keyframes hud-pop {
   0% { opacity: 0; transform: translate(-50%, 0) scale(calc(var(--s) * ${pop.startScale})); }
-  ${(pop.peakAt / pop.settleAt) * 100}% { opacity: 1; transform: translate(-50%, ${rise(pop.peakAt)}) scale(calc(var(--s) * ${pop.overshoot})); }
+  ${(pop.peakAt / pop.settleAt) * 100}% { opacity: 1; transform: translate(-50%, ${rise(pop.peakAt)}) scale(calc(var(--s) * var(--ov, ${pop.overshoot}))); }
   100% { opacity: 1; transform: translate(-50%, ${rise(pop.settleAt)}) scale(var(--s)); }
 }
 @keyframes hud-out {
@@ -358,7 +360,7 @@ export function createHud(
 }
 @keyframes hud-hold {
   0% { opacity: 0; transform: translate(-50%, 0) scale(calc(var(--s) * ${pop.startScale})); }
-  ${pop.peakAt}% { opacity: 1; transform: translate(-50%, 0) scale(calc(var(--s) * ${pop.overshoot})); }
+  ${pop.peakAt}% { opacity: 1; transform: translate(-50%, 0) scale(calc(var(--s) * var(--ov, ${pop.overshoot}))); }
   ${pop.settleAt}%, ${UI_FLOAT.holdFadeFrom}% { opacity: 1; transform: translate(-50%, 0) scale(var(--s)); }
   100% { opacity: 0; transform: translate(-50%, 0) scale(var(--s)); }
 }
@@ -629,6 +631,10 @@ export function createHud(
     loss?: boolean;
     /** Petit multiplicateur après le montant (« × 3 » d'une chaîne peinte, « × 2 » d'une commande). */
     mult?: string;
+    /** Position verticale (en % de l'écran) à la place de celle de la classe. */
+    top?: number;
+    /** Dépassement de l'échelle à l'apparition (remplace NUMBER_POP.overshoot) : la Grande jaillit plus fort. */
+    overshoot?: number;
     /** « renoncé : N » : position verticale (% de l'écran) sous le résultat. */
     forgoneTop?: number;
   }
@@ -660,6 +666,8 @@ export function createHud(
     if (options.mult !== undefined) node.append(el('span', 'mult', ` ${options.mult}`));
     if (options.quip !== undefined) node.append(el('div', 'quip', options.quip));
     node.style.setProperty('--s', String(options.scale ?? 1));
+    if (options.top !== undefined) node.style.top = `${options.top}%`;
+    if (options.overshoot !== undefined) node.style.setProperty('--ov', String(options.overshoot));
     if (options.forgoneTop !== undefined) {
       node.style.setProperty('--forgone-top', `${options.forgoneTop}%`);
     }
@@ -1063,12 +1071,19 @@ export function createHud(
   ): void {
     const { layer, note } = phase.slot.doll;
     const content = openedContent(phase); // pièces et trésor déjà × 3 si la chaîne est peinte
-    const mult = phase.painted ? TEXTS.paintBadge : undefined;
+    // Dans la Grande, le montant porte sa marque « × 96 » (et « × 3 » si la chaîne est peinte) ; il jaillit plus fort.
+    const grandeK = phase.slot.scale === undefined ? 1 : phase.slot.scale.toNumber();
+    const inGrande = isGrande(phase.slot);
+    const badges: string[] = [];
+    if (inGrande) badges.push(`${TEXTS.grandeMult} ${Math.round(grandeK)}`);
+    if (phase.painted) badges.push(TEXTS.paintBadge);
+    const mult = badges.length === 0 ? undefined : badges.join(' · ');
+    const overshoot = inGrande ? GRANDE_FEEL.numberOvershoot : undefined;
     const tl = openingTimeline(content.kind);
     const rate = phase.rushed ? INPUT.rushRate : 1;
     // Ticks restants avant la fin de la révélation (la phase peut avoir déjà avancé de quelques ticks).
     const revealLeft = Math.max(0, tl.shake + tl.split + tl.reveal - phase.elapsed);
-    const amountPx = amountFontPx(content);
+    const amountPx = amountFontPx(content, grandeK);
     // « renoncé : N » : le prix de la poupée ouverte quand ce qui sort vaut moins (jamais après une vente).
     const renounced = forgone(phase);
     const forgoneText = renounced === null ? null : `${TEXTS.forgone} ${formatNum(renounced)}`;
@@ -1085,6 +1100,20 @@ export function createHud(
         fontPx: amountPx,
         holdSeconds: arriveSeconds,
         mult,
+        overshoot,
+        top: inGrande ? UI_FLOAT.grandeAmountTop : undefined,
+      });
+    } else if (content.kind === 'doll' && inGrande) {
+      // Une poupée sort de la Grande : sa valeur (× 96) jaillit, plus grosse pour une note plus haute.
+      const inner = content.doll;
+      const price = formatNum(scaledSalePrice(inner.layer, inner.note, phase.slot.scale));
+      const worth = GRANDE_FEEL.worth;
+      const share = (inner.note - 1) / Math.max(1, NOTES.length - 1);
+      spawnFloat(`${TEXTS.grandeWorth} ${price}`, 0, worth.seconds, {
+        fontPx: Math.round(UI_SIZES.floatFont * lerp(worth.scaleMin, worth.scaleMax, share)),
+        mult,
+        overshoot,
+        top: UI_FLOAT.grandeAmountTop,
       });
     } else if (content.kind === 'treasure') {
       spawnFloat(TEXTS.treasureFloat, 0, DURATIONS.treasureText, {
@@ -1107,6 +1136,8 @@ export function createHud(
         fontPx: amountPx,
         holdSeconds: arriveSeconds - NUMBER_HOLD.treasureDelay,
         mult,
+        overshoot,
+        top: inGrande ? UI_FLOAT.grandeTreasureAmountTop : undefined,
       });
     } else if (content.kind === 'trap') {
       // Mot « Piège », puis « −N » (ce qui est vraiment pris : jamais plus que l'argent possédé).

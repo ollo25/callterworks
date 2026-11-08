@@ -246,7 +246,7 @@ describe('événement de sensation de la peinture', () => {
     paint(game);
     const events = detector.update(game, 0);
     expect(events.map((e) => e.type)).toEqual(['paint']);
-    expect(events[0]).toEqual({ type: 'paint', layer: 4 });
+    expect(events[0]).toEqual({ type: 'paint', layer: 4, grande: false });
     expect(detector.update(game, 0)).toEqual([]);
     act(game, 'open');
     const seen = [...detector.update(game, 0)];
