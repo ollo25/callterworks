@@ -1,6 +1,15 @@
 import { describe, expect, it } from 'vitest';
+import { coinBounds, contentOdds, trapFine, treasureBounds } from '../src/core/doll.ts';
+import { act, createGame, step, ticksFor } from '../src/core/game.ts';
 import { orderOf } from '../src/core/orders.ts';
-import { ORDERS, PAINT, PLAYER_PROFILES, SIM_PROGRESS } from '../src/data/balance.ts';
+import {
+  MAX_LAYER,
+  NOTES,
+  ORDERS,
+  PAINT,
+  PLAYER_PROFILES,
+  SIM_PROGRESS,
+} from '../src/data/balance.ts';
 import {
   buyTick,
   earnedBetween,
@@ -16,30 +25,66 @@ import {
   runPaintVariants,
   worst,
 } from '../src/sim/progressCriteria.ts';
-import { optimalTable, peekGainTable, tableFor } from '../src/sim/strategies.ts';
+import { bestValue, optimalTable, peekGainTable, tableFor } from '../src/sim/strategies.ts';
 
 const SEED = 20261107;
 
-describe('table optimale avec piège (fiche piege.md §5)', () => {
-  it('valeurs d’ouverture : c1 18,3 · c2 24,6 · c3 34,2 · c4 48,8 · c5 57,8', () => {
+describe('table optimale par case (boucle-de-base.md §R3.2, piege.md §R1)', () => {
+  it('valeurs d’ouverture par case : c1 25,7 · c2 35,0 à 31,5 · c3 46,5 à 39,0 · c4 59,2 · c5 57,8 (le piège reprend le prix)', () => {
     const table = optimalTable();
-    const expected = [18.3, 24.6, 34.2, 48.8, 57.8];
-    expected.forEach((value, k) => {
-      expect(table[k]![0]!.openValue.toNumber()).toBeCloseTo(value, 0);
-    });
+    // Valeurs de la fiche (arrondies à 0,1) : écart toléré 0,06 (31,449 contre 31,5).
+    const open = (layer: number): number[] => table[layer - 1]!.map((e) => e.openValue.toNumber());
+    const expected = [
+      [25.7, 25.7, 25.7, 25.7, 25.7],
+      [35.0, 34.7, 34.3, 33.4, 31.5],
+      [46.5, 46.0, 45.1, 43.1, 39.0],
+      [59.3, 59.3, 59.3, 59.3, 59.3],
+      [57.8, 57.8, 57.8, 57.8, 57.8],
+    ];
+    expected.forEach((row, k) =>
+      row.forEach((value, n) => expect(Math.abs(open(k + 1)[n]! - value)).toBeLessThan(0.06)),
+    );
   });
 
-  it('la Très belle de couche 3 devient serrée (+3,5 %) et reste ouverte ; aucune décision ne change', () => {
+  it('décisions du tableau R3.2, cas serrés : Très belle de couche 2 (+4,3 %), Belle du cœur (−12,4 %)', () => {
     const table = optimalTable();
-    expect(table[2]![3]!.gap).toBeCloseTo(0.035, 2);
-    expect(table[2]![3]!.open).toBe(true);
     expect(table.map((row) => row.map((e) => (e.open ? 'O' : 'V')).join(''))).toEqual([
       'OOOOV',
       'OOOOV',
-      'OOOOV',
+      'OOOVV',
       'OOOVV',
       'OOVVV',
     ]);
+    expect(table[1]![3]!.gap).toBeCloseTo(0.043, 3);
+    expect(table[4]![2]!.gap).toBeCloseTo(-0.124, 3);
+  });
+
+  it('valeur par poupée de la politique optimale : 26,84 ± 0,05 ; de « ouvrir » (aveugle) : 12,45 ± 0,05', () => {
+    const table = optimalTable();
+    const optimal = NOTES.reduce(
+      (sum, note, k) => sum + note.weight * bestValue(table[0]![k]!).toNumber(),
+      0,
+    );
+    expect(Math.abs(optimal - 26.84)).toBeLessThan(0.05);
+    // Récurrence exacte de « toujours ouvrir » : l'amende dépend de la note de la poupée ouverte.
+    let next = 0;
+    for (let layer = MAX_LAYER; layer >= 1; layer--) {
+      const odds = contentOdds(layer);
+      const coins = coinBounds(layer);
+      const treasure = treasureBounds();
+      let mean = 0;
+      NOTES.forEach((note, k) => {
+        const value =
+          odds.doll * next +
+          odds.coins * (coins.min.toNumber() + coins.max.toNumber()) * 0.5 +
+          odds.treasure * (treasure.min.toNumber() + treasure.max.toNumber()) * 0.5 -
+          odds.trap * trapFine(layer, k + 1).toNumber();
+        mean += note.weight * value;
+      });
+      next = mean;
+    }
+    expect(Math.abs(next - 12.45)).toBeLessThan(0.05);
+    expect(optimal / next).toBeGreaterThan(2.1); // lire vaut plus de 2 fois l'aveugle (cible de la fiche : 2,16)
   });
 });
 
@@ -47,12 +92,15 @@ describe('gain d’une charge de loupe (fiche loupe.md §4)', () => {
   it('reprend les valeurs de la fiche à 0,1 près', () => {
     const gains = peekGainTable(optimalTable());
     const g = (layer: number, note: number): number => gains[layer - 1]![note - 1]!.toNumber();
-    expect(g(4, 4)).toBeCloseTo(13.0, 0);
-    expect(g(4, 3)).toBeCloseTo(12.6, 0);
-    expect(g(3, 4)).toBeCloseTo(11.3, 0);
-    expect(g(3, 3)).toBeCloseTo(8.7, 0);
-    expect(g(4, 1)).toBeCloseTo(4.2, 0);
-    expect(g(2, 4)).toBeCloseTo(6.0, 0);
+    // Révision 1 de loupe.md : c4 Très belle +15,0 · c3 Très belle +13,1 · c4 Belle +12,6 · c2 Très belle +11,2 ·
+    // c3 Belle +9,6 · c1 Très belle +5,2 · c2 Superbe +2,0.
+    expect(g(4, 4)).toBeCloseTo(15.0, 1);
+    expect(g(3, 4)).toBeCloseTo(13.1, 1);
+    expect(g(4, 3)).toBeCloseTo(12.6, 1);
+    expect(g(2, 4)).toBeCloseTo(11.2, 1);
+    expect(g(3, 3)).toBeCloseTo(9.6, 1);
+    expect(g(1, 4)).toBeCloseTo(5.2, 1);
+    expect(g(2, 5)).toBeCloseTo(2.0, 1);
   });
 
   it('jamais négatif (voir ne peut pas coûter) et seulement pour les couches 1 à 4', () => {
@@ -95,12 +143,12 @@ describe('mode progression', () => {
     });
     expect(buyTick(r, 'loupe')).toBeNull();
     expect(r.peeks).toBe(0);
-    expect(buyTick(r, 'tapis-rapide')).not.toBeNull();
+    expect(buyTick(r, 'carnet')).not.toBeNull();
   });
 
   it('le marteleur ouvre toujours et ne regarde jamais ; le profil pressé attend davantage que le posé', () => {
     const hammer = runProgress({ seed: SEED, profile: 'marteleur', policy: 'ouvrir' });
-    expect(PLAYER_PROFILES.marteleur.rushes).toBe(true);
+    expect(PLAYER_PROFILES.marteleur.pressSeconds).toBe(0.15);
     expect(hammer.peeks).toBe(0);
     const pressed = runProgress({ seed: SEED, profile: 'presse', policy: 'optimale+' });
     expect(idleShareBetween(pressed, 0, pressed.ticks)).toBeGreaterThan(
@@ -128,11 +176,90 @@ describe('mode progression', () => {
       seed: SEED,
       profile: 'pose',
       policy: 'optimale+',
-      exclude: ['loupe', 'tapis-rapide', 'loupe-recharge', 'loupe-grande'],
+      exclude: ['loupe', 'loupe-recharge', 'carnet'],
       minutes: 3,
     });
     expect(r.buys.length).toBe(0);
     expect(r.earned[r.ticks]).toBeGreaterThan(0);
+  });
+});
+
+describe('profils de M1 (progression-15-min.md §R1.2)', () => {
+  const lowTicks = ticksFor(PLAYER_PROFILES.reflechie.decisionMinSeconds);
+  const highTicks = ticksFor(PLAYER_PROFILES.reflechie.decisionMaxSeconds);
+
+  it('la lecture de la réfléchie dure toujours de 16 à 30 ticks, avec de la variété', () => {
+    expect([lowTicks, highTicks]).toEqual([16, 30]);
+    const r = runProgress({ seed: SEED, profile: 'reflechie', policy: 'optimale+', minutes: 5 });
+    expect(r.readDraws.length).toBeGreaterThan(50);
+    for (const ticks of r.readDraws) {
+      expect(ticks).toBeGreaterThanOrEqual(lowTicks);
+      expect(ticks).toBeLessThanOrEqual(highTicks);
+      expect(Number.isInteger(ticks)).toBe(true);
+    }
+    expect(new Set(r.readDraws).size).toBeGreaterThan(8);
+    const mean = r.readDraws.reduce((a, b) => a + b, 0) / r.readDraws.length;
+    expect(mean / 20).toBeGreaterThan(1.0); // moyenne attendue 1,15 s
+    expect(mean / 20).toBeLessThan(1.3);
+  });
+
+  it('mêmes temps pour une même graine, même avec d’autres achats (générateur à part) ; autres temps pour une autre graine', () => {
+    const base = { profile: 'reflechie', policy: 'optimale+', minutes: 3 } as const;
+    const a = runProgress({ seed: SEED, ...base });
+    const b = runProgress({ seed: SEED, ...base });
+    expect(b.readDraws).toEqual(a.readDraws);
+    const other = runProgress({ seed: SEED, ...base, exclude: ['loupe'] });
+    expect(other.readDraws.slice(0, 15)).toEqual(a.readDraws.slice(0, 15));
+    const c = runProgress({ seed: SEED + 1, ...base });
+    expect(c.readDraws.slice(0, 15)).not.toEqual(a.readDraws.slice(0, 15));
+  });
+
+  it('la réfléchie ne regarde plus à 0,8 s fixe : ses décisions suivent les temps tirés', () => {
+    const r = runProgress({ seed: SEED, profile: 'reflechie', policy: 'optimale+', minutes: 5 });
+    const posed = runProgress({ seed: SEED, profile: 'pose', policy: 'optimale+', minutes: 5 });
+    expect(r.earned[r.ticks]).not.toBe(posed.earned[posed.ticks]);
+  });
+
+  it('marteler appelle act exactement une fois tous les 3 ticks (Ouvrir), et rien d’autre', () => {
+    expect(ticksFor(PLAYER_PROFILES.marteleur.pressSeconds)).toBe(3);
+    const minutes = 3;
+    const r = runProgress({
+      seed: SEED,
+      profile: 'marteleur',
+      policy: 'ouvrir',
+      minutes,
+      noBuy: true,
+    });
+    expect(r.presses).toBe((minutes * 60 * 20) / 3);
+    expect(r.peeks).toBe(0);
+    expect(r.paintUses).toBe(0);
+    expect(r.ordersFilled).toBe(0);
+    // Même résultat qu'une boucle écrite à la main : step, puis act(open) tous les 3 ticks.
+    const game = createGame(SEED);
+    for (let t = 1; t <= minutes * 60 * 20; t++) {
+      step(game);
+      if (game.tick % 3 === 0) act(game, 'open');
+    }
+    expect(r.earned[r.ticks]).toBe(game.money.toNumber());
+    // Les autres profils n'appuient pas à ce rythme.
+    const pose = runProgress({ seed: SEED, profile: 'pose', policy: 'optimale+', minutes: 1 });
+    expect(pose.presses).toBe(0);
+  });
+
+  it('« renoncé » est compté : le marteleur renonce à beaucoup, la réfléchie à bien moins', () => {
+    const hammer = runProgress({ seed: SEED, profile: 'marteleur', policy: 'ouvrir', minutes: 5 });
+    const reader = runProgress({
+      seed: SEED,
+      profile: 'reflechie',
+      policy: 'optimale+',
+      minutes: 5,
+    });
+    expect(hammer.forgoneTotal).toBeGreaterThan(0);
+    expect(hammer.forgoneCount).toBeGreaterThan(10);
+    expect(hammer.forgoneTotal / hammer.chains).toBeGreaterThan(
+      reader.forgoneTotal / reader.chains,
+    );
+    expect(hammer.finesPaid).toBeLessThanOrEqual(hammer.trapsOpened);
   });
 });
 
@@ -146,19 +273,25 @@ describe('statistiques', () => {
 });
 
 describe('table optimale avec peinture (fiche peinture-doree.md §4)', () => {
-  it('valeurs d’ouverture peintes : c5 173,4 · c4 116,3 · c3 78,1 · c2 55,9 · c1 41,7', () => {
+  it('valeurs d’ouverture peintes (Abîmée) : c5 173,4 · c4 120,7 (peinture-doree.md R1) · c1 44,2', () => {
     const table = optimalTable({ factor: PAINT.factor });
-    [41.7, 55.9, 78.1, 116.3, 173.4].forEach((value, k) => {
-      expect(table[k]![0]!.openValue.toNumber()).toBeCloseTo(value, 0);
+    [44.2, 59.9, 83.5, 120.7, 173.4].forEach((value, k) => {
+      expect(table[k]![0]!.openValue.toNumber()).toBeCloseTo(value, 1);
     });
   });
 
-  it('peinte, on ouvre toutes les notes à toutes les couches (même la Superbe du cœur)', () => {
+  it('peinte, on ouvre les notes 1 à 4 partout ; la Superbe se vend dès la couche 2 (peindre une Superbe est une erreur)', () => {
     const table = optimalTable({ factor: PAINT.factor });
-    for (const row of table) for (const entry of row) expect(entry.open).toBe(true);
+    expect(table.map((row) => row.map((e) => (e.open ? 'O' : 'V')).join(''))).toEqual([
+      'OOOOO',
+      'OOOOV',
+      'OOOOV',
+      'OOOOV',
+      'OOOOV',
+    ]);
   });
 
-  it('gain de peindre G_P : cœur +115,6 (Abîmée), +42,4 (Superbe) ; couche 4 +67,5 ; couche 3 +43,9', () => {
+  it('gain de peindre G_P : cœur +115,6 (Abîmée), 0 (Superbe, qui se vend) ; couche 4 +61,5 ; couche 3 +37,0', () => {
     const plain = optimalTable();
     const gilded = optimalTable({ factor: PAINT.factor });
     const gain = (layer: number, note: number): number => {
@@ -168,9 +301,9 @@ describe('table optimale avec peinture (fiche peinture-doree.md §4)', () => {
       return best(b) - best(a);
     };
     expect(gain(5, 1)).toBeCloseTo(115.6, 0);
-    expect(gain(5, 5)).toBeCloseTo(42.4, 0);
-    expect(gain(4, 1)).toBeCloseTo(67.5, 0);
-    expect(gain(3, 1)).toBeCloseTo(43.9, 0);
+    expect(gain(5, 5)).toBeCloseTo(0, 5);
+    expect(gain(4, 1)).toBeCloseTo(61.5, 0);
+    expect(gain(3, 1)).toBeCloseTo(37.0, 0);
   });
 });
 
@@ -186,20 +319,21 @@ describe('tables avec commande (fiche commandes.md §2.1 et §4)', () => {
     expect(entry.open).toBe(false);
   });
 
-  it('o2 fait ouvrir la Superbe de couche 2 (≈ 36 contre 32), ce qu’on ne fait pas sans commande', () => {
-    expect(optimalTable()[1]![4]!.open).toBe(false);
+  it('o2 (couche 3) relève la valeur d’ouverture de la couche 2 sans faire ouvrir la Superbe (52,7 contre 64)', () => {
     const entry = tableFor(o2, false)[1]![4]!;
-    expect(entry.open).toBe(true);
-    expect(entry.openValue.toNumber()).toBeGreaterThan(32); // 32 = prix de vente de la Superbe de couche 2
+    expect(entry.open).toBe(false);
+    expect(entry.sellValue.toNumber()).toBe(64);
+    expect(entry.openValue.toNumber()).toBeGreaterThan(optimalTable()[1]![4]!.openValue.toNumber());
   });
 
-  it('cas serrés : la Belle de couche 2 pour o1 (24 contre 24,6 : on ouvre), celle de couche 4 pour o4 (53 contre 48,8 : on livre)', () => {
+  it('cas serrés (loupe, commandes §R1) : o1 Belle de couche 2 (32 contre 34,3) et o4 Belle de couche 4 (53 contre 59,2) : ne pas livrer', () => {
     const c2 = tableFor(o1, false)[1]![2]!;
-    expect(c2.sellValue.toNumber()).toBe(24);
+    expect(c2.sellValue.toNumber()).toBe(32);
     expect(c2.open).toBe(true);
+    expect(c2.openValue.toNumber()).toBeCloseTo(34.3, 1);
     const c4 = tableFor(o4, false)[3]![2]!;
     expect(c4.sellValue.toNumber()).toBe(53);
-    expect(c4.open).toBe(false);
+    expect(c4.open).toBe(true);
   });
 
   it('une commande dorée ne change rien tant que la chaîne n’est pas peinte', () => {
@@ -214,6 +348,7 @@ describe('tables avec commande (fiche commandes.md §2.1 et §4)', () => {
     const cells = orderChoiceCells();
     expect(cells.filter((c) => c.relGap < 0.15).length).toBeGreaterThanOrEqual(2);
     expect(cells.some((c) => c.keepBetter && c.order === 'o1' && c.note === 3)).toBe(true);
+    expect(cells.some((c) => c.keepBetter && c.order === 'o4' && c.note === 3)).toBe(true);
   });
 });
 

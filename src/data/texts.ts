@@ -58,7 +58,9 @@ export const TEXTS = {
   trapNothing: 'Il n’a rien trouvé',
   minus: '−',
   bubbleTrap: 'un piège',
-  trapTip: 'Piège : il reprend des pièces. La loupe le voit.',
+  trapTip: 'Piège : il reprend le prix de la poupée ouverte. La loupe le voit.',
+  /** « renoncé : N » sous le résultat d'une ouverture qui rapporte moins que la vente (fiche boucle-de-base §R3.2 C). */
+  forgone: 'renoncé :',
   // Loupe (fiche loupe.md §3).
   loupe: 'Loupe',
   keyPeek: 'L',

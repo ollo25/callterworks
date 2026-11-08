@@ -2,6 +2,9 @@
 
 Auteur : concepteur, 2026-11-07. Valeurs = cibles de départ ; chiffres **calculés à la main, non simulés** (avec le piège). Progression : [progression-15-min.md](progression-15-min.md). Commandes dorées : [commandes.md](commandes.md) §2.2.
 
+## Révision 1 (2026-11-08) — prix de boucle-de-base §R3
+Règle inchangée. Correction de §4 : peinte, on n'ouvre plus **toutes** les notes. Ouvrir le cœur peint vaut 173,4 < Superbe du cœur 262 ; ouvrir la couche 4 peinte vaut ≈ 120,7 < Superbe de couche 4 164. Une Superbe peinte se vend donc (et le pot est perdu) : peindre une Superbe est une erreur visible. La table `G_P` et **D1** sont réimprimées par le simulateur ; seuils de peinture du simulateur inchangés, à régler par l'équilibreur si D1 échoue.
+
 ## 1. Résumé
 - **Phrase du joueur** : « J'ai un pot de peinture dorée : tout ce que la poupée contient vaudra le triple, jusqu'au bout de la chaîne. Je la peins maintenant, à la couche 4, ou je garde le pot pour un cœur ? Si c'est vide, j'ai perdu mon pot. »
 - **Type** : Risque (choisi ; le piège est le risque subi).

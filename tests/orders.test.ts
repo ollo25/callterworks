@@ -135,11 +135,11 @@ describe('carnet de commandes : règle du core', () => {
   });
 
   it('Vendre devient Livrer : gain = arrondi(M × prix) en Decimal, commande remplie', () => {
-    const game = withOrder('o2', doll(3, 4)); // Très belle de couche 3 : 33 pièces, × M (data/balance.ts)
+    const game = withOrder('o2', doll(3, 4)); // Très belle de couche 3 : 51 pièces, × M (data/balance.ts)
     const slot = game.phase.kind === 'choice' ? game.phase.slot : null;
     expect(matchingOrder(game, slot!)?.id).toBe('o2');
-    expect(salePrice(3, 4).toNumber()).toBe(33);
-    const deliveredGain = Math.round(33 * order('o2').mult);
+    expect(salePrice(3, 4).toNumber()).toBe(51);
+    const deliveredGain = Math.round(51 * order('o2').mult);
     expect(sellGain(game, slot!).toNumber()).toBe(deliveredGain);
     expect(act(game, 'sell')).toBe('executed');
     expect(game.phase.kind).toBe('selling');
@@ -173,10 +173,10 @@ describe('carnet de commandes : règle du core', () => {
 
   it('commande dorée : il faut que la chaîne soit peinte ; la peinture est perdue après la livraison', () => {
     const game = withOrder('g2', doll(3, 4)); // × M de g2 (data/balance.ts)
-    const goldenGain = Math.round(33 * order('g2').mult);
+    const goldenGain = Math.round(51 * order('g2').mult);
     const slot = (game.phase as { slot: Slot }).slot;
     expect(matchingOrder(game, slot)).toBeNull();
-    expect(sellGain(game, slot).toNumber()).toBe(33);
+    expect(sellGain(game, slot).toNumber()).toBe(51);
     game.painted = true;
     expect(matchingOrder(game, slot)?.id).toBe('g2');
     expect(sellGain(game, slot).toNumber()).toBe(goldenGain);
@@ -191,7 +191,7 @@ describe('carnet de commandes : règle du core', () => {
     game.painted = true;
     act(game, 'sell');
     for (let i = 0; i < ticksFor(DURATIONS.sell); i++) step(game);
-    expect(game.money.toNumber()).toBe(Math.round(33 * order('o2').mult));
+    expect(game.money.toNumber()).toBe(Math.round(51 * order('o2').mult));
     expect(game.painted).toBe(false);
   });
 
@@ -275,7 +275,7 @@ describe('événements de sensation des commandes', () => {
     const events = [...detector.update(game, 0)];
     expect(events.map((e) => e.type)).toEqual(['sell', 'orderDelivered']);
     const delivered = events[1] as Extract<FeelEvent, { type: 'orderDelivered' }>;
-    expect(delivered.gain.toNumber()).toBe(Math.round(33 * order('o2').mult));
+    expect(delivered.gain.toNumber()).toBe(Math.round(51 * order('o2').mult));
     expect(delivered.mult).toBe(order('o2').mult);
     expect(delivered.golden).toBe(false);
   });

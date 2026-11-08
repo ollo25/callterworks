@@ -3,13 +3,111 @@
 Auteur : concepteur, 2026-11-07. Toutes les valeurs sont des **cibles de départ** : l'équilibreur les règle au simulateur ; tout changement est noté dans docs/decisions.md (ancienne valeur, nouvelle, raison).
 Les chiffres d'espérance de cette fiche sont **calculés à la main, non simulés** : le simulateur fait foi.
 
-## Valeurs finales après réglage (2026-11-07) — font foi sur les chiffres ci-dessous
+## Révision 3 (2026-11-08) — lire doit payer, marteler non (fait foi sur tout le reste)
+
+Origine : étape 5, rapport du joueur-critique et décision de l'utilisateur (docs/decisions.md, 2026-11-08) : marteler Espace (tout ouvrir sans lire) rapporte autant ou plus que bien choisir. Critère : M1 de [progression-15-min.md](progression-15-min.md) §R1. Liste complète pour le développeur : progression-15-min.md §R1.6. Tous les chiffres : **calcul à la main, non simulé**.
+
+### R3.1 Diagnostic (valeurs avant cette révision)
+- Par poupée : ouvrir à l'aveugle **13,31** ; optimale **18,44** → l'aveugle a **0,72** de l'optimale. Aux couches 1 à 3, l'optimale « ouvre tout sauf la Superbe » (10 % des poupées) : en haut, lire ne change la décision que pour 1 poupée sur 10.
+- 76 % de ce que gagne l'aveugle vient du cœur (il l'atteint dans 16 % des chaînes, l'optimale dans 7,7 %) : tout ouvrir, c'est jouer le trésor à chaque fois, sans risque de perdre plus que le prix.
+- Temps par poupée (tapis 3,6 s, 3,3 s après Tapis rapide) :
+
+| Joueur | s de jeu / poupée | s réelles / poupée | limité par |
+|---|---|---|---|
+| marteler (appui toutes les 0,15 s, accélération × 3) | ≈ 2,0 | 3,6 (3,3) | le tapis ; socle vide ≈ 44 % |
+| marteler **sans** × 3 | ≈ 3,6 | 3,6 | lui-même ≈ le tapis |
+| réfléchi (lecture 0,8–1,5 s, moyenne 1,15 s) | ≈ 4,4 | 4,4 | lui-même ; file pleine, tapis arrêté ≈ 18 % |
+| posé (0,8 s) | ≈ 3,6 | 3,6 | |
+| lent (1,5 s) | ≈ 5,1 | 5,1 | |
+
+- **L'accélération × 3 n'est pas la cause.** Avec ou sans elle, le marteleur joue une poupée par intervalle du tapis : × 3 ne lui donne que du socle vide. On la garde (elle sert aussi le lecteur qui presse). Ce qui rend le martelage rentable : (a) l'aveugle vaut 0,72 de l'optimale par poupée ; (b) un humain qui lit (≈ 1,15 s par décision) met ≈ 4,4 s par poupée, plus que le tapis, donc il joue ≈ 25 % de poupées en moins. Bilan avant révision : 0,72 × 4,4 / 3,3 ≈ 0,96 → marteler ≈ réfléchir.
+- Condition : par poupée, réfléchie / aveugle ≥ 1,5 × 4,4 / 3,6 ≈ **1,85** (≈ 2,0 si le marteleur a le Tapis rapide).
+- Mesure du navigateur (373 contre 49–99 pièces/min) : le lecteur du critique est un agent lent (≈ 3 à 5 poupées par minute) ; la 1re minute du marteleur contient la réserve de départ (3 poupées) et un trésor. Aucune règle ne fait gagner un lecteur à plusieurs secondes par décision ; la cible est l'humain à 0,8–1,5 s.
+
+### R3.2 Règle retenue (trois changements, une phrase chacun)
+- **A. « Une belle se vend cher »** : le prix suit la **rareté** de la note (rare = très cher). Le contenu ne dépend toujours que de la couche. Le lecteur vend les rares 4 et 5 points à leur prix ; l'aveugle les casse.
+- **B. « Le piège reprend le prix de la poupée ouverte »** (fiche [piege.md](piege.md) §R1) : l'erreur coûte en proportion de ce qu'on a risqué, et le panneau l'écrit avant (« reprend 51 »).
+- **C. « Renoncé »** (visible) : à la fin d'une ouverture qui ne donne pas de poupée (pièces, trésor, piège, vide), si ce qui sort vaut moins que le prix de la poupée ouverte, le résultat affiche en dessous « renoncé : 102 ». C'est le pendant de la bulle d'après-vente (« Dedans : … ») : après une vente on voit ce qu'on a laissé dedans, après une ouverture on voit ce qu'on a laissé en vente.
+- Et dans la boutique : **Tapis rapide** passe après la Peinture dorée (il ne sert que les joueurs plus rapides que le tapis, dont le marteleur ; progression §R1.5).
+
+**Notes (remplace §3.2)** [RÉGLAGE] `NOTES` :
+
+| Indice | Nom | Facteur f (avant) | Poids (avant) |
+|---|---|---|---|
+| 1 | Abîmée | **0,3** (0,4) | **25 %** (20) |
+| 2 | Ordinaire | **0,6** (0,7) | **22 %** (20) |
+| 3 | Belle | 1,0 | 25 % |
+| 4 | Très belle | **2,0** (1,3) | **20 %** (25) |
+| 5 | Superbe | **4,0** (2,0) | **8 %** (10) |
+
+Moyenne des facteurs 0,995 → 1,177. Lecture simple : la Très belle prend l'ancien prix de la Superbe, la Superbe double, et elle devient plus rare.
+
+**Prix (remplace §3.3)** : `arrondi(base(d) × f)`, base inchangée (10 × 1,6^(d−1)).
+
+| Couche | Abîmée | Ordinaire | Belle | Très belle | Superbe |
+|---|---|---|---|---|---|
+| 1 | 3 | 6 | 10 | 20 | 40 |
+| 2 | 5 | 10 | 16 | 32 | 64 |
+| 3 | 8 | 15 | 26 | 51 | 102 |
+| 4 | 12 | 25 | 41 | 82 | 164 |
+| 5 (cœur) | 20 | 39 | 66 | 131 | 262 |
+
+La Superbe du cœur (262) vaut le plus gros trésor : c'est le gros lot **de celui qui lit**.
+
+**Valeur d'ouverture et décisions optimales** (contenus inchangés, piège selon §R3.2 B) :
+
+| Couche | Ouvrir (pièces) | Vend | Ouvre | Cas serré |
+|---|---|---|---|---|
+| 1 | 25,7 | Superbe (40) | les 4 autres | — |
+| 2 | 35,3 − 0,06 × prix : 35,0 / 34,7 / 34,3 / 33,4 / 31,5 | Superbe (64) | Abîmée à Très belle | **Très belle 32 contre 33,4 (+4,3 %)** |
+| 3 | 47,2 − 0,08 × prix : 46,5 / 46,0 / 45,1 / 43,1 / 39,0 | Très belle (51), Superbe | Abîmée, Ordinaire, Belle | Très belle (−15,5 %) |
+| 4 | 59,3 | Très belle (82), Superbe (164) | Abîmée, Ordinaire, Belle | — |
+| 5 | 57,8 | Belle (66), Très belle, Superbe | Abîmée, Ordinaire | **Belle 66 contre 57,8 (−12,4 %)** |
+
+- La valeur d'ouverture des couches 2 et 3 dépend maintenant de la note (l'amende du piège = le prix) : [CODE] `optimalTable` (progression §R1.6).
+- Notes qui changent de décision selon la couche : **Très belle** (ouverte en 1–2, vendue en 3–5) et **Belle** (ouverte en 1–4, vendue au cœur).
+- Atteinte (optimale) : c2 59,8 % · c3 35,8 % · **c4 16,0 %** · **cœur 7,1 %**. Trésor : 0,74 % des poupées, **un toutes les ≈ 8,1 min** (posé), ≈ 10 min (réfléchi).
+- Temps par poupée de l'optimale : 2,19 décisions par chaîne (comme avant) → 3,6 s (posé), 4,4 s (réfléchi), 5,1 s (lent).
+
+### R3.3 Ce que chaque indice rapporte (pièces par poupée, 10 000 poupées, sans outils)
+
+| Stratégie | Ce qu'elle lit | Avant | **Après** | × aveugle (après) |
+|---|---|---|---|---|
+| `ouvrir` (aveugle, marteler) | rien | 13,31 | **12,45** | 1 |
+| `vendre` | rien | 9,95 | 11,77 | 0,95 |
+| `arret-5` (meilleure fixe) | la couche | ≈ 15,4 | 15,61 | **1,25** |
+| `note≥5` | la note | ≈ 18,0 | 23,40 | 1,88 |
+| `belles` (meilleure note seule) | la note | ≈ 16,3 | 24,85 | **2,00** |
+| `optimale` | note + couche + panneau | 18,44 | **26,84** | **2,16** |
+| + loupe | contenu immédiat | — | + 10 à 15 par charge bien placée (fiche loupe §R1) | |
+
+### R3.4 Critères de §6.4 modifiés
+- **3** : ≥ **2** cases à moins de **13 %** (avant : ≥ 3 à moins de 10 %). Attendu : c2 Très belle (4,3 %), cœur Belle (12,4 %). Raison : des prix écartés font des décisions plus nettes ; l'hésitation vient aussi des outils (loupe, commandes, peinture).
+- **5** : `ouvrir` ≥ **1,0** × `vendre` (avant 1,2). Attendu 1,06. Raison : on veut maintenant que l'aveugle perde nettement contre la lecture ; il doit seulement ne pas perdre contre « tout vendre » (la curiosité n'est pas une faute).
+- **6a** : `belles` ≤ **0,95** × optimale par poupée (avant 0,90) ; **par minute : pour information** (avant ≤ 0,95). Attendu 0,93 par poupée. 6a et 6b se confondent (`belles` est la meilleure « note seule »).
+- Inchangés : 1 (attendu 0,58), 2, 4a (attendu 16 %), 4b (7,1 %), 4c (8,1 min), 6b (≤ 0,95, attendu 0,93), 6c (2 notes), 7.
+- **Ordre de priorité (remplace §R2.4)** : M1 (progression) > 4a > 4b > 2 > 5 > 1 > 4c > 6c > 6a > 7 > 3 > 6b. Jamais 4b sous 5 % pour sauver M1 (le suspense du cœur reste).
+
+### R3.5 Avocat du diable
+**Objection 1 — « Le réflexe a juste changé : je vends les 4 et 5 points, j'ouvre le reste. »**
+Réponse : oui, c'est la meilleure règle simple (0,93 de l'optimale), mais elle **oblige à lire chaque poupée** : sans lire, on tombe à 0,46. La couche décide encore la Très belle (ouverte en haut, vendue dès la couche 3, et serrée à la couche 2) et la Belle du cœur ; le piège coûte le prix de la poupée, donc la note change le risque aux couches 2 et 3 ; les meilleures charges de loupe sont sur les Belles et Très belles des couches 2 à 4. Ce qu'on accepte : la note pèse plus que la couche. C'est la condition pour que lire paie (M1 passe avant 6a, décision de l'utilisateur). Tension connue : à 1,15 s par décision, `belles` va plus vite (3,6 s par poupée contre 4,4) et gagnerait ≈ 1,13 × l'optimale **par minute** : descendre coûte du temps. C'est transmis au problème 3 (arrivée), voir progression §R1.8.
+
+**Objection 2 — « Le marteleur voit un trésor toutes les 2 minutes, moi toutes les 8 : il s'amuse plus. »**
+Réponse : son compteur monte deux fois moins vite, et « renoncé : 262 » s'affiche quand il casse une Superbe du cœur pour un vide. Celui qui lit a son propre gros lot, visible dans un GIF : « Superbe · le cœur · Vendre 262 ». Le trésor reste au cœur, avec la même probabilité et la même plage.
+
+### R3.6 Comment on saura que ça marche
+- **Vitest** : table des prix ci-dessus exacte ; poids des notes à ± 1 point sur 100 000 tirages ; table optimale : décisions du tableau R3.2 ; valeurs par poupée `ouvrir` 12,45 et `optimale` 26,84 à ± 0,05 (récurrence exacte) ; « renoncé » (progression §R1.6).
+- **Simulateur** : critères 1 à 7 avec les seuils de §R3.4 ; M1 et M2 (progression §R1.3).
+- **Testeur** : captures « renoncé : N » (≥ 14 px, lisible en niveaux de gris) et « Vendre 262 » d'une Superbe du cœur ; GIF de 3 s : une Superbe de couche 3 (●●●●●, « Vendre 102 ») ouverte, piège « −102 », « renoncé : 102 ».
+- **Question à l'humain** (après 5 min) : « Joue 1 minute en ouvrant tout sans lire. Qu'as-tu remarqué ? » Réussi s'il dit qu'il gagne moins, ou qu'il a cassé des belles poupées. Et : « Quand une Superbe arrive, que fais-tu ? » Réussi s'il la vend en citant son prix, ou s'il hésite au cœur.
+
+## Valeurs finales après réglage (2026-11-07) — font foi sur les chiffres ci-dessous (sauf notes, prix, piège et critères 3, 5, 6a : §R3)
 
 Réglées par l'equilibreur au simulateur et par le chef de projet (docs/decisions.md) ; la source exacte reste `src/data/`.
 - Tapis : **3,6 s** (3,65 s avant l'étape 3 ; repassé à 3,6 s quand le vide a été raccourci à 0,4 s de maintien : 7/7 critères, socle vide 4,6 %, 8,5 min par trésor).
 - Cœur : trésor **22 %**, de **2,4 à 4,0 × base(5)** (157 à 262 pièces) ; pièces 30 % ; vide **48 %**. P × moyenne du trésor inchangé (≈ 46), donc la politique optimale est la même.
 - Plongée de la caméra : **× 0,82** par couche (repli de §R2 : cœur à 125 px avec 0,85).
-- **Étape 4** : contenu **piège** aux couches 2 (6 %) et 3 (8 %), pris sur le vide (§3.4 à lire avec [piege.md](piege.md)) ; améliorations et boucle des 15 minutes : [progression-15-min.md](progression-15-min.md).
+- **Étape 4** : contenu **piège** aux couches 2 (6 %) et 3 (8 %), pris sur le vide (§3.4 à lire avec [piege.md](piege.md) ; amende = prix de la poupée ouverte depuis le 2026-11-08, piège §R1) ; améliorations et boucle des 15 minutes : [progression-15-min.md](progression-15-min.md).
 
 ## Révision 2 (2026-11-07) — pour le développeur
 
@@ -168,27 +266,27 @@ Deux notes changent de décision selon la couche : **Très belle** (ouverte aux 
 - **Couche maximale : 5** (« le cœur »). Le cœur peut s'ouvrir mais ne contient jamais de poupée.
 
 ### 3.2 Note (visible)
-5 notes, tirées selon leur poids, indépendantes du contenu :
+5 notes, tirées selon leur poids, indépendantes du contenu (R3 : valeurs 2026-11-08) :
 
 | Indice | Nom | Facteur de prix f | Poids |
 |---|---|---|---|
-| 1 | Abîmée | 0,4 | 20 % |
-| 2 | Ordinaire | 0,7 | 20 % |
+| 1 | Abîmée | 0,3 | 25 % |
+| 2 | Ordinaire | 0,6 | 22 % |
 | 3 | Belle | 1,0 | 25 % |
-| 4 | Très belle | 1,3 | 25 % |
-| 5 | Superbe | 2,0 | 10 % |
+| 4 | Très belle | 2,0 | 20 % |
+| 5 | Superbe | 4,0 | 8 % |
 
 ### 3.3 Valeur de base par couche
 `base(d) = 10 × 1,6^(d−1)` : 10 ; 16 ; 25,6 ; 40,96 ; 65,536.
-**Prix de vente** = `arrondi(base(d) × f)` (moitié vers le haut), en Decimal. Table (à vérifier par un test) :
+**Prix de vente** = `arrondi(base(d) × f)` (moitié vers le haut), en Decimal. Table (à vérifier par un test ; R3, 2026-11-08) :
 
 | Couche | Abîmée | Ordinaire | Belle | Très belle | Superbe |
 |---|---|---|---|---|---|
-| 1 | 4 | 7 | 10 | 13 | 20 |
-| 2 | 6 | 11 | 16 | 21 | 32 |
-| 3 | 10 | 18 | 26 | 33 | 51 |
-| 4 | 16 | 29 | 41 | 53 | 82 |
-| 5 (cœur) | 26 | 46 | 66 | 85 | 131 |
+| 1 | 3 | 6 | 10 | 20 | 40 |
+| 2 | 5 | 10 | 16 | 32 | 64 |
+| 3 | 8 | 15 | 26 | 51 | 102 |
+| 4 | 12 | 25 | 41 | 82 | 164 |
+| 5 (cœur) | 20 | 39 | 66 | 131 | 262 |
 
 ### 3.4 Contenus
 
@@ -325,10 +423,10 @@ Temps par poupée : optimale ≈ 4,8 s ; belles ≈ 3,5 s ; vendre 1,8 s. Par mi
 ### 6.4 Critères (tous doivent passer, sur la sortie du simulateur)
 1. **Lire sert** : meilleure stratégie fixe ≤ **0,90** × optimale, par poupée **et** par minute (attendu ≈ 0,81).
 2. **Choix à chaque couche** : couches 1 à 5, au moins une note vendue et une ouverte.
-3. **Cas serrés** : au moins **3** cases où `|prix − ouvrir(d)| / prix < 10 %` (attendu : c1 Superbe, c3 Très belle, c4 Très belle).
+3. **Cas serrés** (R3) : au moins **2** cases où `|prix − ouvrir(d, n)| / prix < 13 %` (attendu : c2 Très belle, cœur Belle). Avant : 3 cases à 10 %.
 4. **La profondeur se voit** (remplace l'ancien 4) : avec optimale, (a) couche 4 atteinte par ≥ **15 %** des poupées (attendu 19 %) ; (b) cœur atteint par ≥ **5 %** (attendu 7,7 %) ; (c) (R2) **≤ 10 min de jeu par trésor** (attendu ≈ 9).
-5. **Descendre à l'aveugle n'est pas une faute** (remplace « ouvrir ≥ 0,7 × vendre ») : `ouvrir` ≥ **1,2** × `vendre` par poupée (attendu ≈ 1,43).
-6. **La couche compte** (nouveau) : (a) `belles` ≤ **0,90** × optimale par poupée (attendu ≈ 0,88) **et** ≤ **0,95** par minute (attendu ≈ 0,94) ; (b) meilleure stratégie `note≥k` ≤ **0,95** × optimale par poupée (attendu ≈ 0,94, `note≥5`) ; (c) au moins **2 notes** dont la décision optimale change selon la couche (attendu : Belle, Très belle).
+5. **Descendre à l'aveugle n'est pas une faute** (R3) : `ouvrir` ≥ **1,0** × `vendre` par poupée (attendu ≈ 1,06 ; avant 1,2).
+6. **La couche compte** (R3) : (a) `belles` ≤ **0,95** × optimale par poupée (attendu ≈ 0,93) ; par minute : **pour information** seulement (avant ≤ 0,90 et ≤ 0,95 par minute) ; (b) meilleure stratégie `note≥k` ≤ **0,95** × optimale par poupée (attendu ≈ 0,94, `note≥5`) ; (c) au moins **2 notes** dont la décision optimale change selon la couche (attendu : Belle, Très belle).
 7. **Pas d'attente morte pour qui joue bien** (nouveau) : optimale, socle vide ≤ **5 %** du temps.
 
 **Leviers de l'équilibreur (src/data/ seulement)** : poids et facteurs des notes, croissance, table des contenus, plage du trésor (R2 : `P × moyenne` dans [44 ; 48]), intervalle du tapis (R2 : 3,2 à 4,2 s, règle du §R2.1).

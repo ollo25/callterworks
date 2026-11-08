@@ -2,6 +2,18 @@
 
 Auteur : concepteur, 2026-11-07. Valeurs = cibles de départ ; chiffres **calculés à la main, non simulés** (avec le piège, fiche [piege.md](piege.md)). Progression : [progression-15-min.md](progression-15-min.md).
 
+## Révision 1 (2026-11-08) — nouvelles valeurs d'une charge (fait foi sur §4)
+Règle de la loupe inchangée. Avec les prix et le piège de boucle-de-base §R3 (calcul à la main, non simulé) :
+| Cas | G | | Cas | G |
+|---|---|---|---|---|
+| c4 Très belle (82) | **+15,0** | | c3 Belle (26) | +9,6 |
+| c3 Très belle (51) | **+13,1** | | c1 Très belle (20) | +5,2 |
+| c4 Belle (41) | **+12,6** | | c2 Superbe (64) | +2,0 |
+| c2 Très belle (32) | **+11,2** | | | |
+- **L1** attendu : 5 cases avec G ≥ 0,6 × 15,0 (avant : 4). Seuil du simulateur `peekGainThreshold` 8 inchangé.
+- La loupe est la seule façon de jouer la Très belle de couche 2, qui est le cas le plus serré (+4,3 %). Le piège reprend désormais le prix : la loupe protège surtout les belles poupées des couches 2 et 3.
+- L'aveugle n'en tire rien (il ne s'en sert pas) : elle creuse l'écart de M1 d'environ 5 à 9 % par minute selon la recharge.
+
 ## 1. Résumé
 - **Phrase du joueur** : « Maintenant je peux regarder dedans avant de choisir… mais j'ai 3 charges : je la garde pour une Belle de couche 4, ou je regarde cette Très belle de couche 3 qui peut cacher un piège ? »
 - **Type** : Information.

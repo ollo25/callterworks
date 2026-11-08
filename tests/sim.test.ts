@@ -82,8 +82,8 @@ describe('simulateur', () => {
     const heartValue = 0.3 * 39 + CONTENT_ODDS[MAX_LAYER - 1]!.treasure * 209.5;
     expect(heartValue).toBeCloseTo(57.79, 10);
     expect(heart.openValue.toNumber()).toBeCloseTo(57.79, 10);
-    // couche 4 : 0,62 × W5 pondéré + 0,12 × 24,5 ; W5 = 0,2×57,79 + 0,2×57,79 + 0,25×66 + 0,25×85 + 0,1×131
-    const w5 = 0.4 * heartValue + 0.25 * 66 + 0.25 * 85 + 0.1 * 131;
+    // couche 4 : 0,62 × W5 pondéré + 0,12 × 24,5 ; W5 = 0,25×57,79 + 0,22×57,79 + 0,25×66 + 0,2×131 + 0,08×262
+    const w5 = 0.47 * heartValue + 0.25 * 66 + 0.2 * 131 + 0.08 * 262;
     const c4 = optimalTable()[3]![0]!;
     expect(c4.openValue.toNumber()).toBeCloseTo(0.62 * w5 + 0.12 * 24.5, 8);
   });

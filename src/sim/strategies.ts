@@ -31,7 +31,7 @@ export interface OptimalEntry {
   readonly sellValue: Num;
   /** Vrai si la vente remplit la commande (Vendre devient Livrer). */
   readonly deliver: boolean;
-  /** Valeur d'ouverture espérée à cette couche (identique pour toutes les notes). */
+  /** Valeur d'ouverture espérée de CETTE poupée (couche et note : l'amende du piège est le prix de cette poupée). */
   readonly openValue: Num;
   readonly open: boolean;
   /** (valeur d'ouverture − valeur de vente) / valeur de vente : > 0 si ouvrir vaut mieux. */
@@ -49,10 +49,10 @@ export interface TableOptions {
 
 /**
  * Politique optimale par récurrence arrière, depuis src/data/ :
- * W(d, n) = max(prix(d, n), ouvrir(d)) ;
- * ouvrir(d) = P_poupée × moyenne pondérée_n' W(d+1, n') + P_pièces × moyenne des pièces + P_trésor × moyenne du trésor
- * − P_piège × amende (le vide vaut 0).
- * Renvoie la table [couche − 1][note − 1].
+ * W(d, n) = max(prix(d, n), ouvrir(d, n)) ;
+ * ouvrir(d, n) = P_poupée × moyenne pondérée_n' W(d+1, n') + P_pièces × moyenne des pièces + P_trésor × moyenne du trésor
+ * − P_piège × amende(d, n) (le vide vaut 0). L'amende est le prix de la poupée ouverte : la valeur d'ouverture dépend
+ * de la note. Renvoie la table [couche − 1][note − 1].
  */
 export function optimalTable(options: TableOptions = {}): OptimalEntry[][] {
   const factor = options.factor ?? 1;
@@ -64,16 +64,17 @@ export function optimalTable(options: TableOptions = {}): OptimalEntry[][] {
     const odds = contentOdds(layer);
     const { min, max } = coinBounds(layer);
     const meanCoins = min.add(max).div(2).mul(factor);
-    const openValue = num(odds.doll)
+    // Part de la valeur d'ouverture qui ne dépend pas de la note ; l'amende du piège s'y retranche case par case.
+    const common = num(odds.doll)
       .mul(meanNext)
       .add(num(odds.coins).mul(meanCoins))
-      .add(num(odds.treasure).mul(meanTreasure))
-      .sub(num(odds.trap).mul(trapFine(layer)));
+      .add(num(odds.treasure).mul(meanTreasure));
     const row: OptimalEntry[] = [];
     let weighted = num(0);
     NOTES.forEach((noteSpec, k) => {
       const note = k + 1;
       const price = salePrice(layer, note);
+      const openValue = common.sub(num(odds.trap).mul(trapFine(layer, note)));
       const deliver = order !== null && layer === order.layer && note >= order.minNote;
       const delivered = deliver ? roundHalfUp(price.mul(order.mult)) : price;
       const sellValue = delivered.gt(price) ? delivered : price;
@@ -96,9 +97,15 @@ export function optimalTable(options: TableOptions = {}): OptimalEntry[][] {
   return table;
 }
 
-/** Facteur de seuil d'une couche : valeur d'ouverture / valeur de base (on ouvre si le facteur de la note est plus bas). */
+/** Facteur de seuil d'une case : valeur d'ouverture / valeur de base (on ouvre si le facteur de la note est plus bas). */
 export function thresholdFactor(entry: OptimalEntry): number {
   return entry.openValue.div(baseValue(entry.layer)).toNumber();
+}
+
+/** Plage des facteurs de seuil d'une couche (la valeur d'ouverture varie avec la note par le piège), du plus bas au plus haut. */
+export function thresholdRange(row: readonly OptimalEntry[]): { min: number; max: number } {
+  const values = row.map(thresholdFactor);
+  return { min: Math.min(...values), max: Math.max(...values) };
 }
 
 /** Notes dont la décision optimale (vendre / ouvrir) change selon la couche. */

@@ -6,11 +6,11 @@
  * (somme = 1). Le poids ne change pas le contenu : seulement la fréquence de la note.
  */
 export const NOTES = [
-  { name: 'Abîmée', factor: 0.4, weight: 0.2 },
-  { name: 'Ordinaire', factor: 0.7, weight: 0.2 },
+  { name: 'Abîmée', factor: 0.3, weight: 0.25 },
+  { name: 'Ordinaire', factor: 0.6, weight: 0.22 },
   { name: 'Belle', factor: 1, weight: 0.25 },
-  { name: 'Très belle', factor: 1.3, weight: 0.25 },
-  { name: 'Superbe', factor: 2, weight: 0.1 },
+  { name: 'Très belle', factor: 2, weight: 0.2 },
+  { name: 'Superbe', factor: 4, weight: 0.08 },
 ] as const;
 
 /** Valeur de base de la couche d : `base × growth^(d−1)`. */
@@ -32,10 +32,11 @@ export const CONTENT_ODDS = [
 ] as const;
 
 /**
- * Piège (fiche docs/mecaniques/piege.md) : amende = arrondi(`fine` × base(couche)), jamais de dette (on retire au plus
- * l'argent possédé). Tiré avant le vide dans le même tirage : poupées, pièces et trésors ne changent pas pour une graine.
+ * Piège (fiche docs/mecaniques/piege.md, révision 1) : amende = arrondi(`priceFactor` × prix de vente de la poupée
+ * ouverte), jamais de dette (on retire au plus l'argent possédé). Tiré avant le vide dans le même tirage : poupées,
+ * pièces et trésors ne changent pas pour une graine.
  */
-export const TRAP = { fine: 0.6 } as const;
+export const TRAP = { priceFactor: 1 } as const;
 
 /** Pièces trouvées : entier uniforme entre `min × base(d)` et `max × base(d)` (arrondis, bornes incluses). */
 export const COINS_RANGE = { min: 0.4, max: 0.8 } as const;
@@ -94,7 +95,7 @@ export const ORDERS = {
   patientFactor: 1.5,
   seedSalt: 0x6f7264,
   table: [
-    { id: 'o1', layer: 2, minNote: 3, mult: 1.5, delay: 10, painted: false, weight: 0.15 },
+    { id: 'o1', layer: 2, minNote: 3, mult: 2, delay: 10, painted: false, weight: 0.15 },
     { id: 'o2', layer: 3, minNote: 3, mult: 2.5, delay: 12, painted: false, weight: 0.25 },
     { id: 'o3', layer: 3, minNote: 4, mult: 2.5, delay: 14, painted: false, weight: 0.15 },
     { id: 'o4', layer: 4, minNote: 3, mult: 1.3, delay: 15, painted: false, weight: 0.2 },
@@ -120,11 +121,15 @@ export const SIM = { dolls: 10000, seed: 20261107, decisionSeconds: 0.8 } as con
 
 /**
  * Mode progression du simulateur (fiche progression-15-min §6) : durée (min), nombre de graines (graine de base + 0..N−1),
- * temps de lecture ajouté quand le joueur se sert d'un outil (s).
+ * temps de lecture ajouté quand le joueur se sert d'un outil (s). M1 (§R1.3) : `m1Seeds` graines pour comparer
+ * `reflechie` et `marteler` ; `reflechieSalt` mêle la graine du générateur des temps de lecture de `reflechie`
+ * (flux à part : il ne touche jamais aux poupées).
  */
 export const SIM_PROGRESS = {
   minutes: 15,
   seeds: 20,
+  m1Seeds: 100,
+  reflechieSalt: 0x726566,
   toolReadSeconds: 0.4,
   /** Minutes (de jeu) où l'on relève les pièces gagnées, et durée (min) des tranches de rythme qui s'y terminent. */
   checkpointMinutes: [3, 6, 9, 12, 15],
@@ -143,33 +148,44 @@ export const SIM_PROGRESS = {
 } as const;
 
 /**
- * Profils de joueur (fiche §6.1) : temps de décision depuis l'étiquette (s), écourte les animations, stratégie forcée.
+ * Profils de joueur (fiche progression-15-min §6.1 et §R1.2). `decisionSeconds` = temps de décision depuis l'étiquette
+ * (s) ; `reflechie` tire un entier de ticks entre `decisionMinSeconds` et `decisionMaxSeconds` (inclus) à chaque
+ * poupée lisible ; `rushes` = écourte les animations ; `marteleur` appuie sur Ouvrir toutes les `pressSeconds`.
  */
+export type PlayerProfile =
+  | { readonly decisionSeconds: number; readonly rushes: boolean }
+  | {
+      readonly decisionMinSeconds: number;
+      readonly decisionMaxSeconds: number;
+      readonly rushes: false;
+    }
+  | { readonly pressSeconds: number; readonly forced: 'ouvrir' };
+
 export const PLAYER_PROFILES = {
   pose: { decisionSeconds: 0.8, rushes: false },
   lent: { decisionSeconds: 1.5, rushes: false },
   presse: { decisionSeconds: 0.8, rushes: true },
-  marteleur: { decisionSeconds: 0.25, rushes: true, forced: 'ouvrir' },
-} as const;
+  reflechie: { decisionMinSeconds: 0.8, decisionMaxSeconds: 1.5, rushes: false },
+  marteleur: { pressSeconds: 0.15, forced: 'ouvrir' },
+} as const satisfies Record<string, PlayerProfile>;
 
 /** Critères du simulateur (fiche §6.4). */
 export const SIM_CRITERIA = {
   /** 1. La meilleure stratégie fixe vaut au plus ce rapport de la stratégie optimale (par poupée ET par minute). */
   fixedOverOptimalMax: 0.9,
   /** 3. Une case est « serrée » si l'écart relatif prix / valeur d'ouverture est sous ce seuil… */
-  tightGap: 0.1,
+  tightGap: 0.13,
   /** … et il faut au moins ce nombre de cases serrées. */
-  tightCellsMin: 3,
+  tightCellsMin: 2,
   /** 4. Avec la stratégie optimale : part des poupées qui atteignent cette couche, part qui atteint le cœur, minutes de jeu par trésor. */
   depthLayer: 4,
   depthShareMin: 0.15,
   coreShareMin: 0.05,
   minutesPerTreasureMax: 10,
   /** 5. « Toujours ouvrir » doit valoir au moins ce rapport de « toujours vendre » (par poupée). */
-  openOverSellMin: 1.2,
-  /** 6a. `belles` au plus ce rapport de l'optimale : par poupée, puis par minute. */
-  bellesOverOptimalMax: 0.9,
-  bellesOverOptimalPerMinuteMax: 0.95,
+  openOverSellMin: 1.0,
+  /** 6a. `belles` au plus ce rapport de l'optimale par poupée (par minute : imprimé pour information, sans seuil). */
+  bellesOverOptimalMax: 0.95,
   /** 6b. La meilleure stratégie « note seule » au plus ce rapport de l'optimale (par poupée). */
   noteOnlyOverOptimalMax: 0.95,
   /** 6c. Nombre minimal de notes dont la décision optimale change selon la couche. */
@@ -194,7 +210,19 @@ export const PROGRESS_CRITERIA = {
   idlePresseMax: 0.15,
   idleMarteleurMax: 0.35,
   /** P5 : optimale+ ≥ ce rapport × belles+ (pièces à 15:00, médiane) pour pose et presse. */
-  readingPaysMin: 1.08,
+  readingPaysMin: 1.05,
+  /**
+   * M1 (fiche §R1.3, marteler ne paie pas) : `reflechie` ≥ `m1TotalMin` × `marteler` en pièces gagnées à 15:00 (M1a) et
+   * dans chacune des minutes 1 à `m1Minutes` (M1b, `m1MinuteMin`) ; `lent` ≥ `m1LentMin` × `marteler` (M1c).
+   */
+  m1TotalMin: 1.5,
+  m1MinuteMin: 1.5,
+  m1Minutes: 5,
+  m1LentMin: 1.25,
+  /** M2 (chaque indice rapporte, par poupée, boucle de base) : couche seule, note seule, optimale contre la note seule. */
+  m2LayerOnlyMin: 1.15,
+  m2NoteOnlyMin: 1.5,
+  m2OptimalOverNoteMin: 1.04,
   /** P6 : gain minimal (rapport − 1), de la minute d'achat à 15:00 : loupe, commandes, peinture, commandes dorées. */
   loupeGainMin: 0.04,
   ordersGainMin: 0.08,

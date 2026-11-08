@@ -176,7 +176,7 @@ describe('peinture dorée : règle du core (fiche peinture-doree.md §2)', () =>
   });
 
   it('amende du piège inchangée (la peinture ne la réveille pas)', () => {
-    const fine = trapFine(2);
+    const fine = trapFine(2, 3);
     const game = withChoice(doll(2, { kind: 'trap', amount: fine }), ['peinture-doree'], 100);
     paint(game);
     act(game, 'open');

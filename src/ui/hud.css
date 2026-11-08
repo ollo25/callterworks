@@ -146,6 +146,12 @@
 .hud .float.hold {
   animation-name: hud-hold;
 }
+/* « renoncé : N » : petit texte sous le résultat, même fondu que lui. */
+.hud .float.forgone {
+  top: var(--forgone-top);
+  font-size: var(--fs-forgone);
+  font-weight: 700;
+}
 
 /* Étiquette et panneau : fondu à l'apparition et à la disparition (durée = DURATIONS.labelFade). */
 .hud .fade {

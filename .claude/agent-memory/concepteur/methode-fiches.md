@@ -26,4 +26,7 @@ metadata:
 - Règle des 5 min : la tenir pour le joueur LENT (revenu ≈ 0,8×, minutes ×1,25) et garder une nouveauté ≥ minute 10 pour le rapide ; il faut 4 nouveautés en 15 min (palier 2 = combinaison bon marché en données).
 - Nouveau contenu négatif : le placer avant le vide dans l'ordre du tirage (mêmes poupées pour une graine) et vérifier qu'il ne renverse aucune décision qui porte la profondeur (4a).
 - Erreur étape 4 : affirmé qu'une commande « pousse à ouvrir » sans calcul (faux pour o5) ; poser le calcul de chaque phrase du joueur.
+- Étape 5 (marteler) : revenu par minute = (V_lu / V_aveugle) × B / max(T_lu, B) ; le tapis B plafonne le marteleur, donc l'accélération ne compte pas ; vérifier V_lu/V_aveugle ≥ 1,5 × T_lu/B avec un humain à 1,15 s (T ≈ 4,4 s).
+- Levier qui a marché : queue haute des prix (notes rares très chères, vendues seules) : lire rapporte ×2 sans perdre la profondeur ; décomposer l'espérance de l'aveugle par couche (76 % venait du cœur).
+- Critères par minute avec gros lots rares : rapport des sommes sur ≥ 100 graines, jamais la médiane des rapports (asymétrie). Minute 1 : la réserve de départ avantage le marteleur.
 - Clatterworks : ce que « rectiligne » visait est inconnu (pas de Bash pour lire la branche) ; se protéger des deux lectures (machine en ligne, progression sans choix).

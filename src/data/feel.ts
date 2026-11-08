@@ -308,6 +308,8 @@ export const NUMBER_HOLD = {
   treasureDelay: 0.35,
   /** Retard du « −N » du piège après le mot « Piège » (s). */
   trapDelay: 0.15,
+  /** « renoncé : N » d'un trésor : paraît après la queue du trésor et reste cette durée (s). */
+  forgoneHold: 1.4,
 } as const;
 
 /**

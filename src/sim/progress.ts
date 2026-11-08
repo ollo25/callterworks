@@ -7,6 +7,7 @@ import {
   canAfford,
   canPaint,
   createGame,
+  forgone,
   isRushable,
   loupeMax,
   owns,
@@ -22,7 +23,16 @@ import {
   type Game,
 } from '../core/game.ts';
 import { num } from '../core/numbers.ts';
-import { LOUPE, NOTES, PAINT, PLAYER_PROFILES, SIM_PROGRESS } from '../data/balance.ts';
+import { createRng, deriveSeed } from '../core/rng.ts';
+import {
+  DELIVERY,
+  LOUPE,
+  NOTES,
+  PAINT,
+  PLAYER_PROFILES,
+  SIM_PROGRESS,
+  type PlayerProfile,
+} from '../data/balance.ts';
 import { INPUT } from '../data/feel.ts';
 import { LOUPE_ID, PAINT_ID } from '../data/shop.ts';
 import { TICKS_PER_SECOND } from '../data/timing.ts';
@@ -38,7 +48,10 @@ import {
 
 export type ProfileName = keyof typeof PLAYER_PROFILES;
 
-/** Politique de décision : table optimale ou « belles » (note ≥ 4), avec les mêmes politiques d'outil ; `ouvrir` = marteleur. */
+/**
+ * Politique de décision : table optimale ou « belles » (note ≥ 4), avec les mêmes politiques d'outil ; `ouvrir` = marteleur
+ * (profil `marteleur` : il n'appuie que sur Ouvrir, toutes les `pressSeconds`, et laisse le core décider).
+ */
 export type Policy = 'optimale+' | 'belles+' | 'ouvrir';
 
 /**
@@ -83,6 +96,18 @@ export interface ProgressReport {
   readonly trapsOpened: number;
   /** Poupées livrées posées sur le socle (chaînes commencées). */
   readonly chains: number;
+  /** Appels de `act` du profil `marteleur` (un tous les `pressSeconds`), 0 pour les autres. */
+  readonly presses: number;
+  /** Temps de lecture tirés (ticks) par le profil `reflechie`, un par poupée lisible ; vide pour les autres profils. */
+  readonly readDraws: readonly number[];
+  /** Trésors ouverts, amendes de piège réellement payées (nombre et total en pièces), ticks passés avec la file pleine. */
+  readonly treasures: number;
+  readonly finesPaid: number;
+  readonly finesTotal: number;
+  readonly queueFullTicks: number;
+  /** « Renoncé » cumulé : somme des prix de vente renoncés (`forgone`) à la fin des ouvertures, et leur nombre. */
+  readonly forgoneTotal: number;
+  readonly forgoneCount: number;
   /** Peinture : pots utilisés, ticks passés avec le pot plein, chaînes peintes, gain de leurs chaînes, issues. */
   readonly paintUses: number;
   readonly paintFullTicks: number;
@@ -172,7 +197,7 @@ function paintGain(
 }
 
 export function runProgress(options: ProgressOptions): ProgressReport {
-  const profile = PLAYER_PROFILES[options.profile];
+  const profile: PlayerProfile = PLAYER_PROFILES[options.profile];
   const total = ticksFor((options.minutes ?? SIM_PROGRESS.minutes) * 60);
   const game: Game = createGame(options.seed, {
     instantWhenEmpty: options.instantWhenEmpty,
@@ -180,7 +205,20 @@ export function runProgress(options: ProgressOptions): ProgressReport {
   });
   const exclude = new Set(options.exclude ?? []);
   const readTicks = ticksFor(INPUT.minReadSeconds);
-  const decisionTicks = Math.max(ticksFor(profile.decisionSeconds), readTicks);
+  // Marteleur : appuie sur Ouvrir tous les `pressTicks` ticks. Réfléchie : temps de lecture tiré par poupée lisible,
+  // entier uniforme de ticksFor(min) à ticksFor(max) inclus, par un générateur à part (jamais celui des poupées).
+  const pressTicks = 'pressSeconds' in profile ? Math.max(1, ticksFor(profile.pressSeconds)) : 0;
+  const readRng =
+    'decisionMinSeconds' in profile
+      ? createRng(deriveSeed(options.seed, SIM_PROGRESS.reflechieSalt))
+      : null;
+  const readLow = 'decisionMinSeconds' in profile ? ticksFor(profile.decisionMinSeconds) : 0;
+  const readHigh = 'decisionMaxSeconds' in profile ? ticksFor(profile.decisionMaxSeconds) : 0;
+  const fixedDecisionTicks =
+    'decisionSeconds' in profile ? Math.max(ticksFor(profile.decisionSeconds), readTicks) : 0;
+  const rushes = 'rushes' in profile && profile.rushes;
+  const readDraws: number[] = [];
+  let decisionTicks = fixedDecisionTicks;
   const toolTicks = ticksFor(SIM_PROGRESS.toolReadSeconds);
   const useTools = options.policy !== 'ouvrir';
   const paintRule = options.paintRule ?? 'auto';
@@ -197,6 +235,14 @@ export function runProgress(options: ProgressOptions): ProgressReport {
   let trapsAvoided = 0;
   let trapsOpened = 0;
   let chains = 0;
+  let presses = 0;
+  let treasures = 0;
+  let finesPaid = 0;
+  let finesTotal = 0;
+  let queueFullTicks = 0;
+  let forgoneTotal = 0;
+  let forgoneCount = 0;
+  let trapCounted: Game['phase'] | null = null;
   let paintFullTicks = 0;
   let paintedGain = 0;
   let paintStartEarned = 0;
@@ -252,6 +298,27 @@ export function runProgress(options: ProgressOptions): ProgressReport {
     step(game);
     buyAll();
 
+    if (before.kind === 'opening' && before.slot.doll.content.kind !== 'doll') {
+      // Amende payée (une fois par piège, dès la révélation) ; fin de l'ouverture : trésor, « renoncé ».
+      if (before.loss !== undefined && trapCounted !== before) {
+        trapCounted = before;
+        trapsOpened++;
+        if (before.loss.gt(0)) {
+          finesPaid++;
+          finesTotal += before.loss.toNumber();
+        }
+      }
+      if (game.phase !== before) {
+        if (before.slot.doll.content.kind === 'treasure') treasures++;
+        const renounced = forgone(before);
+        if (renounced !== null) {
+          forgoneCount++;
+          forgoneTotal += renounced.toNumber();
+        }
+      }
+    }
+    if (game.queue.length >= DELIVERY.queueSize) queueFullTicks++;
+
     if (wasPainted && !game.painted) {
       // Fin d'une chaîne peinte : issue et gain de la chaîne (de la peinture à la fin).
       const outcome =
@@ -277,7 +344,7 @@ export function runProgress(options: ProgressOptions): ProgressReport {
     // Profil qui écourte : un tick après le début de chaque phase écourtable, par le même `act`.
     const phase = game.phase;
     if (
-      profile.rushes &&
+      rushes &&
       (phase.kind === 'selling' || phase.kind === 'opening') &&
       !phase.rushed &&
       phase.elapsed >= 1 &&
@@ -286,14 +353,28 @@ export function runProgress(options: ProgressOptions): ProgressReport {
       act(game, 'sell');
     }
 
+    // Marteleur : un appui sur Ouvrir tous les `pressTicks` ticks, dans toutes les phases, et rien d'autre (le core
+    // décide : ignoré avant 0,25 s, retenu, exécuté ou écourté), exactement comme Espace au clavier.
+    if (pressTicks > 0 && game.tick % pressTicks === 0) {
+      presses++;
+      act(game, 'open');
+    }
+
     const slot = readableSlot(game);
     if (slot !== null) {
       const key = slotKey(slot);
       if (key !== lastKey) {
         lastKey = key;
-        decided = false;
+        decided = pressTicks > 0; // le marteleur ne décide jamais lui-même
         looked = false;
         extra = 0;
+        if (readRng !== null) {
+          decisionTicks = Math.max(
+            readLow + Math.floor(readRng.next() * (readHigh - readLow + 1)),
+            readTicks,
+          );
+          readDraws.push(decisionTicks);
+        }
         if (slot.doll.layer === 1) {
           chains++;
           fullDolls = owns(game, PAINT_ID) && game.paint.pots >= paintMax(game) ? fullDolls + 1 : 0;
@@ -317,10 +398,8 @@ export function runProgress(options: ProgressOptions): ProgressReport {
           decided = true;
           const seen = peekedContent(game);
           const action = decide(game, options.policy, slot.doll.layer, slot.doll.note, seen);
-          if (slot.doll.content.kind === 'trap') {
-            if (action === 'open') trapsOpened++;
-            else if (seen !== null) trapsAvoided++;
-          }
+          if (slot.doll.content.kind === 'trap' && action === 'sell' && seen !== null)
+            trapsAvoided++;
           act(game, action);
         }
       }
@@ -342,6 +421,14 @@ export function runProgress(options: ProgressOptions): ProgressReport {
     trapsAvoided,
     trapsOpened,
     chains,
+    presses,
+    readDraws,
+    treasures,
+    finesPaid,
+    finesTotal,
+    queueFullTicks,
+    forgoneTotal,
+    forgoneCount,
     paintUses: game.paint.uses,
     paintFullTicks,
     paintedGain,

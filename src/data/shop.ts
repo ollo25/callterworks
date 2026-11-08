@@ -35,30 +35,26 @@ export interface ShopItem {
   readonly change: ShopEffect;
 }
 
-/** Prix croissants : « le moins cher d'abord » et « l'ordre de la liste » donnent le même parcours. */
+/**
+ * Prix croissants : « le moins cher d'abord » et « l'ordre de la liste » donnent le même parcours. Prix × 1,45 par rapport
+ * à l'étape 4 (arrondis à 10) pour suivre le revenu du lecteur (fiche progression-15-min §R1.5) ; Tapis rapide est 6e :
+ * il ne sert qu'aux joueurs plus rapides que le tapis, jamais au réfléchi.
+ */
 export const SHOP: readonly ShopItem[] = [
   {
     id: LOUPE_ID,
     name: 'Loupe',
     effect: 'Regarde dedans avant de choisir (3 charges)',
-    price: 50,
+    price: 70,
     kind: 'play',
     tip: '[L] Loupe : regarde dedans avant de choisir',
     change: { type: 'tool', tool: 'loupe' },
   },
   {
-    id: 'tapis-rapide',
-    name: 'Tapis rapide',
-    effect: 'Livre plus vite (utile si tu joues vite)',
-    price: 100,
-    kind: 'number',
-    change: { type: 'beltInterval', seconds: 3.3 },
-  },
-  {
     id: 'loupe-recharge',
     name: 'Loupe : recharge',
     effect: '+1 charge toutes les 5 poupées',
-    price: 150,
+    price: 220,
     kind: 'number',
     change: { type: 'loupeRecharge', dolls: 5 },
   },
@@ -66,7 +62,7 @@ export const SHOP: readonly ShopItem[] = [
     id: ORDERS_ID,
     name: 'Carnet de commandes',
     effect: 'Un client veut une poupée précise, paie plus',
-    price: 200,
+    price: 290,
     kind: 'play',
     tip: 'Carnet : livre la poupée demandée (Vendre devient Livrer)',
     change: { type: 'tool', tool: 'carnet' },
@@ -75,7 +71,7 @@ export const SHOP: readonly ShopItem[] = [
     id: 'loupe-grande',
     name: 'Loupe : grande',
     effect: '4 charges au maximum',
-    price: 240,
+    price: 350,
     kind: 'number',
     change: { type: 'loupeMax', max: 4 },
   },
@@ -83,16 +79,24 @@ export const SHOP: readonly ShopItem[] = [
     id: PAINT_ID,
     name: 'Peinture dorée',
     effect: 'Peins une poupée : tout ce qu’elle contient vaut × 3',
-    price: 270,
+    price: 390,
     kind: 'play',
     tip: '[P] Peindre : pièces et trésor × 3 jusqu’au bout. Si c’est vide, le pot est perdu',
     change: { type: 'tool', tool: 'peinture' },
   },
   {
+    id: 'tapis-rapide',
+    name: 'Tapis rapide',
+    effect: 'Livre plus vite (utile si tu joues vite)',
+    price: 400,
+    kind: 'number',
+    change: { type: 'beltInterval', seconds: 3.3 },
+  },
+  {
     id: SECOND_POT_ID,
     name: 'Second pot',
     effect: '2 pots de peinture au maximum',
-    price: 300,
+    price: 440,
     kind: 'number',
     change: { type: 'paintMax', max: 2 },
   },
@@ -100,7 +104,7 @@ export const SHOP: readonly ShopItem[] = [
     id: GOLDEN_ORDERS_ID,
     name: 'Commandes dorées',
     effect: '1 commande sur 3 veut une poupée peinte, × 4,5',
-    price: 320,
+    price: 460,
     kind: 'play',
     tip: 'Commandes dorées : le client veut une poupée peinte, il paie × 4,5',
     change: { type: 'goldenOrders' },
@@ -109,7 +113,7 @@ export const SHOP: readonly ShopItem[] = [
     id: PATIENT_ORDERS_ID,
     name: 'Clients patients',
     effect: 'Les clients attendent 1,5 fois plus longtemps',
-    price: 340,
+    price: 490,
     kind: 'number',
     change: { type: 'patientOrders' },
   },
@@ -117,7 +121,7 @@ export const SHOP: readonly ShopItem[] = [
     id: 'troisieme-pot',
     name: 'Troisième pot',
     effect: '3 pots de peinture au maximum',
-    price: 360,
+    price: 520,
     kind: 'number',
     change: { type: 'paintMax', max: 3 },
   },
@@ -125,7 +129,7 @@ export const SHOP: readonly ShopItem[] = [
     id: 'loupe-geante',
     name: 'Loupe : géante',
     effect: '6 charges au maximum',
-    price: 400,
+    price: 580,
     kind: 'number',
     change: { type: 'loupeMax', max: 6 },
   },

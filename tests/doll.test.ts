@@ -15,13 +15,13 @@ import {
 import { createRng, deriveSeed } from '../src/core/rng.ts';
 import { CONTENT_ODDS, MAX_LAYER, NOTES } from '../src/data/balance.ts';
 
-// Table du §3.3 de la fiche (révision 1) : lignes = couches 1 à 5, colonnes = notes 1 à 5.
+// Table de boucle-de-base.md §R3.2 (prix selon la rareté, facteurs 0,3 / 0,6 / 1 / 2 / 4) : lignes = couches 1 à 5, colonnes = notes 1 à 5.
 const PRICE_TABLE = [
-  [4, 7, 10, 13, 20],
-  [6, 11, 16, 21, 32],
-  [10, 18, 26, 33, 51],
-  [16, 29, 41, 53, 82],
-  [26, 46, 66, 85, 131],
+  [3, 6, 10, 20, 40],
+  [5, 10, 16, 32, 64],
+  [8, 15, 26, 51, 102],
+  [12, 25, 41, 82, 164],
+  [20, 39, 66, 131, 262],
 ];
 
 function chain(doll: Doll): Doll[] {
@@ -125,10 +125,10 @@ describe('tirage', () => {
 
   it('le cœur ne contient jamais de poupée ; le trésor n’existe qu’au cœur (100 000 tirages par couche)', () => {
     const rng = createRng(3);
-    for (let i = 0; i < 100000; i++) expect(drawContent(rng, MAX_LAYER).kind).not.toBe('doll');
+    for (let i = 0; i < 100000; i++) expect(drawContent(rng, MAX_LAYER, 3).kind).not.toBe('doll');
     for (let layer = 1; layer < MAX_LAYER; layer++) {
       const r = createRng(40 + layer);
-      for (let i = 0; i < 20000; i++) expect(drawContent(r, layer).kind).not.toBe('treasure');
+      for (let i = 0; i < 20000; i++) expect(drawContent(r, layer, 3).kind).not.toBe('treasure');
     }
   });
 
@@ -137,7 +137,7 @@ describe('tirage', () => {
       const rng = createRng(1000 + layer);
       const counts = { doll: 0, coins: 0, treasure: 0, trap: 0, empty: 0 };
       const N = 100000;
-      for (let i = 0; i < N; i++) counts[drawContent(rng, layer).kind]++;
+      for (let i = 0; i < N; i++) counts[drawContent(rng, layer, 3).kind]++;
       const odds = CONTENT_ODDS[layer - 1]!;
       for (const kind of ['doll', 'coins', 'treasure', 'trap', 'empty'] as const) {
         expect(Math.abs(counts[kind] / N - odds[kind])).toBeLessThan(0.01);
@@ -174,7 +174,7 @@ describe('tirage', () => {
     const rng = createRng(11);
     const seen = new Set<number>();
     for (let i = 0; i < 5000; i++) {
-      const c = drawContent(rng, 1);
+      const c = drawContent(rng, 1, 3);
       if (c.kind === 'coins') seen.add(c.amount.toNumber());
     }
     expect([...seen].sort((a, b) => a - b)).toEqual([4, 5, 6, 7, 8]);
@@ -184,7 +184,7 @@ describe('tirage', () => {
     const rng = createRng(21);
     let found = 0;
     for (let i = 0; i < 2000; i++) {
-      const c = drawContent(rng, MAX_LAYER);
+      const c = drawContent(rng, MAX_LAYER, 3);
       if (c.kind === 'treasure') {
         found++;
         expect(c.amount.toNumber()).toBeGreaterThanOrEqual(157);
@@ -203,7 +203,7 @@ describe('piège (fiche piege.md)', () => {
       const rng = createRng(500 + k);
       const N = 100000;
       let traps = 0;
-      for (let i = 0; i < N; i++) if (drawContent(rng, k + 1).kind === 'trap') traps++;
+      for (let i = 0; i < N; i++) if (drawContent(rng, k + 1, 3).kind === 'trap') traps++;
       expect(Math.abs(traps / N - p)).toBeLessThan(0.01);
       if (p === 0) expect(traps).toBe(0);
     });
@@ -217,23 +217,40 @@ describe('piège (fiche piege.md)', () => {
     }
   });
 
-  it('amende = arrondi(0,6 × base) : 10 en couche 2, 15 en couche 3, en Decimal', () => {
-    expect(trapFine(2).toNumber()).toBe(10);
-    expect(trapFine(3).toNumber()).toBe(15);
-    const rng = createRng(9);
-    let seen = 0;
-    for (let i = 0; i < 2000; i++) {
-      const c = drawContent(rng, 3);
-      if (c.kind === 'trap') {
-        seen++;
-        expect(c.amount instanceof Decimal).toBe(true);
-        expect(c.amount.toNumber()).toBe(15);
+  it('amende = prix de vente de la poupée qui contient le piège (Superbe couche 2 : 64 ; Abîmée couche 3 : 8), en Decimal', () => {
+    expect(trapFine(2, 5).toNumber()).toBe(64);
+    expect(trapFine(3, 1).toNumber()).toBe(8);
+    for (const layer of [2, 3]) {
+      for (let note = 1; note <= NOTES.length; note++) {
+        expect(trapFine(layer, note).toNumber()).toBe(PRICE_TABLE[layer - 1]![note - 1]);
+        const rng = createRng(9 + layer * 10 + note);
+        let seen = 0;
+        for (let i = 0; i < 3000; i++) {
+          const c = drawContent(rng, layer, note);
+          if (c.kind === 'trap') {
+            seen++;
+            expect(c.amount instanceof Decimal).toBe(true);
+            expect(c.amount.toNumber()).toBe(PRICE_TABLE[layer - 1]![note - 1]);
+          }
+        }
+        expect(seen).toBeGreaterThan(50);
       }
     }
-    expect(seen).toBeGreaterThan(50);
   });
 
-  it('même graine : poupées, pièces et trésors inchangés ; seuls des vides deviennent des pièges', () => {
+  it('sur des chaînes entières, chaque piège vaut le prix de la poupée qui le contient', () => {
+    let traps = 0;
+    for (let i = 0; i < 20000; i++) {
+      for (const d of chain(drawDoll(32, i))) {
+        if (d.content.kind !== 'trap') continue;
+        traps++;
+        expect(d.content.amount.eq(salePrice(d.layer, d.note))).toBe(true);
+      }
+    }
+    expect(traps).toBeGreaterThan(100);
+  });
+
+  it('même graine : poupées, notes, pièces et trésors inchangés (aucun tirage de plus) ; seuls des vides deviennent des pièges', () => {
     // Référence indépendante : l'ancien tirage (sans piège), mêmes seuils cumulés, le piège pris sur le vide.
     const OLD = [
       { doll: 0.65, coins: 0.3, treasure: 0 },
@@ -266,6 +283,12 @@ describe('piège (fiche piege.md)', () => {
                 : 'empty';
           break;
         }
+        // Le montant suit le type dans le même flux : un tirage de plus pour le piège décalerait les chaînes suivantes.
+        let amount: number | null = null;
+        if (terminal === 'coins' || terminal === 'treasure') {
+          const { min, max } = terminal === 'coins' ? coinBounds(layer) : treasureBounds();
+          amount = min.toNumber() + Math.floor(rng.next() * (max.toNumber() - min.toNumber() + 1));
+        }
         const layers = chain(drawDoll(seed, index));
         const last = layers[layers.length - 1]!;
         expect(last.layer).toBe(layer);
@@ -275,6 +298,9 @@ describe('piège (fiche piege.md)', () => {
           expect(terminal).toBe('empty');
         } else {
           expect(last.content.kind).toBe(terminal);
+          if (last.content.kind === 'coins' || last.content.kind === 'treasure') {
+            expect(last.content.amount.toNumber()).toBe(amount);
+          }
         }
       }
     }

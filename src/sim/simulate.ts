@@ -6,6 +6,7 @@ import { checkCriteria } from './criteria.ts';
 import {
   checkProgressCriteria,
   infoLines,
+  m1Lines,
   runPaintVariants,
   runSuite,
   seriesLines,
@@ -17,7 +18,7 @@ import {
   secondsPerDoll,
   type RunReport,
 } from './run.ts';
-import { findDemoSeeds, optimalTable, STRATEGIES, thresholdFactor } from './strategies.ts';
+import { findDemoSeeds, optimalTable, STRATEGIES, thresholdRange } from './strategies.ts';
 
 const options = { seed: SIM.seed, dolls: SIM.dolls, decisionSeconds: SIM.decisionSeconds };
 
@@ -76,10 +77,15 @@ for (const [name, r] of Object.entries(reports)) {
 }
 
 const table = optimalTable();
+/** Seuil f d'une couche : la valeur d'ouverture varie avec la note (piège = prix), on imprime la plage. */
+const thresholdText = (row: (typeof table)[number]): string => {
+  const { min, max } = thresholdRange(row);
+  return min.toFixed(2) === max.toFixed(2) ? min.toFixed(2) : `${min.toFixed(2)}–${max.toFixed(2)}`;
+};
 console.log('');
 console.log('Politique optimale (V = vendre, O = ouvrir ; écart = (ouvrir − prix) / prix) :');
 console.log(
-  ['couche'.padEnd(7), 'seuil f'.padStart(8), ...NOTES.map((n) => n.name.padStart(16))].join(' '),
+  ['couche'.padEnd(7), 'seuil f'.padStart(11), ...NOTES.map((n) => n.name.padStart(16))].join(' '),
 );
 for (const row of table) {
   const first = row[0]!;
@@ -88,9 +94,7 @@ for (const row of table) {
       16,
     ),
   );
-  console.log(
-    [`${first.layer}`.padEnd(7), thresholdFactor(first).toFixed(2).padStart(8), ...cells].join(' '),
-  );
+  console.log([`${first.layer}`.padEnd(7), thresholdText(row).padStart(11), ...cells].join(' '));
 }
 
 console.log(
@@ -98,7 +102,7 @@ console.log(
     .filter((layer) => contentOdds(layer).trap > 0)
     .map(
       (layer) =>
-        `couche ${layer} : ${(contentOdds(layer).trap * 100).toFixed(0)} % reprend ${trapFine(layer).toString()}`,
+        `couche ${layer} : ${(contentOdds(layer).trap * 100).toFixed(0)} % reprend ${NOTES.map((_, k) => trapFine(layer, k + 1).toString()).join(' / ')} (Abîmée à Superbe)`,
     )
     .join(' ; ')}. La valeur d'ouverture du tableau ci-dessus en tient compte.`,
 );
@@ -134,12 +138,17 @@ for (const series of Object.values(suite)) {
   for (const line of seriesLines(series)) console.log(line);
 }
 console.log('');
+console.log(
+  `M1 : réfléchie, marteler, lent sur ${SIM_PROGRESS.m1Seeds} graines (de ${options.seed} à ${options.seed + SIM_PROGRESS.m1Seeds - 1}), ${SIM_PROGRESS.minutes} min :`,
+);
+for (const line of m1Lines(suite)) console.log(line);
+console.log('');
 console.log('Pour information (sans seuil) :');
 for (const line of infoLines(suite)) console.log(`  ${line}`);
 console.log('');
 console.log('Critères de progression :');
 let progressFailures = 0;
-for (const c of checkProgressCriteria(suite, variants)) {
+for (const c of checkProgressCriteria(suite, variants, reports)) {
   if (c.ok === false) progressFailures++;
   console.log(`${c.ok === null ? 'N/A   ' : c.ok ? 'OK    ' : 'ÉCHEC '} ${c.id}. ${c.title}`);
   console.log(`         ${c.detail}`);

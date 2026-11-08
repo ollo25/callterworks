@@ -2,6 +2,13 @@
 
 Auteur : concepteur, 2026-11-07. Valeurs = cibles de départ ; chiffres **calculés à la main, non simulés** (avec le piège). Progression : [progression-15-min.md](progression-15-min.md). Peinture : [peinture-doree.md](peinture-doree.md).
 
+## Révision 1 (2026-11-08) — prix de boucle-de-base §R3
+Règle inchangée. Les colonnes « Livrer contre ne pas livrer » de §2.1 et §2.2 sont **périmées** : le simulateur les réimprime (P7). Valeurs de départ (multiplicateurs actuels de `src/data/balance.ts`, sauf o1) :
+- **o1** (couche 2, Belle ou mieux) : × 1,5 → **× 2** [RÉGLAGE]. Belle 32 contre 34,3 en l'ouvrant (−7 % : **ne pas livrer**, cas serré) ; Très belle 64 contre 33,4 ; Superbe 128 contre 64.
+- **o4** (couche 4, Belle ou mieux, × 1,3) : Belle 53 contre 59,3 (−10,5 % : ne pas livrer, cas serré).
+- **C1** attendu : o1 Belle, o4 Belle (2 cases) ; **C2** : les mêmes. Les autres commandes paient nettement plus que la vente : elles restent des objectifs visibles.
+- Plage permise à l'équilibreur : multiplicateurs dans [1,3 ; 2,5], C1 et C2 tenus.
+
 ## 1. Résumé
 - **Phrase du joueur** : « Un client veut une Belle ou mieux de couche 3, il paie le double. J'ai une Belle de couche 3 : d'habitude je l'ouvre… là je la livre. Et pour l'atteindre, j'ouvre même ma Superbe de couche 2. »
 - **Type** : Contrainte (palier 2, commandes dorées : Combinaison avec la peinture).

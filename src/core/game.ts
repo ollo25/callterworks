@@ -396,6 +396,24 @@ export function slotPrice(slot: Slot): Num {
   return salePrice(slot.doll.layer, slot.doll.note);
 }
 
+/**
+ * « Renoncé » (fiche boucle-de-base §R3.2 C) : pour une ouverture dont le contenu n'est pas une poupée, le prix de vente
+ * de la poupée ouverte si ce qui en sort vaut STRICTEMENT moins (pièces ou trésor peints compris, piège = moins l'argent
+ * retiré, vide = 0), sinon null. Aussi null hors d'une ouverture et pour une poupée intérieure.
+ */
+export function forgone(phase: Phase): Num | null {
+  if (phase.kind !== 'opening') return null;
+  const content = phase.slot.doll.content;
+  if (content.kind === 'doll') return null;
+  const price = slotPrice(phase.slot);
+  const opened = openedContent(phase);
+  let obtained: Num;
+  if (opened.kind === 'coins' || opened.kind === 'treasure') obtained = opened.amount;
+  else if (opened.kind === 'trap') obtained = (phase.loss ?? opened.amount).neg();
+  else obtained = num(0);
+  return obtained.lt(price) ? price : null;
+}
+
 /** Tick (de la phase `opening`) où la révélation commence : la poupée intérieure devient lisible. */
 function revealStartTick(): number {
   const tl = openingTimeline('doll');

@@ -12,6 +12,7 @@ import {
   PROGRESS_CRITERIA,
   SIM,
   SIM_PROGRESS,
+  type PlayerProfile,
 } from '../data/balance.ts';
 import {
   GOLDEN_ORDERS_ID,
@@ -33,7 +34,8 @@ import {
   type ProgressReport,
   type Policy,
 } from './progress.ts';
-import { bestValue, optimalTable, peekGainTable } from './strategies.ts';
+import type { RunReport } from './run.ts';
+import { bestValue, fixedNames, noteOnlyNames, optimalTable, peekGainTable } from './strategies.ts';
 
 export interface ProgressCriterion {
   readonly id: string;
@@ -43,7 +45,7 @@ export interface ProgressCriterion {
   readonly detail: string;
 }
 
-/** Une série de 20 parties : même profil et même politique. */
+/** Une série de parties (20 graines, 100 pour M1) : même profil et même politique. */
 export interface Series {
   readonly label: string;
   readonly profile: ProfileName;
@@ -72,14 +74,29 @@ export function worst(values: number[]): number {
   return values.reduce((a, b) => (b > a ? b : a), -Infinity);
 }
 
-/** Lance toutes les séries utilisées par les critères (20 graines chacune). */
+/** Étiquettes des séries de M1 (fiche §R1.3) : 100 graines chacune. */
+export const M1_REFLECHIE = 'M1 réfléchie';
+export const M1_MARTELER = 'M1 marteler';
+export const M1_LENT = 'M1 lent';
+export const M1_BELLES = 'M1 réfléchie belles+';
+
+/** Lance toutes les séries utilisées par les critères (20 graines chacune, 100 pour M1). */
 export function runSuite(seed: number = SIM.seed): Suite {
   const make = (
     label: string,
     profile: ProfileName,
     policy: Policy,
-    extra: { exclude?: readonly string[]; instantWhenEmpty?: boolean } = {},
-  ): Series => ({ label, profile, policy, reports: runSeeds({ profile, policy, ...extra }, seed) });
+    extra: { exclude?: readonly string[]; instantWhenEmpty?: boolean; seeds?: number } = {},
+  ): Series => {
+    const { seeds, ...options } = extra;
+    return {
+      label,
+      profile,
+      policy,
+      reports: runSeeds({ profile, policy, ...options }, seed, seeds),
+    };
+  };
+  const m1 = { seeds: SIM_PROGRESS.m1Seeds };
   const series: Series[] = [
     make('pose', 'pose', 'optimale+'),
     make('lent', 'lent', 'optimale+'),
@@ -93,6 +110,10 @@ export function runSuite(seed: number = SIM.seed): Suite {
     make('pose sans commandes', 'pose', 'optimale+', { exclude: ORDER_ITEMS }),
     make('pose sans peinture', 'pose', 'optimale+', { exclude: PAINT_ITEMS }),
     make('pose sans dorées', 'pose', 'optimale+', { exclude: [GOLDEN_ORDERS_ID] }),
+    make(M1_REFLECHIE, 'reflechie', 'optimale+', m1),
+    make(M1_MARTELER, 'marteleur', 'ouvrir', m1),
+    make(M1_LENT, 'lent', 'optimale+', m1),
+    make(M1_BELLES, 'reflechie', 'belles+', m1),
   ];
   return Object.fromEntries(series.map((s) => [s.label, s]));
 }
@@ -121,8 +142,100 @@ function earnedAtEnd(series: Series): number[] {
   return series.reports.map((r) => earnedBetween(r, 0, r.ticks));
 }
 
-export function checkProgressCriteria(suite: Suite, variants?: PaintVariants): ProgressCriterion[] {
-  const out: ProgressCriterion[] = [];
+/** Somme sur les graines des pièces gagnées entre deux ticks. */
+function sumEarned(series: Series, from: number, to: number): number {
+  return series.reports.reduce((s, r) => s + earnedBetween(r, from, to), 0);
+}
+
+/**
+ * M1 « marteler ne paie pas » (fiche progression-15-min §R1.3) : `reflechie` ≥ 1,5 × `marteler` à 15:00 (M1a) et dans
+ * chacune des minutes 1 à 5 (M1b), `lent` ≥ 1,25 × `marteler` (M1c). Sommes sur les 100 graines.
+ */
+export function checkM1(suite: Suite): ProgressCriterion[] {
+  const P = PROGRESS_CRITERIA;
+  const reflechie = suite[M1_REFLECHIE]!;
+  const marteler = suite[M1_MARTELER]!;
+  const lent = suite[M1_LENT]!;
+  const end = reflechie.reports[0]!.ticks;
+  const seeds = reflechie.reports.length;
+  const totalR = sumEarned(reflechie, 0, end);
+  const totalM = sumEarned(marteler, 0, end);
+  const totalL = sumEarned(lent, 0, end);
+  const ratioA = totalR / totalM;
+  const minutes = Array.from({ length: P.m1Minutes }, (_, k) => {
+    const r = sumEarned(reflechie, k * TICKS_MIN, (k + 1) * TICKS_MIN);
+    const m = sumEarned(marteler, k * TICKS_MIN, (k + 1) * TICKS_MIN);
+    return { minute: k + 1, reflechie: r, marteler: m, ratio: r / m };
+  });
+  const ratioC = totalL / totalM;
+  return [
+    {
+      id: 'M1a',
+      title: `Marteler ne paie pas : pièces gagnées à 15:00, réfléchie ≥ ${P.m1TotalMin} × marteler (somme sur ${seeds} graines)`,
+      ok: ratioA >= P.m1TotalMin,
+      detail: `réfléchie ${fmt(totalR, 0)} / marteler ${fmt(totalM, 0)} = ${fmt(ratioA, 3)}`,
+    },
+    {
+      id: 'M1b',
+      title: `Marteler ne paie pas dès le début : chaque minute 1 à ${P.m1Minutes}, réfléchie ≥ ${P.m1MinuteMin} × marteler`,
+      ok: minutes.every((m) => m.ratio >= P.m1MinuteMin),
+      detail: minutes
+        .map(
+          (m) =>
+            `minute ${m.minute} : ${fmt(m.reflechie, 0)} / ${fmt(m.marteler, 0)} = ${fmt(m.ratio, 3)} ${m.ratio >= P.m1MinuteMin ? 'OK' : 'ÉCHEC'}`,
+        )
+        .join(' ; '),
+    },
+    {
+      id: 'M1c',
+      title: `Lecteur lent (1,5 s) : pièces gagnées à 15:00, lent + optimale+ ≥ ${P.m1LentMin} × marteler`,
+      ok: ratioC >= P.m1LentMin,
+      detail: `lent ${fmt(totalL, 0)} / marteler ${fmt(totalM, 0)} = ${fmt(ratioC, 3)}`,
+    },
+  ];
+}
+
+/**
+ * M2 « chaque indice rapporte » (fiche §R1.3), boucle de base (10 000 poupées, sans outils), par poupée : meilleure
+ * `arret-N` ≥ 1,15 × `ouvrir` (la couche), meilleure « note seule » ≥ 1,5 × `ouvrir` (la note), `optimale` ≥ 1,04 × meilleure
+ * « note seule » (note + couche).
+ */
+export function checkM2(reports: Record<string, RunReport>): ProgressCriterion {
+  const P = PROGRESS_CRITERIA;
+  const get = (name: string): RunReport => {
+    const r = reports[name];
+    if (r === undefined) throw new Error(`Stratégie absente du rapport : ${name}`);
+    return r;
+  };
+  const best = (names: string[]): { name: string; mean: number } =>
+    names
+      .map((name) => ({ name, mean: get(name).mean }))
+      .reduce((a, b) => (b.mean > a.mean ? b : a));
+  const blind = get('ouvrir').mean;
+  const layerOnly = best(fixedNames().filter((n) => n.startsWith('arret-')));
+  const noteOnly = best(noteOnlyNames());
+  const optimal = get('optimale').mean;
+  const a = layerOnly.mean / blind;
+  const b = noteOnly.mean / blind;
+  const c = optimal / noteOnly.mean;
+  const okA = a >= P.m2LayerOnlyMin;
+  const okB = b >= P.m2NoteOnlyMin;
+  const okC = c >= P.m2OptimalOverNoteMin;
+  return {
+    id: 'M2',
+    title: `Chaque indice rapporte (par poupée) : couche seule ≥ ${P.m2LayerOnlyMin} × ouvrir ; note seule ≥ ${P.m2NoteOnlyMin} × ouvrir ; optimale ≥ ${P.m2OptimalOverNoteMin} × note seule`,
+    ok: okA && okB && okC,
+    detail: `couche : ${layerOnly.name} ${fmt(layerOnly.mean)} / ouvrir ${fmt(blind)} = ${fmt(a, 3)} ${okA ? 'OK' : 'ÉCHEC'} ; note : ${noteOnly.name} ${fmt(noteOnly.mean)} / ouvrir = ${fmt(b, 3)} ${okB ? 'OK' : 'ÉCHEC'} ; optimale ${fmt(optimal)} / ${noteOnly.name} = ${fmt(c, 3)} ${okC ? 'OK' : 'ÉCHEC'}`,
+  };
+}
+
+export function checkProgressCriteria(
+  suite: Suite,
+  variants?: PaintVariants,
+  baseReports?: Record<string, RunReport>,
+): ProgressCriterion[] {
+  const out: ProgressCriterion[] = [...checkM1(suite)];
+  if (baseReports !== undefined) out.push(checkM2(baseReports));
   const P = PROGRESS_CRITERIA;
   const pose = suite['pose']!;
   const lent = suite['lent']!;
@@ -408,6 +521,78 @@ export function infoLines(suite: Suite): string[] {
   ];
 }
 
+/** Le profil en une expression courte (« 0,8 s », « lecture tirée 0,8–1,5 s », « appuie toutes les 0,15 s »). */
+function profileText(profile: PlayerProfile): string {
+  if ('pressSeconds' in profile) return `appuie toutes les ${profile.pressSeconds} s`;
+  if ('decisionMinSeconds' in profile) {
+    return `lecture tirée ${profile.decisionMinSeconds}–${profile.decisionMaxSeconds} s`;
+  }
+  return `${profile.decisionSeconds} s`;
+}
+
+/** Valeur au rang `share` (0 à 1) d'une liste triée croissante (rang le plus proche vers le bas). */
+function quantile(sorted: number[], share: number): number {
+  return sorted[Math.floor(share * (sorted.length - 1))]!;
+}
+
+/** Répartition des rapports par graine A / B (même graine) : minimum, 10e centile, médiane. */
+function ratioSpread(a: Series, b: Series, from: number, to: number): string {
+  const ratios = a.reports
+    .map((r, k) => earnedBetween(r, from, to) / earnedBetween(b.reports[k]!, from, to))
+    .sort((x, y) => x - y);
+  return `min ${fmt(ratios[0]!, 2)}, 10e centile ${fmt(quantile(ratios, 0.1), 2)}, médiane ${fmt(quantile(ratios, 0.5), 2)}`;
+}
+
+/**
+ * Tableau de M1 (fiche §R1.3), pour réfléchie, marteler et lent : secondes et pièces par poupée, poupées jouées, pièces
+ * par minute (minutes 1 à 5 et total), socle vide, file pleine, trésors, pièges et amendes, « renoncé » ; puis la
+ * répartition des rapports par graine et, sans seuil, `belles+` rapportée à `reflechie`.
+ */
+export function m1Lines(suite: Suite): string[] {
+  const P = PROGRESS_CRITERIA;
+  const lines: string[] = [];
+  const marteler = suite[M1_MARTELER]!;
+  for (const label of [M1_REFLECHIE, M1_MARTELER, M1_LENT]) {
+    const s = suite[label]!;
+    const n = s.reports.length;
+    const ticks = s.reports[0]!.ticks;
+    const sum = (pick: (r: ProgressReport) => number): number =>
+      s.reports.reduce((a, r) => a + pick(r), 0);
+    const chains = sum((r) => r.chains) / n;
+    const earned = sumEarned(s, 0, ticks);
+    const perMinute = Array.from({ length: P.m1Minutes }, (_, k) =>
+      fmt(sumEarned(s, k * TICKS_MIN, (k + 1) * TICKS_MIN) / n, 0),
+    );
+    lines.push(
+      `${s.label} (${n} graines, moyennes par partie) : ${fmt(seconds(ticks) / chains, 2)} s par poupée, ${fmt(earned / sum((r) => r.chains), 2)} pièces par poupée, ${fmt(chains, 1)} poupées jouées`,
+    );
+    lines.push(
+      `  pièces par minute, minutes 1 à ${P.m1Minutes} : ${perMinute.join(' / ')} ; total à 15:00 : ${fmt(earned / n, 0)} (${fmt(earned / n / SIM_PROGRESS.minutes, 0)} par minute)`,
+    );
+    lines.push(
+      `  socle vide ${pct(sum((r) => idleShareBetween(r, 0, r.ticks)) / n)} · file pleine ${pct(sum((r) => r.queueFullTicks) / (n * ticks))} · trésors ${fmt(sum((r) => r.treasures) / n, 2)} · pièges ouverts ${fmt(sum((r) => r.trapsOpened) / n, 1)}, amendes payées ${fmt(sum((r) => r.finesPaid) / n, 1)} (${fmt(sum((r) => r.finesTotal) / n, 0)} pièces) · renoncé cumulé ${fmt(sum((r) => r.forgoneTotal) / n, 0)} pièces (${fmt(sum((r) => r.forgoneCount) / n, 1)} fois)`,
+    );
+    if (s !== marteler) {
+      lines.push(
+        `  rapport par graine à marteler, 15:00 : ${ratioSpread(s, marteler, 0, ticks)} ; minute 1 : ${ratioSpread(s, marteler, 0, TICKS_MIN)}`,
+      );
+    }
+  }
+  const reflechie = suite[M1_REFLECHIE]!;
+  const belles = suite[M1_BELLES]!;
+  const ticks = reflechie.reports[0]!.ticks;
+  const byMinute = Array.from(
+    { length: P.m1Minutes },
+    (_, k) =>
+      sumEarned(belles, k * TICKS_MIN, (k + 1) * TICKS_MIN) /
+      sumEarned(reflechie, k * TICKS_MIN, (k + 1) * TICKS_MIN),
+  );
+  lines.push(
+    `Pour information (sans seuil) : belles+ avec le profil réfléchie / réfléchie optimale+ : minutes 1 à ${P.m1Minutes} ${byMinute.map((x) => fmt(x, 3)).join(' / ')} ; 15:00 ${fmt(sumEarned(belles, 0, ticks) / sumEarned(reflechie, 0, ticks), 3)}`,
+  );
+  return lines;
+}
+
 /** Tableau d'une série : minutes des achats, gains cumulés, rythme, attente, usage de la loupe (médiane / pire graine). */
 export function seriesLines(series: Series): string[] {
   const r = series.reports;
@@ -418,7 +603,7 @@ export function seriesLines(series: Series): string[] {
   };
   const lines: string[] = [];
   lines.push(
-    `${series.label} (${PLAYER_PROFILES[series.profile].decisionSeconds} s, ${series.policy}) :`,
+    `${series.label} (${profileText(PLAYER_PROFILES[series.profile])}, ${series.policy}, ${series.reports.length} graines) :`,
   );
   lines.push(`  achats médiane/pire : ${ids.map(buyCell).join(' · ')}`);
   const trap = r.map((x) => seconds(x.firstTrapTick ?? Infinity));

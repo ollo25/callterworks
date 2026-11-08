@@ -27,6 +27,12 @@ import { SHOP, SHOP_VISIBLE } from '../src/data/shop.ts';
 
 /** Prix de la Loupe, premier article de la boutique (data/shop.ts) : les tests en dérivent leurs sommes. */
 const LOUPE_PRICE = SHOP[0]!.price;
+/** Tapis rapide est le 6e article (fiche progression-15-min §R1.5) : les cinq premiers le précèdent. */
+const BEFORE_TAPIS = SHOP.slice(
+  0,
+  SHOP.findIndex((item) => item.id === 'tapis-rapide'),
+).map((item) => item.id);
+const TAPIS_PRICE = SHOP.find((item) => item.id === 'tapis-rapide')!.price;
 
 function run(game: Game, ticks: number): void {
   for (let i = 0; i < ticks; i++) step(game);
@@ -162,19 +168,17 @@ describe('boutique', () => {
   });
 
   it('Tapis rapide : intervalle 3,6 s -> 3,3 s, lu par le tapis et par la poupée en approche', () => {
-    const game = createGame(1);
+    const game = createGame(1, { owned: BEFORE_TAPIS });
     expect(game.beltInterval).toBe(ticksFor(DELIVERY.intervalSeconds));
-    game.money = num(100 + 250);
-    buy(game, 0);
-    buy(game, 0); // Tapis rapide devient le 1er visible
-    expect(game.purchased).toEqual(['loupe', 'tapis-rapide']);
+    game.money = num(TAPIS_PRICE);
+    buy(game, 0); // Tapis rapide (6e de la liste) est le 1er visible
+    expect(game.purchased).toEqual([...BEFORE_TAPIS, 'tapis-rapide']);
     expect(game.beltInterval).toBe(ticksFor(3.3));
     expect(ticksFor(3.3)).toBeLessThan(ticksFor(3.6));
     expect(approachingDoll(game).ticksLeft).toBe(game.beltInterval - game.beltTicks);
     // Le tapis livre au bout de 3,3 s.
-    const g = createGame(2);
-    g.money = num(350);
-    buy(g, 0);
+    const g = createGame(2, { owned: BEFORE_TAPIS });
+    g.money = num(TAPIS_PRICE);
     buy(g, 0);
     g.queue.length = 0;
     g.beltTicks = 0;
@@ -290,7 +294,7 @@ describe('loupe', () => {
     game.money = num(5000);
     expect(loupeRechargeDolls(game)).toBe(8);
     expect(loupeMax(game)).toBe(3);
-    for (const id of ['tapis-rapide', 'loupe-recharge', 'loupe-grande']) {
+    for (const id of ['loupe-recharge', 'loupe-grande']) {
       expect(
         buy(
           game,
@@ -298,7 +302,7 @@ describe('loupe', () => {
         ),
       ).toBe(true);
     }
-    expect(game.purchased).toEqual(['loupe', 'tapis-rapide', 'loupe-recharge', 'loupe-grande']);
+    expect(game.purchased).toEqual(['loupe', 'loupe-recharge', 'loupe-grande']);
     expect(loupeRechargeDolls(game)).toBe(5);
     expect(loupeMax(game)).toBe(4);
     game.loupe.charges = 3;

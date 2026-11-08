@@ -68,9 +68,9 @@ export function treasureBounds(): { min: Num; max: Num } {
   };
 }
 
-/** Amende du piège de cette couche : arrondi(TRAP.fine × base(couche)). */
-export function trapFine(layer: number): Num {
-  return roundHalfUp(baseValue(layer).mul(TRAP.fine));
+/** Amende du piège dans une poupée de cette couche et de cette note : arrondi(TRAP.priceFactor × son prix de vente). */
+export function trapFine(layer: number, note: number): Num {
+  return roundHalfUp(salePrice(layer, note).mul(TRAP.priceFactor));
 }
 
 /** Hauteur affichée d'une poupée de cette couche (unités de la scène ; data/feel.ts). */
@@ -101,13 +101,16 @@ export function drawNote(rng: Rng): number {
   return NOTES.length;
 }
 
-/** Contenu d'une poupée de cette couche : type (seuils cumulés : poupée, pièces, trésor, piège, vide), puis montant ou chaîne intérieure. */
-export function drawContent(rng: Rng, layer: number): Content {
+/**
+ * Contenu d'une poupée de cette couche et de cette note : type (seuils cumulés : poupée, pièces, trésor, piège, vide),
+ * puis montant ou chaîne intérieure. La note ne sert qu'au montant du piège : elle ne coûte aucun tirage.
+ */
+export function drawContent(rng: Rng, layer: number, note: number): Content {
   const odds = contentOdds(layer);
   const r = rng.next();
   if (r < odds.doll) {
-    const note = drawNote(rng);
-    return { kind: 'doll', doll: drawLayer(rng, layer + 1, note) };
+    const innerNote = drawNote(rng);
+    return { kind: 'doll', doll: drawLayer(rng, layer + 1, innerNote) };
   }
   if (r < odds.doll + odds.coins) {
     const { min, max } = coinBounds(layer);
@@ -118,13 +121,13 @@ export function drawContent(rng: Rng, layer: number): Content {
     return { kind: 'treasure', amount: drawAmount(rng, min, max) };
   }
   if (r < odds.doll + odds.coins + odds.treasure + odds.trap) {
-    return { kind: 'trap', amount: trapFine(layer) };
+    return { kind: 'trap', amount: trapFine(layer, note) };
   }
   return { kind: 'empty' };
 }
 
 function drawLayer(rng: Rng, layer: number, note: number): Doll {
-  return { layer, note, content: drawContent(rng, layer) };
+  return { layer, note, content: drawContent(rng, layer, note) };
 }
 
 /** Chaîne complète de la poupée livrée n° `index` de la partie `seed` : note, puis contenu couche par couche. */

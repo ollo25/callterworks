@@ -15,6 +15,7 @@ import {
   canAfford,
   canPaint,
   canPeek,
+  forgone,
   isRushable,
   loupeMax,
   loupeRechargeDolls,
@@ -149,6 +150,7 @@ export function createHud(
     '--fs-button': `${UI_SIZES.buttonFont}px`,
     '--fs-button-sub': `${UI_SIZES.buttonSubFont}px`,
     '--fs-float': `${UI_SIZES.floatFont}px`,
+    '--fs-forgone': `${UI_SIZES.forgoneFont}px`,
     '--fs-treasure': `${UI_SIZES.treasureFont}px`,
     '--fs-bubble': `${UI_SIZES.bubbleFont}px`,
     '--fs-wait': `${UI_SIZES.waitFont}px`,
@@ -401,7 +403,7 @@ export function createHud(
   }
 
   /** Texte du contenu vu à la loupe (« une Très belle (53) », « 24 pièces », « un piège (−15) », « vide »). */
-  function peekText(layer: number, content: Content): string {
+  function peekText(content: Content): string {
     switch (content.kind) {
       case 'doll': {
         const inner = content.doll;
@@ -415,7 +417,7 @@ export function createHud(
       case 'treasure':
         return `${TEXTS.treasureFloat} ${formatNum(content.amount)}`;
       case 'trap':
-        return `${TEXTS.peekTrap} (${TEXTS.minus}${formatNum(trapFine(layer))})`;
+        return `${TEXTS.peekTrap} (${TEXTS.minus}${formatNum(content.amount)})`;
       case 'empty':
         return TEXTS.peekEmpty;
     }
@@ -435,8 +437,7 @@ export function createHud(
       (painted ? ` [${TEXTS.paintBadge}]` : '') +
       (matches ? ` ${TEXTS.orderMatch}` : '');
     noteLine.textContent = `${NOTES[note - 1]!.name} ${noteDots(note)}${marks}`;
-    insideTitle.textContent =
-      seen === null ? TEXTS.inside : `${TEXTS.peekTitle} ${peekText(layer, seen)}`;
+    insideTitle.textContent = seen === null ? TEXTS.inside : `${TEXTS.peekTitle} ${peekText(seen)}`;
     layerLine.textContent =
       layer >= MAX_LAYER ? TEXTS.layerCore : `${TEXTS.layer} ${layer} / ${MAX_LAYER}`;
     const odds = contentOdds(layer);
@@ -469,7 +470,7 @@ export function createHud(
     if (odds.trap > 0) {
       lines.push({
         kind: 'trap',
-        text: `${TEXTS.iconTrap} ${TEXTS.trapRow} — ${percent(odds.trap)} — ${TEXTS.trapTakes} ${formatNum(trapFine(layer))}`,
+        text: `${TEXTS.iconTrap} ${TEXTS.trapRow} — ${percent(odds.trap)} — ${TEXTS.trapTakes} ${formatNum(trapFine(layer, note))}`,
       });
     }
     lines.push({
@@ -563,6 +564,8 @@ export function createHud(
     loss?: boolean;
     /** Petit multiplicateur après le montant (« × 3 » d'une chaîne peinte, « × 2 » d'une commande). */
     mult?: string;
+    /** « renoncé : N » : position verticale (% de l'écran) sous le résultat. */
+    forgoneTop?: number;
   }
 
   function spawnFloat(
@@ -580,6 +583,7 @@ export function createHud(
     if (options.treasureAmount === true) classes.push('treasure-amount');
     if (options.trapWord === true) classes.push('trap-word');
     if (options.loss === true) classes.push('loss');
+    if (options.forgoneTop !== undefined) classes.push('forgone');
     const delay = delayTicks / TICKS_PER_SECOND;
     const node = el('div', classes.join(' '), options.loss === true ? undefined : text);
     if (options.loss === true) {
@@ -591,6 +595,9 @@ export function createHud(
     if (options.mult !== undefined) node.append(el('span', 'mult', ` ${options.mult}`));
     if (options.quip !== undefined) node.append(el('div', 'quip', options.quip));
     node.style.setProperty('--s', String(options.scale ?? 1));
+    if (options.forgoneTop !== undefined) {
+      node.style.setProperty('--forgone-top', `${options.forgoneTop}%`);
+    }
     if (options.fontPx !== undefined) node.style.fontSize = `${options.fontPx}px`;
     if (options.holdSeconds !== undefined) {
       // Apparition, puis opaque jusqu'à `holdSeconds`, puis effacement : le texte n'est retiré qu'à la fin de celui-ci.
@@ -937,8 +944,17 @@ export function createHud(
     // Ticks restants avant la fin de la révélation (la phase peut avoir déjà avancé de quelques ticks).
     const revealLeft = Math.max(0, tl.shake + tl.split + tl.reveal - phase.elapsed);
     const amountPx = amountFontPx(content);
+    // « renoncé : N » : le prix de la poupée ouverte quand ce qui sort vaut moins (jamais après une vente).
+    const renounced = forgone(phase);
+    const forgoneText = renounced === null ? null : `${TEXTS.forgone} ${formatNum(renounced)}`;
     if (content.kind === 'coins') {
       const arriveSeconds = (revealLeft + tl.tail) / rate / TICKS_PER_SECOND;
+      if (forgoneText !== null) {
+        spawnFloat(forgoneText, 0, 0, {
+          forgoneTop: UI_FLOAT.forgoneTop.coins,
+          holdSeconds: arriveSeconds,
+        });
+      }
       spawnFloat(`+${formatNum(content.amount)}`, 0, 0, {
         gain: true,
         fontPx: amountPx,
@@ -953,6 +969,13 @@ export function createHud(
         scale: UI_FLOAT.treasureWordScale,
       });
       const arriveSeconds = (revealLeft / rate + tl.tail) / TICKS_PER_SECOND;
+      // Après la queue du trésor : le moment du trésor reste intact.
+      if (forgoneText !== null) {
+        spawnFloat(forgoneText, Math.round(revealLeft / rate + tl.tail), 0, {
+          forgoneTop: UI_FLOAT.forgoneTop.treasure,
+          holdSeconds: NUMBER_HOLD.forgoneHold,
+        });
+      }
       spawnFloat(`+${formatNum(content.amount)}`, ticksFor(NUMBER_HOLD.treasureDelay), 0, {
         gain: true,
         treasureAmount: true,
@@ -975,6 +998,12 @@ export function createHud(
           holdSeconds: Math.max(0, stay - NUMBER_HOLD.trapDelay),
         },
       );
+      if (forgoneText !== null) {
+        spawnFloat(forgoneText, ticksFor(NUMBER_HOLD.trapDelay), 0, {
+          forgoneTop: UI_FLOAT.forgoneTop.trap,
+          holdSeconds: Math.max(0, stay - NUMBER_HOLD.trapDelay),
+        });
+      }
       if (!game.seenTrap && !tipped.trap) {
         tipped.trap = true;
         spawnTip(TEXTS.trapTip, DURATIONS.tipTrap);
@@ -988,6 +1017,12 @@ export function createHud(
         quip: quips.next(note, layer) ?? undefined,
         fontPx: heart ? Math.round(UI_SIZES.floatFont * EMPTY_HEART_FX.wordScale) : undefined,
       });
+      if (forgoneText !== null) {
+        spawnFloat(forgoneText, 0, 0, {
+          forgoneTop: UI_FLOAT.forgoneTop.empty,
+          holdSeconds: seconds,
+        });
+      }
     }
   }
 

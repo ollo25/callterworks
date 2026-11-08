@@ -107,9 +107,7 @@ export function checkCriteria(
   const belles = get(reports, 'belles');
   const bellesDoll = belles.mean / optimal.mean;
   const bellesMin = perMinute(belles) / perMinute(optimal);
-  const okBelles =
-    bellesDoll <= SIM_CRITERIA.bellesOverOptimalMax &&
-    bellesMin <= SIM_CRITERIA.bellesOverOptimalPerMinuteMax;
+  const okBelles = bellesDoll <= SIM_CRITERIA.bellesOverOptimalMax; // par minute : pour information (fiche R3.4)
   const noteBest = best(reports, noteOnlyNames(), (r) => r.mean);
   const noteRatio = noteBest.report.mean / optimal.mean;
   const okNote = noteRatio <= SIM_CRITERIA.noteOnlyOverOptimalMax;
@@ -117,9 +115,9 @@ export function checkCriteria(
   const okSensitive = sensitive.length >= SIM_CRITERIA.layerSensitiveNotesMin;
   results.push({
     id: 6,
-    title: `La couche compte : (a) belles ≤ ${SIM_CRITERIA.bellesOverOptimalMax} (poupée) et ≤ ${SIM_CRITERIA.bellesOverOptimalPerMinuteMax} (minute) × optimale ; (b) meilleure note seule ≤ ${SIM_CRITERIA.noteOnlyOverOptimalMax} ; (c) ≥ ${SIM_CRITERIA.layerSensitiveNotesMin} notes dont la décision change avec la couche`,
+    title: `La couche compte : (a) belles ≤ ${SIM_CRITERIA.bellesOverOptimalMax} × optimale par poupée (par minute : information) ; (b) meilleure note seule ≤ ${SIM_CRITERIA.noteOnlyOverOptimalMax} ; (c) ≥ ${SIM_CRITERIA.layerSensitiveNotesMin} notes dont la décision change avec la couche`,
     ok: okBelles && okNote && okSensitive,
-    detail: `(a) belles ${fmt(bellesDoll)} par poupée, ${fmt(bellesMin)} par minute ${okBelles ? 'OK' : 'ÉCHEC'} ; (b) ${noteBest.name} ${fmt(noteRatio)} ${okNote ? 'OK' : 'ÉCHEC'} ; (c) ${sensitive.length} notes (${sensitive.join(', ') || 'aucune'}) ${okSensitive ? 'OK' : 'ÉCHEC'}`,
+    detail: `(a) belles ${fmt(bellesDoll)} par poupée ${okBelles ? 'OK' : 'ÉCHEC'} (par minute, pour information : ${fmt(bellesMin)}) ; (b) ${noteBest.name} ${fmt(noteRatio)} ${okNote ? 'OK' : 'ÉCHEC'} ; (c) ${sensitive.length} notes (${sensitive.join(', ') || 'aucune'}) ${okSensitive ? 'OK' : 'ÉCHEC'}`,
   });
 
   // 7. Pas d'attente morte pour qui joue bien.

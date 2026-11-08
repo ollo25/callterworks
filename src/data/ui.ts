@@ -14,6 +14,8 @@ export const UI_SIZES = {
   bubbleFont: 15,
   waitFont: 18,
   quipFont: 15,
+  /** « renoncé : N » sous le résultat d'une ouverture (≥ 14 px). */
+  forgoneFont: 16,
   /** Boutique : nom et prix (≥ 16 px), effet (≥ 13 px), largeur et hauteur minimales d'une carte. */
   shopNameFont: 16,
   shopEffectFont: 13,
@@ -73,6 +75,11 @@ export const UI_FLOAT = {
   /** Mot « Piège » et son montant « −N » (en % de l'écran) : au-dessus du ressort qui jaillit de la poupée. */
   trapWordTop: 12,
   trapAmountTop: 19,
+  /**
+   * « renoncé : N » (en % de l'écran) : sous le résultat, par sorte de résultat — pièces (« +N »), trésor (« +N » sous le mot
+   * TRÉSOR), piège (« −N »), vide (mot et phrase).
+   */
+  forgoneTop: { coins: 34, treasure: 27, trap: 26, empty: 37 },
   /**
    * « Vide » : le texte tombe de travers (départ en px, arrivée en px, amplitude de l'oscillation en degrés).
    * Il oscille : première bascule à `swing1At` % de la durée (part `swing1Share` de l'amplitude, sens opposé), deuxième

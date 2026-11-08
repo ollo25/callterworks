@@ -2,6 +2,19 @@
 
 Auteur : concepteur, 2026-11-07. Valeurs = cibles de départ ; chiffres **calculés à la main, non simulés**. Base : [boucle-de-base.md](boucle-de-base.md) (valeurs finales en tête). Progression : [progression-15-min.md](progression-15-min.md).
 
+## Révision 1 (2026-11-08) — le piège reprend le prix de la poupée ouverte (fait foi)
+
+Origine : marteler rapporte autant que lire (boucle-de-base §R3). Le piège devient la perte visible et juste d'un mauvais choix.
+- **Amende** = `arrondi(TRAP.priceFactor × prix de vente de la poupée ouverte)`, `priceFactor` **1** [RÉGLAGE] (remplace `fine` 0,6 × base). Couches et probabilités inchangées (c2 6 %, c3 8 %).
+- **Amendes** (prix de boucle-de-base §R3) : couche 2 : 5 / 10 / 16 / 32 / 64 ; couche 3 : 8 / 15 / 26 / 51 / 102 (Abîmée → Superbe).
+- **Tirage** : aucun tirage de plus. `drawContent` reçoit la note de la poupée qui contient le piège ; les chaînes d'une graine (types, notes, pièces, trésors) ne changent pas, seuls les montants des pièges changent [CODE].
+- **Panneau « Dedans »** : « Piège — 8 % — reprend 51 » (le prix de **cette** poupée) ; loupe et bulle d'après-vente : « un piège (−51) ». Bulle du premier piège (`texts.ts`) : « Piège : il reprend le prix de la poupée ouverte. La loupe le voit. »
+- **Règle ferme n° 2 (remplace §4.2)** : l'amende vaut ce que la poupée valait en vente, jamais plus : on ne perd jamais plus que ce qu'on a choisi de risquer. Jamais de dette (inchangé). Les règles 1, 3, 4, 5 et 6 sont inchangées (couche 1 et cœur jamais piégés).
+- **Effet (calcul à la main, non simulé)** : celui qui lit vend les Superbes des couches 2 et 3 et la Très belle de couche 3. Son amende moyenne : 15 (couche 2, avant 10) et 16 (couche 3, avant 15), soit 0,83 pièce par poupée (avant 0,69). L'aveugle paie 1,76 pièce par poupée (avant 0,90). Cette règle compte pour ≈ 6 % du rapport « réfléchie / aveugle » (2,16 au lieu de 2,03 avec `priceFactor` 0,5).
+- **Repli** si l'humain dit « injuste » : `priceFactor` 0,5 (M1 à revérifier).
+- **Vitest** : amende = prix de vente de la poupée qui contient le piège (Superbe de couche 2 → 64, Abîmée de couche 3 → 8) ; même graine → mêmes types, notes, pièces et trésors qu'avant ; argent jamais négatif.
+- **Question à l'humain** (inchangée, réussi : « drôle » ou « j'aurais dû la vendre »).
+
 ## 1. Résumé
 - **Phrase du joueur** : « Dans la descente, une poupée peut cacher un diable à ressort qui me reprend des pièces. Ma Très belle de couche 3, je l'ouvre ou je la vends ? Et si j'ai une charge de loupe… »
 - **Type** : Risque (subi, concept n° 2 ; le désamorçage viendra avec la table de la machine).
