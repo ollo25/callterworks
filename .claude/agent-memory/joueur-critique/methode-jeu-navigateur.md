@@ -13,3 +13,6 @@ metadata:
 - Erreur : cues et events gardent 200 entrees seulement ; pour 15 min, deduire pieges des baisses d argent hors achat.
 **Why:** quota et regle navigateur muet de l utilisateur (2026-11-07).
 **How to apply:** reprendre ces scripts a chaque passe ; voir [[historique-critiques]].
+- 2026-11-08 passe 2 : script %TEMP%/crit05b/play.mjs (lecteur posé, boucle Node 100 ms, DUR en variable d env) ; essai de 25 s avant les 15 min.
+- Erreur : rm dans un dossier apres cd refuse (garde-fou). Correction : nouveau sous-dossier, jamais de rm. Port 5199 deja pris : port libre a soi (5231), taskkill de son PID seulement.
+- Erreur : sleep long bloque ; attendre par Bash run_in_background + until grep DONE.

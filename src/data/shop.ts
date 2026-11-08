@@ -178,7 +178,7 @@ export const GRANDE = {
   firstPrice: 2500,
   priceGrowth: 2,
   firstUnlockDolls: 185,
-  firstUnlockSeconds: 810,
+  firstUnlockSeconds: 720,
   everyDolls: 40,
   outerNote: 3,
   innerDivisor: 26,

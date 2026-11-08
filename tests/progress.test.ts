@@ -468,7 +468,10 @@ describe('verrous et Grande dans le simulateur (progression-15-min §R2.8, la-gr
     const grandes = pose.buys.filter((b) => b.id === 'grande');
     expect(grandes.length).toBe(pose.grandeBought);
     expect(grandes.length).toBeGreaterThan(0);
-    expect(grandes[0]!.dolls).toBeGreaterThanOrEqual(GRANDE.firstUnlockDolls);
+    expect(
+      grandes[0]!.dolls >= GRANDE.firstUnlockDolls ||
+        grandes[0]!.tick >= ticksFor(GRANDE.firstUnlockSeconds),
+    ).toBe(true);
     expect(pose.grandeSold + pose.grandeOpened).toBeGreaterThan(0);
     // Le marteleur n'a jamais 2 500 d'avance : pas de Grande avant 15:00.
     const hammer = runProgress({ seed: SEED, profile: 'marteleur', policy: 'ouvrir' });
