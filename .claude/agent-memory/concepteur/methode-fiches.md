@@ -35,3 +35,5 @@ metadata:
 - Attente de qui joue plus vite que le tapis = plancher 1 − s_jeu/intervalle : critère sur l'excès, pas sur l'attente brute ; tout gain de vitesse paie le marteleur ou casse le critère 7 (posé ≈ rythme du tapis).
 - Contrôle utile : refaire la récurrence (W par couche/note) et la comparer au simulateur (aveugle 12,88 contre 12,98) avant d'en tirer des chiffres.
 - Erreur étape 5 : une auto-correction laissée dans une fiche (pièces de couche 1) ; poser chaque montant (plage × base(d)) avant d'écrire.
+- Critère « A ≥ k × B » entre deux stratégies : lire dans src/sim/ ce que B fait avec les outils (belles+ joue optimal dès qu'elle regarde ou peint) ; plafond = 1 + (r−1) × s (s = part de valeur sans outil) ; le calculer AVANT de fixer k.
+- Une règle de progression comptée en ouvertures/couches paie le marteleur et fausse vendre/ouvrir : à écarter d'office.

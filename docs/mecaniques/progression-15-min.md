@@ -62,6 +62,29 @@ Réponse : vrai pour cette partie, et voulu : la Grande est le pari des 15 minut
 4. Tests (`tests/`) : (a) partie sans Grande (`exclude` `grande`) : `expectedEarned` = `earned` à chaque tick ; (b) `noteRuleTable(NOTES.length + 1)` = `blindOpenValue` pour chaque couche et note, `noteRuleTable(1)` = prix de vente ; (c) ≥ 2 000 chaînes de Grande tirées sur des graines différentes, jouées par la table optimale sans outils : moyenne du résultat réel à ± 3 erreurs-types de `openValue(1, Belle) × K` ; (d) réserve : dans la fenêtre, avec 1 pot, une poupée normale n'est pas peinte et la Grande l'est.
 5. Rapport : P5 et P6 en pièces réelles **et** espérées, impressions R3.4, M1 inchangé ou non.
 
+### R3.9 Décision (2026-11-08) : P5 sacrifié pour cette porte plaisir (fait foi sur R3.5, point 2)
+**Mesure** (commit 18590aa, 20 graines, rapport de l'equilibreur ; **non relancé par moi**, pas de Bash dans cet agent) : P5 espéré posé **0,933** (réel 0,982), pressé **1,009** (réel 1,184) ; seuil **1,05 inchangé**. Tapis rapide : 3,3 s est le meilleur (3,45 s : posé 0,900), le levier R3.5 (1) est épuisé. Tous les autres critères passent, M1a 3,735. **Non vérifié** : les impressions R3.4 (poupées posées, minutes de déblocage) ne sont ni dans le journal ni lues ici ; le chef de projet les copie dans docs/journal/etape-05.md.
+
+**Pourquoi aucune donnée autorisée ne fait passer P5** (calcul à la main, non simulé) :
+1. **Plafond par poupée.** P5 compare deux lecteurs : `belles+` lit la note, `optimale+` lit la note et la couche. Dans la boucle de base, la couche en plus vaut r ≈ 1,06 par poupée (M2c 1,059 ; 6a `belles` ≤ 0,95 × optimale, donc r ≥ 1,053).
+2. **Les outils effacent cet écart** (vérifié dans `src/sim/progress.ts` : `decide`, contenu vu → table optimale ; `strategyTable`, chaîne peinte → table optimale) : sur une poupée regardée ou une chaîne peinte, `belles+` décide comme l'optimale. Part de la valeur sans outil s ≈ 0,6 (pot ≈ 1 chaîne sur 10 à × 3,5 ≈ 0,35 / 1,25 = 28 % de la valeur ; loupe ≈ 1 poupée sur 5 après la recharge). Plafond à temps égal : 1 + 0,06 × 0,6 ≈ **1,036 < 1,05**. Le pressé (1,009), plafonné par le tapis des deux côtés, est proche de ce plafond.
+3. **Temps.** `optimale+` ouvre plus ; en posé (animations entières) elle pose moins de poupées : 0,933 / 1,009 ≈ 0,925, soit ≈ 7,5 % de poupées en moins (à confirmer sur l'impression R3.4). Toute vitesse est interdite (R2.7).
+- Pour passer, il faudrait r ≥ 1 + 0,05 / 0,6 ≈ **1,083** par poupée, sans coût en temps : une refonte du cœur (notes, prix par couche) qui touche M1, M2, P0 (profondeur 4a) et G1 (valeur de la Belle de couche 1). Pas avant la porte plaisir.
+
+**Règle « verrous comptés en couches jouées » : écartée.** (a) Elle paie l'**ouverture**, pas la lecture : le marteleur ouvre tout et débloquerait le premier ; chaque ouverture gagnerait une valeur cachée (le progrès de la boutique), ce qui fausse le choix vendre/ouvrir que seules la note et la couche doivent porter. (b) Elle retire la borne du tapis qui tient P2 (R2.1 : les couches par minute ne sont pas bornées par le tapis, et triplent pour qui écourte). (c) Elle ne touche pas le point 2 : des outils plus tôt rendent aussi `belles+` optimale plus tôt.
+
+**Ce que l'échec de P5 ne veut pas dire** : marteler ne paie pas (M1a 3,735, seuil 1,5) ; lire la note paie (M2 note seule 2,275 × l'aveugle). P5 mesure la nuance de la couche entre deux lecteurs ; après ≈ 5 min, la loupe et la peinture (nouveautés Information et Risque) remplacent en partie cette nuance par d'autres décisions (où mettre la charge, quel pot).
+
+**Statut** : P5 **« sacrifié »** selon l'ordre écrit d'avance (R2.6 : P2 > P8 > P5) ; seuil 1,05 gardé ; `npm run sim` l'imprime toujours en ÉCHEC ; **aucun changement** de `src/core/`, `src/data/`, `src/sim/`. Signalé à l'utilisateur à la porte plaisir.
+
+**Question à l'humain (critère oui/non écrit d'avance, règle anti-boucle)** : « Sur une poupée sans loupe ni peinture, la couche (1 à 5) a-t-elle changé ta décision au moins une fois ? Donne un exemple. »
+- Réussi : il cite un cas où une même note se vend à une couche et s'ouvre à une autre.
+- Échec : « je vends les belles et j'ouvre le reste » ou « la couche ne compte pas ». Seulement dans ce cas : révision du cœur après la porte, cible r ≥ 1,09 par poupée (M2c), avec une impression de s (part de la valeur sans outil) ajoutée au simulateur.
+
+**Avocat du diable**
+- *Relecteur : « Sacrifier un critère, c'est baisser un seuil sans le dire. »* L'ordre de priorité était écrit avant la mesure (R2.6, R3.5) ; le seuil reste, l'échec reste imprimé, et la suite dépend d'une réponse humaine dont le critère est écrit ici, avant le test.
+- *Joueur exigeant : « Si la couche ne compte plus, le choix devient un réflexe. »* Il reste un choix par note (`belles+` vend 2 notes et en ouvre 3, ce n'est pas un seul bouton), et les outils ajoutent des décisions (charge, pot, réserve pour la Grande). Si l'humain le vit comme un réflexe, la question ci-dessus le détecte et déclenche la révision.
+
 ## Révision 2 (2026-11-08) — problèmes 2 et 3 du joueur-critique (fait foi sur R1 et le corps là où ils diffèrent)
 
 Origine : docs/journal/etape-05.md, « Problèmes rencontrés », problèmes 2 (plus de nouveauté après ≈ 10 min, boutique vide, argent inutile, écran de 15:00 = écran de 0:20) et 3 (arrivée invisible ou trop lente ; P4 en échec). Valeurs de départ = `src/data/` du commit 0be07c7. Tous les chiffres : **calcul à la main, non simulé** ; le simulateur fait foi. Nouvelle fiche : [la-grande.md](la-grande.md). Rien de la table-machine n'est repris.

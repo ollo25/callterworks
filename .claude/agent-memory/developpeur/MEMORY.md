@@ -28,3 +28,7 @@
 - Erreur : E de la Grande suivant la valeur de ce que la loupe montre (lettre de la fiche) garde tout le tirage ; correction : E += gain espéré de la charge (moyenne exacte sur les contenus possibles, peinture comprise), documenté comme écart à la fiche.
 - Méthode : fonctions de politique exportées avec un contexte explicite (`ToolContext`) pour tester la réserve sans lancer une partie ; test d'une seule graine en pièces réelles = piège (loterie de la Grande) : comparer en pièces espérées ou `exclude: ['grande']`.
 - `node fichier.cjs` : chemin `C:/...` (pas `/c/...`) ; les ports 5199/5201 sont pris par d'autres agents : prendre 5230 et ne fermer que son PID.
+
+## Révision 3 (corrections relecteur)
+- Constantes de réserve/limite : `SIM_PROGRESS.grandeReserveCount` (nom distinct de la fonction `grandeReserve` de progress.ts), `PROGRESS_CRITERIA.expectedBiasStdErrors`. `npm run sim` n'a aucune option (24 s) ; sortie → fichier dans `$TEMP`, puis sed/grep. Une commande composée avec `rm -rf` a été refusée : ne pas contourner, comparer aux chiffres fournis.
+- Tests de critères : `Suite` factice via `as unknown as Suite` avec seulement `reports: [{ grandes }]`.
