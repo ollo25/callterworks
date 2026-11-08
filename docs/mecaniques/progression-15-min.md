@@ -6,6 +6,137 @@ Fiches liées : [piege.md](piege.md) · [loupe.md](loupe.md) · [commandes.md](c
 
 Légende : **[RÉGLAGE]** = valeur dans `src/data/` ; **[CODE]** = code et tests à écrire.
 
+## Révision 2 (2026-11-08) — problèmes 2 et 3 du joueur-critique (fait foi sur R1 et le corps là où ils diffèrent)
+
+Origine : docs/journal/etape-05.md, « Problèmes rencontrés », problèmes 2 (plus de nouveauté après ≈ 10 min, boutique vide, argent inutile, écran de 15:00 = écran de 0:20) et 3 (arrivée invisible ou trop lente ; P4 en échec). Valeurs de départ = `src/data/` du commit 0be07c7. Tous les chiffres : **calcul à la main, non simulé** ; le simulateur fait foi. Nouvelle fiche : [la-grande.md](la-grande.md). Rien de la table-machine n'est repris.
+
+### R2.1 Diagnostic du problème 2 : la boutique payée à l'argent ne peut pas tenir P2
+- Revenu estimé (pièces gagnées cumulées, depuis M1 : réfléchie 47,96 pièces/poupée à 4,4 s ≈ 650/min ; posé à 3,6 s ; lent à 5,1 s ; ± 10 % entre graines) : **posé meilleure graine** 8 350 à 10:00, 13 250 à 15:00 ; **lent pire graine** 4 470 à 10:00, 7 140 à 15:00.
+- P2 exige pour chaque courbe une nouveauté entre 10:00 et 15:00 : son prix cumulé doit tomber dans [4 470 ; 7 140] pour l'un et dans [8 350 ; 13 250] pour l'autre. **Les deux fenêtres sont disjointes** : il faudrait deux nouveautés tardives de plus, et la fenêtre commune des 4 courbes (posé et lent, meilleure et pire graine) se réduit à ≈ 3 % de prix. C'est la conclusion de l'étape 4 (« impossible par les données »), aggravée par le revenu + 21 %.
+- Ce qui est stable entre joueurs, c'est le **nombre de poupées** : nul ne peut poser plus d'une poupée par intervalle du tapis. Par 10:00, au plus 1 + 600 / 3,3 = **182,8** poupées, quel que soit le profil ou la graine.
+
+### R2.2 Règle retenue : la boutique arrive avec les poupées, et la Grande attend dès 0:00
+- **A. Chaque article arrive à D poupées posées ou au temps T, le premier des deux** [RÉGLAGE] `unlockDolls`, `unlockSeconds` dans `src/data/shop.ts` + [CODE]. Avant, il est **verrouillé** : sa carte montre « arrive bientôt » et une barre remplie à `max(poupées posées / D, temps / T)` (contour pointillé, jamais la couleur seule). On ne peut pas l'acheter. Les D croissent le long de la liste : les articles verrouillés sont toujours après les débloqués.
+  - D cale le joueur **rapide** (jamais une nouveauté de fin avant 10:00, borne du tapis ci-dessus) ; T protège le joueur **très lent** (≈ 12 poupées/min, rythme du profil `lent`).
+  - « Poupées posées » = compteur `dollsPlaced` (chaque poupée du tapis posée sur le socle, la Grande comprise).
+- **B. La Grande** (fiche [la-grande.md](la-grande.md)) : objectif visible dès 0:00 (dans la scène et sur une carte), 1re offre à 185 poupées ou 13:30, 2 500 pièces, puis × 2 toutes les 40 poupées. C'est la 5e nouveauté (Échelle) et l'usage de l'argent qui reste.
+- Prix et ordre de la boutique **inchangés** (§R1.5) : seuls D et T s'ajoutent.
+
+| # | Article | Prix | D (poupées) | T | Achat posé (3,6 s) | réfléchi (4,4 s) | lent (5,1 s) |
+|---|---|---|---|---|---|---|---|
+| 1 | Loupe ★ | 70 | 0 | 0:00 | 0:10 | 0:12 | 0:13 |
+| 2 | Loupe : recharge | 220 | 10 | 1:00 | ≈ 0:40 | ≈ 0:45 | ≈ 0:55 |
+| 3 | Carnet de commandes ★ | 290 | 35 | 3:00 | **2:06** | **2:34** | **2:58** |
+| 4 | Loupe : grande | 350 | 60 | 5:00 | 3:36 | 4:25 | 5:00 |
+| 5 | Peinture dorée ★ | 390 | 85 | 7:00 | **5:06** | **6:14** | **7:00** |
+| 6 | Tapis rapide | 400 | 100 | 8:30 | 6:00 | 7:21 | 8:30 |
+| 7 | Second pot | 440 | 115 | 9:30 | ≈ 6:50 | 8:27 | 9:30 |
+| 8 | Commandes dorées ★ | 460 | 135 | 11:00 | **≈ 7:56** | **9:54** | **11:00** |
+| 9 | Clients patients | 490 | 150 | 12:00 | ≈ 8:45 | 11:01 | 12:00 |
+| 10 | Troisième pot | 520 | 165 | 13:00 | ≈ 9:35 | 12:08 | 13:00 |
+| 11 | Loupe : géante | 580 | 175 | 14:00 | ≈ 10:10 | 12:52 | 14:00 |
+| G | **La Grande** ★ (carte à part) | 2 500 | 185 | 13:30 | **≈ 10:41** | **13:30** | 13:30 si ≥ 2 500 d'avance |
+Posé après Tapis rapide à 3,3 s s'il va plus vite que le tapis (sinon tout glisse de ≤ 25 s). Argent : chaque article est payable à son déblocage pour le lent pire graine (prix cumulés 580 / 1 320 / 2 620 / 4 210 contre ≈ 1 000 / 3 000 / 5 200 / 7 100 gagnés aux mêmes instants), sauf la Grande (il attend, ou elle passe après 15:00).
+
+### R2.3 Règle des 5 minutes (P2) sur 15:00
+| Écart | Le plus rapide possible (tapis) | Posé | Réfléchi | Lent | Très lent (7 poupées/min) |
+|---|---|---|---|---|---|
+| 0 → loupe | 0:10 | 0:10 | 0:12 | 0:13 | ≈ 0:20 |
+| loupe → carnet | ≥ 1:56 | 1:56 | 2:22 | 2:45 | 2:40 (T) |
+| carnet → peinture | ≥ 3:00 | 3:00 | 3:40 | 4:02 | 4:00 (T) |
+| peinture → dorées | ≥ 2:50 | 2:50 | 3:40 | 4:00 | 4:00 (T) |
+| dorées → Grande | ≥ 2:45 | 2:45 | 3:36 | (2:30 si l'argent) | — |
+| dernière → 15:00 | < **5:00** (Grande après 10:00, garanti) | 4:19 | 1:30 | **4:00** | 4:00 |
+Plus grand écart : **4:19** (posé), sans dépendre de la graine pour les instants fixés par D et T. Le lent ne compte pas sur la Grande (sa dernière nouveauté est à 11:00 au plus tard). Écart entre deux achats (P3b) : ≤ 25 poupées entre deux déblocages → ≤ 1:30 (posé), ≤ 1:00 en fin de partie (lent, par T).
+
+### R2.4 M1 tient (calcul à la main, non simulé)
+- Seul le réfléchi est touché : carnet 2:34 (≈ 1:20 avant), peinture 6:14 (≈ 2:50), dorées 9:54 (≈ 4:50). Hypothèse **non vérifiée** : la peinture rapporte ≈ + 20 % du revenu quand on l'a, le carnet ≈ + 8 % (P6 ne garantit que + 10 % et + 8 %) ; le simulateur l'imprime (P6).
+- M1b : minute 1 inchangée (2,05) ; minute 2 ≈ 2,506 × 0,92 = **2,31** ; minute 3 ≈ 2,846 × 0,78 = **2,22** ; minute 4 ≈ 2,391 × 0,80 = **1,91** ; minute 5 ≈ 3,253 × 0,80 = **2,60**. Plus petit : minute 4, ≈ 1,9 (seuil 1,5).
+- M1a : réfléchi ≈ − 600 pièces sans les outils plus tôt, + 370 en moyenne avec la Grande (13:30) → ≈ − 2,5 % → **≈ 2,76** (seuil 1,5). M1c ≈ 2,3.
+- Le marteleur : il débloque comme le posé (≈ 17,6 poupées/min) mais n'a pas l'argent ; son Tapis rapide (prix cumulé 1 720 à ≈ 236/min) reste vers 7:20, comme aujourd'hui. La Grande : jamais 2 500 d'avance avant 15:00 ; s'il l'avait, il perdrait ≈ la moitié de sa mise (aveugle / P = 0,495).
+
+### R2.5 Problème 3 : l'arrivée (rythme et lisibilité)
+**Qui attend, et pourquoi** (temps par poupée × tapis 3,6 puis 3,3 s) :
+- le **marteleur** joue plus vite que le tapis (36,4 % mesuré ≈ 1 − 2,1 / 3,3 : ≈ 2,1 s de jeu par poupée) : c'est le frein voulu (§3.2). M1 mesure ce qui compte ; le seuil de 35 % est retiré.
+- le **pressé** qui lit : **Non vérifié** : son temps de jeu par poupée. S'il est ≈ 2,65 s, son plancher est 1 − 2,65 / 3,3 = **20 %** : le 19,5 % mesuré serait tout entier ce plancher, et aucune file ni aucun réglage qui ne paie pas aussi le marteleur ne le baisse. Le simulateur l'imprime (critère P4a').
+- le **réfléchi** et le lent (≥ 4,4 s) n'attendent jamais : leur file est pleine (≈ 18 % au simulateur, 39 % chez l'agent du critique, plus lent). Pour eux, le problème n'est pas la vitesse mais que **rien ne bouge et qu'on ne voit pas ce qui arrive**.
+
+**Options écartées** (calculs à la main) :
+| Option | Effet chiffré | Pourquoi non |
+|---|---|---|
+| Tapis qui accélère quand le socle est vide | `belles` pressée ≈ 1,26 × l'optimale par minute (§3.2) | paie ceux qui ne lisent pas |
+| Une vente fait livrer la suivante tout de suite (1 fois par intervalle) | « tout vendre » martelé : 2 × 12,34 / 3,3 s = 449/min, contre ≈ 650 pour le réfléchi | rapport 1,45 < 1,5 : un nouveau martelage, sur Vendre |
+| Tremblement et séparation − 0,1 s | réfléchi + 3,7 % de poupées ; marteleur 0 | le posé (3,6 s = le tapis) attend plus : critère 7 (≤ 5 %) en danger ; et le suspense raccourcit |
+| La suivante arrive pendant le vol des pièces | réfléchi − 0,24 s/poupée (+ 5,8 %) | même critère 7 ; brouille le résultat et « renoncé » |
+| File 3 → 5 places | ne baisse que l'excès dû à la file pleine, pas le plancher ; marteleur + ≈ 2 % de poupées | gardé comme levier seulement (R2.7) |
+| Tapis express 3,0 s | P5 posé ≈ 1,08 × 3,3 / 3,6 ≈ 0,99 | P5 passe avant P4 ; reste conditionnel (§3.4), hors liste |
+
+**Règle retenue : aucun changement de vitesse ; l'arrivée devient lisible** [CODE] ui/render (formes et place exactes : artiste ; mouvement : sensation) :
+- **L1 Cadrage** : les 3 places de la file, l'entrée du tapis et la poupée en approche sont **entières dans l'image** à 1280×800 (capture docs/gifs/critique-05-15m00.png : la 3e place est coupée au bord gauche). La poupée en approche est visible au moins pendant sa **dernière seconde** de tapis. [RÉGLAGE] `src/data/graphics.ts` (position du tapis ou de la caméra).
+- **L2 Note sur la file** : au-dessus de chaque poupée de la file et de la poupée en approche, ses points de note « ●●●●○ » (≥ 12 px, contour, lisibles en niveaux de gris). Le joueur sait ce qui arrive ; le marteleur voit arriver la Superbe qu'il va casser.
+- **L3 Attente ancrée** : quand le socle est vide, « Prochaine poupée dans 1,2 s » s'affiche **au-dessus de la poupée en approche** (≥ 16 px), plus en haut de l'écran.
+- **L4 Tapis arrêté** : « File pleine : tapis arrêté » s'affiche **à l'entrée du tapis** (≥ 12 px) ; le tapis visible défile quand il tourne et s'arrête net quand la file est pleine (**Non vérifié** : s'il défile déjà ; le développeur le vérifie dans `src/render/`).
+- **Intention pour la sensation** (aucune durée ne change, `DURATIONS.deliver` reste 0,6 s) : petit choc à l'entrée dans la file, la file avance d'un cran visible, la poupée se pose sur le socle (écrasement léger, anneau de poussière).
+
+### R2.6 Critères (numérotés, imprimés par `npm run sim`)
+- **P2** : instants 0, Loupe, Carnet, Peinture, Commandes dorées, **1re Grande**, 15:00 : chaque écart ≤ **5:00**, `pose` et `lent`, pire graine (nouveauté non achetée avant 15:00 : on la saute). Attendu ≤ 4:19.
+- **P3** inchangé.
+- **P4a'** (remplace P4, pressé) : après Tapis rapide, `presse` + `optimale+` : socle vide ≤ **max(0 ; 1 − s_jeu / intervalle) + 0,03**, où s_jeu = (temps − temps socle vide) / poupées posées. Imprimer s_jeu, le plancher et l'excès. Mesure ce que la file fait perdre, pas la vitesse du joueur.
+- **P4b** (marteleur) : socle vide imprimé, **sans seuil**.
+- **P8 L'argent sert** : à 15:00, `pose` médiane, argent en banque < prix de la prochaine Grande non achetée. Imprimer l'argent non dépensé à 15:00 pour chaque profil.
+- **G1, G2** : fiche la-grande.md §7 (G1 statique : optimale / P dans [1,05 ; 1,30], aveugle / P ≤ 0,60 ; G2 : 1re Grande `pose` pire graine ≤ 13:00).
+- **M1, M2, P0, P1, P5, P6, P7** inchangés et doivent rester vrais.
+- **Ordre de priorité** (remplace R1.3) : **M1** > P0 > M2 > P1 > **P2** > **P8** > P5 > P3 > G1 > G2 > P7 > P4a' > P6.
+
+### R2.7 Leviers de l'équilibreur (dans l'ordre) et interdits
+1. P2 : D et T des 4 nouveautés ; règles : écart entre deux nouveautés ≤ **50 poupées** et ≤ **4:00** de T ; D de la 1re Grande ≥ **183** (borne du tapis à 10:00).
+2. Prix des nouveautés : payables au déblocage par le `lent` pire graine (achat − déblocage ≤ 20 s, imprimé).
+3. P8 et G2 : `GRANDE.priceGrowth` dans [1,6 ; 2,5] ; `firstPrice` dans [2 000 ; 3 500] ; G1 : `innerDivisor` dans [22 ; 30].
+4. Prix des articles « chiffre » × 1 à 2 (ils entrent en concurrence avec la Grande : un vrai choix « l'amélioration maintenant ou la Grande plus tôt »).
+5. Si M1b < 1,6 à une minute : peinture D 85 → 75 et T 7:00 → 6:00, puis commandes dorées 135 → 125 (garder l'écart ≤ 50).
+6. Si P4a' échoue (excès > 3 points) : `DELIVERY.queueSize` 3 → 4.
+- **Superbe à 5 : validée, c'est le plafond.** La borne de R1.7 devient **[3,5 ; 5]**. Raisons : M1 tient par la queue haute des prix (levier qui a marché) ; une Superbe plus chère sert surtout la règle « note seule » (elle la vend toujours) : M2c vaut 1,059 pour un seuil de 1,04, il ne reste que 1,9 point. La Superbe de couche 5 (328) dépasse le trésor (151) : accepté, car on ne l'atteint qu'en ouvrant (c'est une révélation) ; le gros lot de l'ouverture est la Grande (fiche §6).
+- **Trésor 0,37 × (92 à 151) : validé** (P × moyenne 44,8 dans [44 ; 48]) comme bon moment fréquent. Repli si l'humain le trouve « petit » à la porte plaisir : 0,27 × (1,9 à 3,1) × base(5) = 125 à 203 (P × moyenne 0,27 × 163,8 = 44,2), un toutes les ≈ 5,2 × 0,37 / 0,27 = 7,1 min (réfléchi ; 4c ≤ 10 tenu).
+- **Interdits** : toute vitesse du tapis (base < 3,6 s, tapis express, accélération quand le socle est vide, livraison immédiate) ; 1re Grande sous 183 poupées ; Grande qui remplit une commande ; Superbe > 5 ; P × moyenne du trésor hors [44 ; 48] ; écart entre nouveautés > 50 poupées.
+
+### R2.8 Pour le développeur : liste exacte
+**Données**
+1. `src/data/shop.ts` : `ShopItem` gagne `unlockDolls` et `unlockSeconds` (table R2.2) ; nouvelle constante `GRANDE = { firstPrice: 2500, priceGrowth: 2, firstUnlockDolls: 185, firstUnlockSeconds: 810, everyDolls: 40, outerNote: 3, innerDivisor: 26, seedSalt: 0x67726e }`.
+2. `src/data/controls.ts` : action `buyGrande`, touche **G**.
+3. `src/data/texts.ts` : « arrive bientôt » ; carte « [G] La Grande », « Tout dedans × {k} · se revend {p} », « encore {n} », « Acheter {p} » ; « · la Grande » sur l'étiquette ; bulle du 1er achat (la-grande §3).
+4. `src/data/graphics.ts` : `GRANDE_VISUAL.scale` 1,6 et place du socle de la Grande ; cadrage L1.
+5. `src/data/balance.ts` `PROGRESS_CRITERIA` : `presseExcessMax` 0,03 (remplace `idlePresseMax`) ; `idleMarteleurMax` retiré ; `grandeEvMin` 1,05, `grandeEvMax` 1,30, `grandeBlindMax` 0,60, `grandeFirstBuyPoseSeconds` 780.
+
+**Core** (chaque règle a son test)
+6. `game.ts` : `dollsPlaced` (incrémenté par `onDollPlaced`) ; `isUnlocked(game, item)` = `dollsPlaced ≥ unlockDolls` ou `tick ≥ ticksFor(unlockSeconds)` ; `buy` refuse un article verrouillé ; `visibleShop` inchangé.
+7. Grande (la-grande §2) : `grandeOffer(game)` → `{ n, price, unlocked }`, `buyGrande(game)`, tirage à part, note de couche 1 forcée **après** le tirage, `Slot.scale` et `Slot.outerPrice` ; un seul point de calcul des prix d'un slot (vérifier par grep chaque appel de `salePrice(` et `trapFine(`) ; montants de contenu × `scale` avant la peinture ; aucune commande ne se remplit sur une chaîne de Grande ; `forgone` lit le prix du slot.
+
+**Interface et rendu**
+8. Carte verrouillée (« arrive bientôt » + barre, contour pointillé) ; carte Objectif toujours visible, touche G.
+9. Arrivée : L1 à L4 (R2.5).
+10. Grande dans la scène (la-grande §3) : socle à droite dès 0:00, × 1,6 en jeu, moitiés gardées en trophée.
+
+**Simulateur**
+11. `progress.ts` : l'acheteur respecte les verrous ; après la boutique, il achète la Grande dès qu'elle est débloquée et payable (tous les profils, `marteler` compris) ; décisions sur la Grande = table optimale × K, couche 1 = max(P, ouvrir × K) ; politiques d'outils inchangées (seuils en pièces, sans mise à l'échelle).
+12. `progressCriteria.ts` : P2 avec la Grande ; P4a' (s_jeu, plancher, excès) ; P4b imprimé ; P8 ; G1 ; G2 ; argent non dépensé à 15:00 ; minute de déblocage et d'achat de chaque article.
+
+**Tests (Vitest)**
+13. Verrou : achat refusé avant D et avant T, permis dès l'un des deux ; `dollsPlaced` + 1 par poupée posée (Grande comprise).
+14. Grande : la-grande §7.
+
+Ordre de construction : (1) verrous (6, 8, 11, 13) ; (2) Grande core et simulateur (7, 11, 12, 14) ; (3) cartes ; (4) Grande dans la scène ; (5) arrivée L1 à L4. P2 ne passe qu'après (2).
+
+### R2.9 Avocat du diable
+**Objection 1 — « Je suis riche et le marchand me fait attendre : c'est un minuteur déguisé. »**
+Réponse : l'attente se compte en **poupées que je joue** (le joueur rapide est servi plus tôt, jusqu'à la borne du tapis), la barre est visible, deux déblocages sont séparés de ≤ 25 poupées, et l'argent a toujours un usage visible : la Grande, dès 0:00. Sans verrou, R2.1 montre qu'aucun prix ne donne une nouveauté toutes les 5 min à la fois au joueur rapide et au lent : l'un ou l'autre aurait 7 à 10 minutes sans rien.
+
+**Objection 2 — « Tout est payable au déblocage : les prix ne veulent plus rien dire. »**
+Réponse : vrai pour les nouveautés, voulu (P2 ne doit pas dépendre de la chance). Pour les améliorations « chiffre », le levier 4 les monte jusqu'à ce qu'elles concurrencent la Grande : « la recharge de loupe maintenant, ou la Grande 40 s plus tôt ». Et la Grande elle-même est un pari, pas un achat (fiche §5).
+
+### R2.10 Testeur et humain
+- **Testeur** (navigateur muet, 1280×800) : carte verrouillée et carte Objectif lisibles (≥ 12 px, états distingués en niveaux de gris) ; L1 : la poupée en approche est dans l'image pendant ≥ 1,0 s avant d'entrer dans la file (images d'une capture vidéo) ; L2 : points de note de la file ≥ 12 px ; captures du monde à 0:20 et 15:00 (même graine, `pose` scripté) : ≥ 2 différences dans la scène 3D ; GIF de la Grande (la-grande §1).
+- **Humain** (porte plaisir, avec la question 4 du plan) : « Quand tu attendais une poupée, savais-tu laquelle arrivait ? » Réussi : oui, il cite sa note. Et les deux questions de la-grande §7.
+
 ## Révision 1 (2026-11-08) — marteler ne doit pas payer (critère M1, fait foi)
 
 Origine : étape 5 (joueur-critique) et décision de l'utilisateur, docs/decisions.md du 2026-11-08. Diagnostic et règle : [boucle-de-base.md](boucle-de-base.md) §R3 (prix selon la rareté, « renoncé ») et [piege.md](piege.md) §R1 (le piège reprend le prix de la poupée ouverte). Tous les chiffres : **calcul à la main, non simulé**.
