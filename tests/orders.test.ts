@@ -120,6 +120,7 @@ describe('carnet de commandes : règle du core', () => {
   it('acheter le carnet tire tout de suite une commande ; les poupées de la graine ne changent pas', () => {
     const game = createGame(1, { owned: ['loupe', 'tapis-rapide', 'loupe-recharge'] });
     game.money = num(SHOP.find((i) => i.id === ORDERS_ID)!.price);
+    game.dollsPlaced = SHOP.find((i) => i.id === ORDERS_ID)!.unlockDolls;
     expect(visibleShop(game)[0]!.id).toBe('carnet');
     expect(game.orders.active).toBeNull();
     expect(buy(game, 0)).toBe(true);

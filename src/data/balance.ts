@@ -206,9 +206,19 @@ export const PROGRESS_CRITERIA = {
   /** P3b : plus long écart entre deux achats (s) : pose (médiane), lent (pire graine). */
   buyGapPoseSeconds: 150,
   buyGapLentSeconds: 210,
-  /** P4 : part maximale de socle vide après Tapis rapide : presse + optimale+, marteleur. */
-  idlePresseMax: 0.15,
-  idleMarteleurMax: 0.35,
+  /**
+   * P4a' (progression-15-min §R2.6) : après Tapis rapide, presse + optimale+ : socle vide ≤ plancher + cette marge, où le
+   * plancher = max(0 ; 1 − s_jeu / intervalle du tapis). Le marteleur (P4b) est imprimé sans seuil.
+   */
+  presseExcessMax: 0.03,
+  /**
+   * G1 (la-grande.md §7, calcul statique) : valeur de la Grande ouverte et jouée au mieux / prix payé dans [min ; max] ;
+   * valeur de la Grande ouverte à l'aveugle / prix payé ≤ blindMax. G2 : 1re Grande achetée avant ce temps (s), `pose`, pire graine.
+   */
+  grandeEvMin: 1.05,
+  grandeEvMax: 1.3,
+  grandeBlindMax: 0.6,
+  grandeFirstBuyPoseSeconds: 780,
   /** P5 : optimale+ ≥ ce rapport × belles+ (pièces à 15:00, médiane) pour pose et presse. */
   readingPaysMin: 1.05,
   /**

@@ -1,4 +1,10 @@
 // Textes de l'interface (français). Données pures.
+import { PAINT } from './balance.ts';
+
+/** Nombre décimal à la française (« 3,5 »), pour les textes dérivés des réglages de data/. */
+export function frDecimal(x: number): string {
+  return String(x).replace('.', ',');
+}
 
 export const TEXTS = {
   counter: 'Pièces',
@@ -98,7 +104,7 @@ export const TEXTS = {
   // Peinture dorée (fiche peinture-doree.md §3).
   paint: 'Peindre',
   keyPaint: 'P',
-  paintBadge: '× 3',
+  paintBadge: `× ${frDecimal(PAINT.factor)}`,
   paintLosesSub: 'perd la peinture',
   paintDone: 'peinte',
   paintFull: 'plein',
@@ -109,6 +115,16 @@ export const TEXTS = {
   shopBuy: 'Acheter',
   shopMissing: 'encore',
   shopBought: 'Acheté',
+  /** Carte verrouillée (progression-15-min §R2.2) : le mot et la barre d'avancement (jamais la couleur seule). */
+  shopSoon: 'arrive bientôt',
+  // La Grande (fiche la-grande.md §3) : carte « Objectif », étiquette, bulle du 1er achat.
+  grandeName: 'La Grande',
+  keyGrande: 'G',
+  grandeEffectAll: 'Tout dedans ×',
+  grandeEffectSells: 'se revend',
+  grandeTag: '· la Grande',
+  grandeTipBefore: 'La Grande : tout ce qu’elle contient ×',
+  grandeTipAfter: '. Vendre te rembourse.',
   dotFull: '●',
   dotEmpty: '○',
   iconDoll: '◆',

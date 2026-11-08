@@ -18,13 +18,28 @@ export const RENDERER = { antialias: true, shadows: true } as const;
 /** Paramètre d'adresse qui active le mode debug (ex. /?debug). */
 export const DEBUG_PARAM = 'debug';
 
-/** Caméra perspective : champ vertical en degrés, plans de coupe, position et point visé (x, y, z). */
+/**
+ * Caméra perspective : champ vertical en degrés, plans de coupe, position et point visé (x, y, z). Le cadre est décalé
+ * vers la gauche (cadrage L1, progression-15-min §R2.5) : à 1280×800, les 3 places de la file, l'entrée du tapis et la
+ * poupée en approche (dans sa dernière seconde) sont entières dans l'image.
+ */
 export const CAMERA = {
   fov: 40,
   near: 0.1,
   far: 100,
-  position: [0, 7, 10],
-  target: [0, 0, 0],
+  position: [-1.2, 7, 10],
+  target: [-1.2, 0, 0],
+} as const;
+
+/**
+ * La Grande dans la scène (la-grande.md §3) : échelle visuelle de la poupée en jeu (et de toutes ses couches), socle de la
+ * Grande offerte (place x, z, échelle du disque), trophées (une paire de moitiés par Grande finie : décalage du premier
+ * par rapport au socle, pas, profondeur, échelle, inclinaison des moitiés hautes en radians, écart en hauteurs de poupée).
+ */
+export const GRANDE_VISUAL = {
+  scale: 1.6,
+  pedestal: { x: 1.3, z: -3.4, scale: 1 },
+  trophy: { x: -1.9, z: 0.2, step: -0.8, scale: 0.55, tilt: -1.35, gap: 0.55 },
 } as const;
 
 /**

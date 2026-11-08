@@ -221,13 +221,16 @@ export function contentValue(
   layer: number,
   content: Content,
   factor = 1,
+  scale?: Num,
 ): Num {
   switch (content.kind) {
-    case 'doll':
-      return bestValue(table[layer]![content.doll.note - 1]!);
+    case 'doll': {
+      const inner = bestValue(table[layer]![content.doll.note - 1]!);
+      return scale === undefined ? inner : inner.mul(scale);
+    }
     case 'coins':
     case 'treasure':
-      return content.amount.mul(factor);
+      return content.amount.mul(factor); // les montants d'une Grande sont déjà à l'échelle
     case 'trap':
       return content.amount.neg();
     case 'empty':
@@ -254,29 +257,68 @@ function expectedMaxUniform(price: Num, min: Num, max: Num, factor: number): Num
 export function peekGainTable(table: OptimalEntry[][], factor = 1): Num[][] {
   const gains: Num[][] = [];
   for (let layer = 1; layer <= LOUPE.lastPeekLayer; layer++) {
-    const odds = contentOdds(layer);
-    const { min, max } = coinBounds(layer);
     const row: Num[] = [];
-    for (let note = 1; note <= NOTES.length; note++) {
-      const entry = table[layer - 1]![note - 1]!;
-      const price = entry.sellValue;
-      let seen = num(0);
-      if (odds.doll > 0) {
-        let inner = num(0);
-        NOTES.forEach((spec, k) => {
-          const v = bestValue(table[layer]![k]!);
-          inner = inner.add(num(spec.weight).mul(v.gt(price) ? v : price));
-        });
-        seen = seen.add(num(odds.doll).mul(inner));
-      }
-      if (odds.coins > 0) {
-        seen = seen.add(num(odds.coins).mul(expectedMaxUniform(price, min, max, factor)));
-      }
-      // Piège et vide valent moins que le prix : on vend (max = prix).
-      seen = seen.add(num(odds.trap + odds.empty).mul(price));
-      row.push(seen.sub(bestValue(entry)));
-    }
+    for (let note = 1; note <= NOTES.length; note++) row.push(peekGain(table, layer, note, factor));
     gains.push(row);
   }
   return gains;
+}
+
+/**
+ * Gain d'une charge de loupe sur UNE poupée (formule de `peekGainTable`). `scale` et `outerPrice` : poupée d'une Grande
+ * (fiche la-grande.md) : toutes les valeurs de la table × l'échelle, et le prix de la couche 1 est le prix payé.
+ */
+export function peekGain(
+  table: OptimalEntry[][],
+  layer: number,
+  note: number,
+  factor = 1,
+  scale: Num = num(1),
+  outerPrice?: Num,
+): Num {
+  const odds = contentOdds(layer);
+  const { min, max } = coinBounds(layer);
+  const entry = table[layer - 1]![note - 1]!;
+  const price = outerPrice ?? entry.sellValue.mul(scale);
+  const open = entry.openValue.mul(scale);
+  let seen = num(0);
+  if (odds.doll > 0) {
+    let inner = num(0);
+    NOTES.forEach((spec, k) => {
+      const v = bestValue(table[layer]![k]!).mul(scale);
+      inner = inner.add(num(spec.weight).mul(v.gt(price) ? v : price));
+    });
+    seen = seen.add(num(odds.doll).mul(inner));
+  }
+  if (odds.coins > 0) {
+    // E[max(prix, x × échelle × facteur)] = échelle × E[max(prix / échelle, x × facteur)] pour x uniforme normal.
+    seen = seen.add(
+      num(odds.coins).mul(expectedMaxUniform(price.div(scale), min, max, factor).mul(scale)),
+    );
+  }
+  // Piège et vide valent moins que le prix : on vend (max = prix).
+  seen = seen.add(num(odds.trap + odds.empty).mul(price));
+  return seen.sub(open.gt(price) ? open : price);
+}
+
+/**
+ * Valeur d'une poupée de cette couche et de cette note que l'on ouvre toujours, sans regarder (stratégie « ouvrir ») :
+ * P_poupée × moyenne des notes de la suivante + P_pièces × moyenne des pièces + P_trésor × moyenne du trésor − P_piège × amende.
+ * Sert au critère G1 (la Grande : aveugle / prix).
+ */
+export function blindOpenValue(layer: number, note: number): Num {
+  const odds = contentOdds(layer);
+  const { min, max } = coinBounds(layer);
+  const treasure = treasureBounds();
+  let next = num(0);
+  if (odds.doll > 0) {
+    NOTES.forEach((spec, k) => {
+      next = next.add(num(spec.weight).mul(blindOpenValue(layer + 1, k + 1)));
+    });
+  }
+  return num(odds.doll)
+    .mul(next)
+    .add(num(odds.coins).mul(min.add(max).div(2)))
+    .add(num(odds.treasure).mul(treasure.min.add(treasure.max).div(2)))
+    .sub(num(odds.trap).mul(trapFine(layer, note)));
 }

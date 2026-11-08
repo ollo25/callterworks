@@ -24,3 +24,13 @@ export function worldAtNdc(camera: PerspectiveCamera, x: number, y: number, out:
     0,
   );
 }
+
+/** Où un point de la scène apparaît à l'écran, en coordonnées normalisées (−1 à 1) ; la caméra doit avoir sa matrice à jour. */
+export function ndcOf(
+  camera: PerspectiveCamera,
+  point: { x: number; y: number; z: number },
+  out: Vector3,
+): { x: number; y: number } {
+  out.set(point.x, point.y, point.z).project(camera);
+  return { x: out.x, y: out.y };
+}

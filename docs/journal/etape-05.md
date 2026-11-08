@@ -23,9 +23,13 @@
 - Après equilibreur (vérifié par moi, `npm run sim`, 293 tests, eslint src tests OK) : M1a 2,835 ; M1b 2,052 / 2,506 / 2,846 / 2,391 / 3,253 ; M1c 2,377 ; M2 OK (1,293 / 2,275 / 1,059) ; P0 7/7 ; P1 P3 P5 P6 P7 OK ; P2, P4 ÉCHEC (inchangés). Réfléchie 47,96 pièces/poupée, marteler 12,98.
 - Refusé : `rm -rf .sbx/` (dossier de travail de l'equilibreur, fait échouer `npm run lint`) ; contournement non tenté.
 
+- developpeur, Révision 2 (la Grande, verrous D poupées / T, lisibilité de l'arrivée L1–L4, P4a', P8, corrections relecteur a–c) : 318 tests (vérifié), eslint src tests OK. Sim (rapport du developpeur) : M1a 3,491 ; M1b 2,031 / 2,133 / 2,515 / 2,292 / 2,909 ; M1c 2,813 ; M2, P0 7/7, P1, P2 (posé 4:03, lent 4:23), P3, P4a', P7, P8, G1, G2 OK ; ÉCHEC P5 posé 0,869 (1,016 sans Grande) et P6 commandes dorées −39,3 % (une graine : peinture sur la Grande).
+
 ## Fichiers modifiés
 - M1 réglage : src/data/balance.ts, tests (doll, forgone, game, orders, paint, progress, shop, sim).
 
 ## Reprendre ici
 - Arrêt quota : 5 h à 91 % (21:42) après le rapport du joueur-critique ; rien d'autre lancé. Remise à zéro à 00:10.
 - Prochaine action : traiter ses 3 problèmes (concepteur sur 1 et 3 : ordre de la boutique, prix de vente couches 1–2, tapis qui accélère ; equilibreur ; developpeur), 3 allers-retours max ; puis testeur (GIF TikTok 5 s, build web), puis arrêt porte plaisir.
+
+- 2026-11-08 : arrêt quota, 5 h à 100 % (7 j 79 %) après le retour du developpeur (Révision 2 commitée, tests verts). Prochaine action : concepteur décide si P5 et P6 se mesurent hors résultat net de la Grande ; equilibreur (P5, P6) ; relecteur sur le diff ; sensation/artiste/son pour la Grande et l'arrivée ; testeur (GIF TikTok 5 s, build web) ; porte plaisir.

@@ -4,6 +4,7 @@ import { DELIVERY, LOUPE, ORDERS, PAINT } from '../data/balance.ts';
 import { DURATIONS, INPUT } from '../data/feel.ts';
 import {
   GOLDEN_ORDERS_ID,
+  GRANDE,
   LOUPE_ID,
   ORDERS_ID,
   PAINT_ID,
@@ -13,7 +14,15 @@ import {
   type ShopItem,
 } from '../data/shop.ts';
 import { TICKS_PER_SECOND } from '../data/timing.ts';
-import { drawDoll, salePrice, type Content, type Doll } from './doll.ts';
+import {
+  drawDoll,
+  drawGrande,
+  grandePrice,
+  grandeScale,
+  scaledSalePrice,
+  type Content,
+  type Doll,
+} from './doll.ts';
 import { num, roundHalfUp, subFloorZero, type Num } from './numbers.ts';
 import {
   createOrdersState,
@@ -25,8 +34,8 @@ import {
 
 export type Action = 'sell' | 'open';
 
-/** Toute commande du joueur : un choix (vendre, ouvrir), la loupe, la peinture, ou l'achat de l'article n° 1 à 3 de la boutique. */
-export type Command = Action | 'peek' | 'paint' | 'buy1' | 'buy2' | 'buy3';
+/** Toute commande du joueur : un choix (vendre, ouvrir), la loupe, la peinture, l'achat de l'article n° 1 à 3 de la boutique ou celui de la Grande. */
+export type Command = Action | 'peek' | 'paint' | 'buy1' | 'buy2' | 'buy3' | 'buyGrande';
 
 /**
  * Effet d'un appui : `executed` (le choix commence), `held` (retenu pendant la fenêtre de lecture, joué au début du
@@ -34,10 +43,16 @@ export type Command = Action | 'peek' | 'paint' | 'buy1' | 'buy2' | 'buy3';
  */
 export type ActResult = 'executed' | 'held' | 'rushed' | 'ignored';
 
-/** Une poupée livrée : son numéro de livraison et sa chaîne (la poupée de la couche courante). */
+/**
+ * Une poupée livrée : son numéro de livraison et sa chaîne (la poupée de la couche courante). Une Grande a un numéro
+ * négatif (−n) et deux champs en plus : `scale` (échelle des montants de la chaîne, déjà appliquée aux montants du contenu :
+ * elle sert aux prix de vente) et `outerPrice` (prix de la couche 1, exactement le prix payé). Absents pour une poupée normale.
+ */
 export interface Slot {
   readonly index: number;
   readonly doll: Doll;
+  readonly scale?: Num;
+  readonly outerPrice?: Num;
 }
 
 /**
@@ -106,6 +121,10 @@ export interface Game {
   painted: boolean;
   /** Carnet de commandes (fiche commandes.md). */
   orders: OrdersState;
+  /** Poupées posées sur le socle depuis la file (la Grande comprise) : verrous de la boutique et de la Grande. */
+  dollsPlaced: number;
+  /** La Grande (fiche la-grande.md) : nombre achetées, et `dollsPlaced` à l'achat de la dernière. */
+  grande: { bought: number; lastBuyDolls: number };
 }
 
 /** Durée en ticks (entier ≥ 0) d'une durée en secondes. */
@@ -171,6 +190,8 @@ export function createGame(
     paint: { pots: 0, counter: 0, uses: 0 },
     painted: false,
     orders: createOrdersState(),
+    dollsPlaced: 0,
+    grande: { bought: 0, lastBuyDolls: 0 },
   };
   // Articles donnés au départ (mesures du simulateur) : même effet qu'un achat, sans le prix.
   const given = SHOP.filter((item) => (options.owned ?? []).includes(item.id));
@@ -227,14 +248,107 @@ export function canAfford(game: Game, item: ShopItem): boolean {
   return game.money.gte(item.price);
 }
 
-/** Achète l'article visible n° `position` (0 à 2) : prix retiré, effet appliqué. Faux si rien à acheter ou trop cher. */
+/** Part (0 à 1) du chemin vers un déblocage : le plus avancé des deux, poupées posées et temps de jeu. */
+export function unlockProgress(game: Game, item: ShopItem): number {
+  const byDolls = item.unlockDolls > 0 ? game.dollsPlaced / item.unlockDolls : 1;
+  const bySeconds = item.unlockSeconds > 0 ? game.tick / ticksFor(item.unlockSeconds) : 1;
+  return Math.min(1, Math.max(byDolls, bySeconds));
+}
+
+/** Vrai si l'article est débloqué : `unlockDolls` poupées posées, ou `unlockSeconds` de jeu, le premier des deux. */
+export function isUnlocked(game: Game, item: ShopItem): boolean {
+  return game.dollsPlaced >= item.unlockDolls || game.tick >= ticksFor(item.unlockSeconds);
+}
+
+/** Vrai si l'article est débloqué ET payable. */
+export function canBuy(game: Game, item: ShopItem): boolean {
+  return isUnlocked(game, item) && canAfford(game, item);
+}
+
+/** Achète l'article visible n° `position` (0 à 2) : prix retiré, effet appliqué. Faux si rien à acheter, verrouillé ou trop cher. */
 export function buy(game: Game, position: number): boolean {
   const item = visibleShop(game)[position];
-  if (item === undefined || !canAfford(game, item)) return false;
+  if (item === undefined || !canBuy(game, item)) return false;
   game.money = subFloorZero(game.money, num(item.price));
   game.purchased.push(item.id);
   applyItem(game, item);
   return true;
+}
+
+/** L'offre de la Grande suivante (fiche la-grande.md §2) : numéro, prix, échelle, déblocage et avancement (0 à 1). */
+export interface GrandeOffer {
+  readonly n: number;
+  readonly price: Num;
+  readonly scale: Num;
+  /** Poupées posées à partir desquelles elle est offerte (le temps ne vaut que pour la première). */
+  readonly unlockDolls: number;
+  readonly unlocked: boolean;
+  readonly progress: number;
+}
+
+export function grandeOffer(game: Game): GrandeOffer {
+  const n = game.grande.bought + 1;
+  const first = n === 1;
+  const unlockDolls = first
+    ? GRANDE.firstUnlockDolls
+    : game.grande.lastBuyDolls + GRANDE.everyDolls;
+  const baseDolls = first ? 0 : game.grande.lastBuyDolls;
+  const unlockSeconds = first ? GRANDE.firstUnlockSeconds : 0;
+  const byTime = first && game.tick >= ticksFor(unlockSeconds);
+  const unlocked = game.dollsPlaced >= unlockDolls || byTime;
+  return {
+    n,
+    price: grandePrice(n),
+    scale: grandeScale(n),
+    unlockDolls,
+    unlocked,
+    progress: unlocked
+      ? 1
+      : Math.min(
+          1,
+          Math.max(
+            (game.dollsPlaced - baseDolls) / (unlockDolls - baseDolls),
+            first ? game.tick / ticksFor(unlockSeconds) : 0,
+          ),
+        ),
+  };
+}
+
+/** Vrai si la Grande offerte est débloquée et payable. */
+export function canBuyGrande(game: Game): boolean {
+  const offer = grandeOffer(game);
+  return offer.unlocked && game.money.gte(offer.price);
+}
+
+/**
+ * Achète la Grande offerte : prix retiré, chaîne tirée à part, placée en TÊTE de la file (la prochaine posée, même si la
+ * file est pleine). Faux si verrouillée ou trop chère.
+ */
+export function buyGrande(game: Game): boolean {
+  if (!canBuyGrande(game)) return false;
+  const offer = grandeOffer(game);
+  game.money = subFloorZero(game.money, offer.price);
+  game.grande.bought = offer.n;
+  game.grande.lastBuyDolls = game.dollsPlaced;
+  game.queue.unshift({
+    index: -offer.n,
+    doll: drawGrande(game.seed, offer.n),
+    scale: offer.scale,
+    outerPrice: offer.price,
+  });
+  return true;
+}
+
+/** Vrai si cette poupée est (une couche de) une Grande. */
+export function isGrande(slot: Slot): boolean {
+  return slot.scale !== undefined;
+}
+
+/** La poupée intérieure `doll` de `slot` : même numéro, même échelle (jamais le prix payé, réservé à la couche 1). */
+export function innerSlot(slot: Slot, doll: Doll): Slot {
+  return slot.scale === undefined
+    ? { index: slot.index, doll }
+    : { index: slot.index, doll, scale: slot.scale };
 }
 
 /** Effet immédiat d'un article qui vient d'être ajouté à `purchased`. */
@@ -309,8 +423,9 @@ function endOrder(game: Game, outcome: 'filled' | 'left'): void {
   game.orders.gap = ORDERS.gap;
 }
 
-/** Une poupée vient d'être posée sur le socle depuis la file : la loupe, les pots et les commandes avancent. */
+/** Une poupée vient d'être posée sur le socle depuis la file : verrous, loupe, pots et commandes avancent. */
 function onDollPlaced(game: Game): void {
+  game.dollsPlaced++;
   if (owns(game, LOUPE_ID)) {
     if (game.loupe.charges >= loupeMax(game)) {
       game.loupe.counter = 0;
@@ -348,6 +463,7 @@ function onDollPlaced(game: Game): void {
 /** La commande en cours que cette poupée (lisible) remplirait si on la vendait, sinon null. */
 export function matchingOrder(game: Game, slot: Slot): Order | null {
   const active = game.orders.active;
+  if (isGrande(slot)) return null; // aucune commande ne se remplit avec une Grande
   if (active === null || !fillsOrder(active.order, slot.doll, game.painted)) return null;
   return active.order;
 }
@@ -391,9 +507,10 @@ export function openedContent(phase: Extract<Phase, { kind: 'opening' }>): Conte
   return result;
 }
 
-/** Prix de vente de la poupée posée. */
+/** Prix de vente de la poupée posée : le seul point de calcul (la Grande : couche 1 = prix payé, le reste × l'échelle). */
 export function slotPrice(slot: Slot): Num {
-  return salePrice(slot.doll.layer, slot.doll.note);
+  if (slot.outerPrice !== undefined && slot.doll.layer === 1) return slot.outerPrice;
+  return scaledSalePrice(slot.doll.layer, slot.doll.note, slot.scale);
 }
 
 /**
@@ -436,7 +553,7 @@ export function readableSlot(game: Game): Slot | null {
   if (phase.kind === 'opening') {
     const content = phase.slot.doll.content;
     if (content.kind === 'doll' && phase.elapsed >= revealStartTick()) {
-      return { index: phase.slot.index, doll: content.doll };
+      return innerSlot(phase.slot, content.doll);
     }
   }
   return null;
@@ -556,6 +673,9 @@ export function perform(game: Game, command: Command): void {
     case 'buy3':
       buy(game, 2);
       return;
+    case 'buyGrande':
+      buyGrande(game);
+      return;
   }
 }
 
@@ -572,7 +692,7 @@ function finishPhase(game: Game, phase: Exclude<Phase, { kind: 'idle' | 'choice'
     case 'opening': {
       const content = phase.slot.doll.content;
       if (content.kind === 'doll') {
-        startChoice(game, { index: phase.slot.index, doll: content.doll });
+        startChoice(game, innerSlot(phase.slot, content.doll));
         return;
       }
       const opened = openedContent(phase);

@@ -15,14 +15,15 @@ import { cueLog } from './audio/index.ts';
 import { bindControls } from './input/controls.ts';
 import { pace } from './platform/pacing.ts';
 import { TICKS_PER_SECOND } from './data/timing.ts';
-import { createAnchors } from './render/anchors.ts';
+import { Vector3 } from 'three';
+import { createAnchors, ndcOf } from './render/anchors.ts';
 import { createBoard } from './render/board.ts';
 import { createCameraDive } from './render/cameraDive.ts';
 import type { FeelEvent } from './render/feelEvents.ts';
 import { createJuice, type Intensity } from './render/juice.ts';
 import { createScene } from './render/scene.ts';
 import { createStyleKit } from './render/styleKit.ts';
-import { createHud } from './ui/hud.ts';
+import { createHud, type ArrivalFrame } from './ui/hud.ts';
 
 const container = document.getElementById('app');
 if (container === null) throw new Error('Élément #app introuvable');
@@ -98,6 +99,23 @@ if (params.has(DEBUG_PARAM)) {
   };
 }
 
+const projected = new Vector3();
+
+/** Ancres de l'arrivée (notes, attente, tapis arrêté) projetées à l'écran avec la caméra de cette image. */
+function arrivalFrame(): ArrivalFrame {
+  kit.camera.updateMatrixWorld();
+  const { arrival } = board;
+  const at = (p: { x: number; y: number; z: number; note: number }) => ({
+    ...ndcOf(kit.camera, p, projected),
+    note: p.note,
+  });
+  return {
+    queue: arrival.queue.map(at),
+    approaching: arrival.approaching === null ? null : at(arrival.approaching),
+    belt: ndcOf(kit.camera, arrival.beltEntrance, projected),
+  };
+}
+
 /** Intervalle minimal entre deux images (ms) : fenêtre sans focus = INACTIVE_FPS, sinon la limite. */
 function minFrameInterval(): number {
   const fps = document.hasFocus() ? FRAME_LIMIT : INACTIVE_FPS;
@@ -127,6 +145,7 @@ function frame(now: number): void {
     if (aim !== null) anchors.order = aim;
   }
   board.update(game, clock.alpha);
+  hud.setArrival(arrivalFrame());
   hud.update(game, fx);
   kit.render(clock.alpha);
 }

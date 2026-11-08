@@ -29,4 +29,8 @@ metadata:
 - Étape 5 (marteler) : revenu par minute = (V_lu / V_aveugle) × B / max(T_lu, B) ; le tapis B plafonne le marteleur, donc l'accélération ne compte pas ; vérifier V_lu/V_aveugle ≥ 1,5 × T_lu/B avec un humain à 1,15 s (T ≈ 4,4 s).
 - Levier qui a marché : queue haute des prix (notes rares très chères, vendues seules) : lire rapporte ×2 sans perdre la profondeur ; décomposer l'espérance de l'aveugle par couche (76 % venait du cœur).
 - Critères par minute avec gros lots rares : rapport des sommes sur ≥ 100 graines, jamais la médiane des rapports (asymétrie). Minute 1 : la réserve de départ avantage le marteleur.
+- Étape 5 (P2) : payée à l'argent, une boutique ne tient pas « 5 min » pour rapide ET lent (fenêtres de prix disjointes dès revenu ×1,8) ; marche : déblocage à D poupées posées (borné par le tapis : ≤ 1 + t/intervalle) OU temps T (filet du très lent).
+- Attente de qui joue plus vite que le tapis = plancher 1 − s_jeu/intervalle : critère sur l'excès, pas sur l'attente brute ; tout gain de vitesse paie le marteleur ou casse le critère 7 (posé ≈ rythme du tapis).
+- Contrôle utile : refaire la récurrence (W par couche/note) et la comparer au simulateur (aveugle 12,88 contre 12,98) avant d'en tirer des chiffres.
+- Erreur étape 5 : une auto-correction laissée dans une fiche (pièces de couche 1) ; poser chaque montant (plage × base(d)) avant d'écrire.
 - Clatterworks : ce que « rectiligne » visait est inconnu (pas de Bash pour lire la branche) ; se protéger des deux lectures (machine en ligne, progression sans choix).

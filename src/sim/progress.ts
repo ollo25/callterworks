@@ -4,11 +4,16 @@
 import {
   act,
   buy,
-  canAfford,
+  buyGrande,
+  canBuy,
+  canBuyGrande,
   canPaint,
   createGame,
   forgone,
+  grandeOffer,
+  isGrande,
   isRushable,
+  isUnlocked,
   loupeMax,
   owns,
   paint,
@@ -21,8 +26,10 @@ import {
   ticksFor,
   visibleShop,
   type Game,
+  type Slot,
 } from '../core/game.ts';
-import { num } from '../core/numbers.ts';
+import { grandePrice } from '../core/doll.ts';
+import { num, type Num } from '../core/numbers.ts';
 import { createRng, deriveSeed } from '../core/rng.ts';
 import {
   DELIVERY,
@@ -34,13 +41,13 @@ import {
   type PlayerProfile,
 } from '../data/balance.ts';
 import { INPUT } from '../data/feel.ts';
-import { LOUPE_ID, PAINT_ID } from '../data/shop.ts';
+import { GRANDE, LOUPE_ID, PAINT_ID, SHOP, type ShopItem } from '../data/shop.ts';
 import { TICKS_PER_SECOND } from '../data/timing.ts';
 import type { Action } from '../core/game.ts';
 import {
-  bestValue,
   contentValue,
   optimalTable,
+  peekGain,
   peekGainTable,
   tableFor,
   type OptimalEntry,
@@ -79,8 +86,25 @@ export interface ProgressOptions {
 
 export interface ProgressReport {
   readonly ticks: number;
-  /** Achats : identifiant et tick. */
-  readonly buys: readonly { readonly id: string; readonly tick: number }[];
+  /**
+   * Achats : identifiant (`grande` pour la Grande), tick et poupées posées à cet instant. Les articles et les Grandes
+   * sont dans la même liste, dans l'ordre d'achat.
+   */
+  readonly buys: readonly {
+    readonly id: string;
+    readonly tick: number;
+    readonly dolls: number;
+  }[];
+  /** Tick du déblocage de chaque article (`grande` : la 1re) ; absent s'il n'a pas eu lieu avant la fin. */
+  readonly unlocks: Readonly<Record<string, number>>;
+  /** Poupées posées sur le socle pendant la partie, argent en banque à la fin, et prix de la prochaine Grande non achetée. */
+  readonly dollsPlaced: number;
+  readonly finalMoney: Num;
+  readonly nextGrandePrice: Num;
+  /** Grandes achetées, et décisions prises sur leur couche 1 : vendue au prix payé, ouverte. */
+  readonly grandeBought: number;
+  readonly grandeSold: number;
+  readonly grandeOpened: number;
   /** Tick où le premier piège a été ouvert (null si aucun). */
   readonly firstTrapTick: number | null;
   /** Pièces gagnées (argent + dépenses) après chaque tick ; l'indice 0 = début. */
@@ -103,15 +127,15 @@ export interface ProgressReport {
   /** Trésors ouverts, amendes de piège réellement payées (nombre et total en pièces), ticks passés avec la file pleine. */
   readonly treasures: number;
   readonly finesPaid: number;
-  readonly finesTotal: number;
+  readonly finesTotal: Num;
   readonly queueFullTicks: number;
   /** « Renoncé » cumulé : somme des prix de vente renoncés (`forgone`) à la fin des ouvertures, et leur nombre. */
-  readonly forgoneTotal: number;
+  readonly forgoneTotal: Num;
   readonly forgoneCount: number;
   /** Peinture : pots utilisés, ticks passés avec le pot plein, chaînes peintes, gain de leurs chaînes, issues. */
   readonly paintUses: number;
   readonly paintFullTicks: number;
-  readonly paintedGain: number;
+  readonly paintedGain: Num;
   readonly paintedOutcomes: Readonly<Record<string, number>>;
   /** Commandes remplies / parties (total, par identifiant), dont dorées remplies. */
   readonly ordersFilled: number;
@@ -145,54 +169,74 @@ const GAINS_PAINTED = peekGainTable(optimalTable({ factor: PAINT.factor }), PAIN
 /** Note (≥) à partir de laquelle `belles+` vend sans regarder. */
 const BELLES_NOTE = NOTES.length - 1;
 
-/** La table de la chaîne en cours : peinte ou non, avec la commande active si elle peut être remplie. */
-function currentTable(game: Game): OptimalEntry[][] {
-  return tableFor(game.orders.active?.order ?? null, game.painted);
+/**
+ * La table de la chaîne en cours : peinte ou non, avec la commande active si elle peut être remplie (jamais pour une
+ * Grande : aucune commande ne se remplit avec elle).
+ */
+function currentTable(game: Game, slot: Slot): OptimalEntry[][] {
+  return tableFor(isGrande(slot) ? null : (game.orders.active?.order ?? null), game.painted);
 }
+
+const ONE = num(1);
+
+/** Échelle des valeurs de la table pour cette poupée (1 sauf dans une Grande). */
+const scaleOf = (slot: Slot): Num => slot.scale ?? ONE;
+
+/** Ce que rapporte la vente (la couche 1 d'une Grande se vend exactement son prix payé) et l'ouverture de cette case. */
+function sellOf(entry: OptimalEntry, slot: Slot): Num {
+  return slot.outerPrice !== undefined && slot.doll.layer === 1
+    ? slot.outerPrice
+    : entry.sellValue.mul(scaleOf(slot));
+}
+const openOf = (entry: OptimalEntry, slot: Slot): Num => entry.openValue.mul(scaleOf(slot));
+const bestOf = (entry: OptimalEntry, slot: Slot): Num => {
+  const sell = sellOf(entry, slot);
+  const open = openOf(entry, slot);
+  return open.gt(sell) ? open : sell;
+};
 
 function decide(
   game: Game,
   policy: Policy,
-  layer: number,
-  note: number,
+  slot: Slot,
   seen: ReturnType<typeof peekedContent>,
 ): Action {
   if (policy === 'ouvrir') return 'open';
-  const table = currentTable(game);
+  const { layer, note } = slot.doll;
+  const table = currentTable(game, slot);
   const entry = table[layer - 1]![note - 1]!;
   if (seen !== null) {
     // Contenu connu : ouvrir seulement si sa valeur dépasse ce que rapporte la vente (livraison comprise).
     const factor = game.painted ? PAINT.factor : 1;
-    return contentValue(table, layer, seen, factor).gt(entry.sellValue) ? 'open' : 'sell';
+    return contentValue(table, layer, seen, factor, slot.scale).gt(sellOf(entry, slot))
+      ? 'open'
+      : 'sell';
   }
   if (policy === 'belles+' && !game.painted) {
     // Livre une commande quand c'est au moins aussi bon qu'ouvrir ; sinon vend les belles, ouvre le reste.
     if (entry.deliver && entry.sellValue.gte(entry.openValue)) return 'sell';
     return note >= BELLES_NOTE ? 'sell' : 'open';
   }
-  return entry.open ? 'open' : 'sell';
+  // Table optimale × échelle ; couche 1 d'une Grande : le meilleur du prix payé et de l'ouverture × échelle.
+  return openOf(entry, slot).gt(sellOf(entry, slot)) ? 'open' : 'sell';
 }
 
 /**
  * Gain de peindre cette poupée maintenant (fiche peinture-doree.md §4) : valeur de la chaîne peinte moins valeur de la
  * chaîne non peinte, avec la commande active des deux côtés et, si la poupée a été regardée, son contenu connu.
  */
-function paintGain(
-  game: Game,
-  layer: number,
-  note: number,
-  seen: ReturnType<typeof peekedContent>,
-) {
-  const order = game.orders.active?.order ?? null;
+function paintGain(game: Game, slot: Slot, seen: ReturnType<typeof peekedContent>): Num {
+  const { layer, note } = slot.doll;
+  const order = isGrande(slot) ? null : (game.orders.active?.order ?? null);
   const plain = tableFor(order, false);
   const gilded = tableFor(order, true);
   const ep = plain[layer - 1]![note - 1]!;
   const eg = gilded[layer - 1]![note - 1]!;
-  if (seen === null) return bestValue(eg).sub(bestValue(ep));
-  const valuePlain = contentValue(plain, layer, seen);
-  const valueGilded = contentValue(gilded, layer, seen, PAINT.factor);
-  const a = ep.sellValue.gt(valuePlain) ? ep.sellValue : valuePlain;
-  const b = eg.sellValue.gt(valueGilded) ? eg.sellValue : valueGilded;
+  if (seen === null) return bestOf(eg, slot).sub(bestOf(ep, slot));
+  const valuePlain = contentValue(plain, layer, seen, 1, slot.scale);
+  const valueGilded = contentValue(gilded, layer, seen, PAINT.factor, slot.scale);
+  const a = sellOf(ep, slot).gt(valuePlain) ? sellOf(ep, slot) : valuePlain;
+  const b = sellOf(eg, slot).gt(valueGilded) ? sellOf(eg, slot) : valueGilded;
   return b.sub(a);
 }
 
@@ -225,8 +269,16 @@ export function runProgress(options: ProgressOptions): ProgressReport {
 
   const earned = new Float64Array(total + 1);
   const idle = new Uint32Array(total + 1);
-  const buys: { id: string; tick: number }[] = [];
-  let spent = 0;
+  const buys: { id: string; tick: number; dolls: number }[] = [];
+  const unlocks: Record<string, number> = {};
+  const locked: ShopItem[] = [...SHOP];
+  let lastPlaced = -1;
+  let grandeUnlockSeen = false;
+  let spent: Num = num(0);
+  /** `spent` en nombre, tenu à jour aux achats : la série `earned` (un point par tick) reste en nombres. */
+  let spentNumber = 0;
+  let grandeSold = 0;
+  let grandeOpened = 0;
   let firstTrapTick: number | null = null;
   let idleRun = 0;
   let longestIdle = 0;
@@ -238,14 +290,14 @@ export function runProgress(options: ProgressOptions): ProgressReport {
   let presses = 0;
   let treasures = 0;
   let finesPaid = 0;
-  let finesTotal = 0;
+  let finesTotal: Num = num(0);
   let queueFullTicks = 0;
-  let forgoneTotal = 0;
+  let forgoneTotal: Num = num(0);
   let forgoneCount = 0;
   let trapCounted: Game['phase'] | null = null;
   let paintFullTicks = 0;
-  let paintedGain = 0;
-  let paintStartEarned = 0;
+  let paintedGain: Num = num(0);
+  let paintStartEarned: Num = num(0);
   let fullDolls = 0;
   const paintedOutcomes: Record<string, number> = {};
 
@@ -254,33 +306,81 @@ export function runProgress(options: ProgressOptions): ProgressReport {
   let looked = false;
   let extra = 0;
 
-  /** Achète le premier article achetable parmi les visibles (hors exclus), tant qu'il y en a. */
+  /**
+   * Achète le premier article débloqué et payable parmi les visibles (hors exclus), tant qu'il y en a ; puis la Grande
+   * offerte dès qu'elle est débloquée et payable (tous les profils).
+   */
   const buyAll = (): void => {
     if (options.noBuy === true) return;
     for (;;) {
       const shown = visibleShop(game);
-      const position = shown.findIndex((item) => !exclude.has(item.id) && canAfford(game, item));
-      if (position < 0) return;
+      const position = shown.findIndex((item) => !exclude.has(item.id) && canBuy(game, item));
+      if (position < 0) break;
       const item = shown[position]!;
       if (!buy(game, position)) return;
-      spent += item.price;
-      buys.push({ id: item.id, tick: game.tick });
+      spent = spent.add(item.price);
+      spentNumber = spent.toNumber();
+      buys.push({ id: item.id, tick: game.tick, dolls: game.dollsPlaced });
+    }
+    // Filtre peu coûteux avant le calcul de l'offre : aucune Grande ne coûte moins que la première.
+    if (!exclude.has('grande') && game.money.gte(GRANDE.firstPrice) && canBuyGrande(game)) {
+      // Le prix de la Grande est une mise : il entre dans `spent` à l'achat (les pièces gagnées ne bougent pas) et en sort à
+      // la fin de sa chaîne, qui rapporte alors son résultat net (une Grande en cours à 15:00 compte pour zéro).
+      const price = grandeOffer(game).price;
+      if (buyGrande(game)) {
+        spent = spent.add(price);
+        spentNumber = spent.toNumber();
+        buys.push({ id: 'grande', tick: game.tick, dolls: game.dollsPlaced });
+      }
+    }
+  };
+
+  /** Note les déblocages (articles : par poupées ou par temps ; la 1re Grande) au tick où ils ont lieu. */
+  const trackUnlocks = (): void => {
+    for (let i = locked.length - 1; i >= 0; i--) {
+      const item = locked[i]!;
+      if (isUnlocked(game, item)) {
+        unlocks[item.id] = game.tick;
+        locked.splice(i, 1);
+      }
+    }
+    if (
+      !grandeUnlockSeen &&
+      (game.dollsPlaced !== lastPlaced || game.tick === ticksFor(GRANDE.firstUnlockSeconds))
+    ) {
+      lastPlaced = game.dollsPlaced;
+      if (grandeOffer(game).unlocked) {
+        grandeUnlockSeen = true;
+        unlocks['grande'] = game.tick;
+      }
     }
   };
 
   /** Faut-il regarder cette poupée ? Gain de la charge au-dessus du seuil (0 si la loupe est pleine, sinon celui de la fiche). */
-  const wantsPeek = (layer: number, note: number): boolean => {
+  const wantsPeek = (slot: Slot): boolean => {
     if (!useTools || !owns(game, LOUPE_ID) || game.loupe.charges <= 0) return false;
+    const { layer, note } = slot.doll;
     if (layer > LOUPE.lastPeekLayer) return false;
-    const gain = (game.painted ? GAINS_PAINTED : GAINS)[layer - 1]![note - 1]!;
+    // Une Grande : gain calculé à l'échelle (seuils en pièces inchangés, sans mise à l'échelle).
+    const gain = isGrande(slot)
+      ? peekGain(
+          tableFor(null, game.painted),
+          layer,
+          note,
+          game.painted ? PAINT.factor : 1,
+          slot.scale,
+          slot.outerPrice !== undefined && layer === 1 ? slot.outerPrice : undefined,
+        )
+      : (game.painted ? GAINS_PAINTED : GAINS)[layer - 1]![note - 1]!;
     const full = game.loupe.charges >= loupeMax(game);
     return full ? gain.gt(0) : gain.gte(PEEK_THRESHOLD);
   };
 
   /** Faut-il peindre cette poupée ? Le gain de peindre atteint le seuil (fiche peinture-doree.md §5). */
-  const wantsPaint = (layer: number, note: number): boolean => {
+  const wantsPaint = (slot: Slot): boolean => {
     if (!useTools || !canPaint(game)) return false;
-    const gain = paintGain(game, layer, note, peekedContent(game));
+    const { layer } = slot.doll;
+    const gain = paintGain(game, slot, peekedContent(game));
     if (paintRule === 'coeur') return layer === 5 && gain.gte(SIM_PROGRESS.paintHeartThreshold);
     if (paintRule === 'c4') return layer === 4 && gain.gte(SIM_PROGRESS.paintGainThreshold);
     const golden = game.orders.active?.order.painted === true;
@@ -297,6 +397,7 @@ export function runProgress(options: ProgressOptions): ProgressReport {
     const before = game.phase;
     step(game);
     buyAll();
+    trackUnlocks();
 
     if (before.kind === 'opening' && before.slot.doll.content.kind !== 'doll') {
       // Amende payée (une fois par piège, dès la révélation) ; fin de l'ouverture : trésor, « renoncé ».
@@ -305,7 +406,7 @@ export function runProgress(options: ProgressOptions): ProgressReport {
         trapsOpened++;
         if (before.loss.gt(0)) {
           finesPaid++;
-          finesTotal += before.loss.toNumber();
+          finesTotal = finesTotal.add(before.loss);
         }
       }
       if (game.phase !== before) {
@@ -313,11 +414,23 @@ export function runProgress(options: ProgressOptions): ProgressReport {
         const renounced = forgone(before);
         if (renounced !== null) {
           forgoneCount++;
-          forgoneTotal += renounced.toNumber();
+          forgoneTotal = forgoneTotal.add(renounced);
         }
       }
     }
     if (game.queue.length >= DELIVERY.queueSize) queueFullTicks++;
+    if (
+      before.kind !== 'idle' &&
+      before.kind !== 'choice' &&
+      before.kind !== 'arriving' &&
+      before.slot.index < 0 &&
+      game.phase !== before &&
+      (before.kind === 'selling' || before.slot.doll.content.kind !== 'doll')
+    ) {
+      // Fin de la chaîne d'une Grande : sa mise est rendue (elle est comptée dans ce qu'elle rapporte).
+      spent = spent.sub(grandePrice(-before.slot.index));
+      spentNumber = spent.toNumber();
+    }
 
     if (wasPainted && !game.painted) {
       // Fin d'une chaîne peinte : issue et gain de la chaîne (de la peinture à la fin).
@@ -330,7 +443,7 @@ export function runProgress(options: ProgressOptions): ProgressReport {
             ? before.slot.doll.content.kind
             : 'autre';
       paintedOutcomes[outcome] = (paintedOutcomes[outcome] ?? 0) + 1;
-      paintedGain += game.money.toNumber() + spent - paintStartEarned;
+      paintedGain = paintedGain.add(game.money.add(spent).sub(paintStartEarned));
     }
 
     if (game.phase.kind === 'idle') {
@@ -385,19 +498,23 @@ export function runProgress(options: ProgressOptions): ProgressReport {
         // Outils : dès que la poupée est lisible depuis le délai minimal ; lire le résultat prend du temps.
         if (!looked && age >= readTicks) {
           looked = true;
-          if (wantsPeek(slot.doll.layer, slot.doll.note) && peek(game)) {
+          if (wantsPeek(slot) && peek(game)) {
             extra += toolTicks;
             peeks++;
           }
-          if (wantsPaint(slot.doll.layer, slot.doll.note) && paint(game)) {
+          if (wantsPaint(slot) && paint(game)) {
             extra += toolTicks;
-            paintStartEarned = game.money.toNumber() + spent;
+            paintStartEarned = game.money.add(spent);
           }
         }
         if (age >= decisionTicks + extra) {
           decided = true;
           const seen = peekedContent(game);
-          const action = decide(game, options.policy, slot.doll.layer, slot.doll.note, seen);
+          const action = decide(game, options.policy, slot, seen);
+          if (slot.outerPrice !== undefined && slot.doll.layer === 1) {
+            if (action === 'sell') grandeSold++;
+            else grandeOpened++;
+          }
           if (slot.doll.content.kind === 'trap' && action === 'sell' && seen !== null)
             trapsAvoided++;
           act(game, action);
@@ -405,13 +522,20 @@ export function runProgress(options: ProgressOptions): ProgressReport {
       }
     }
 
-    earned[t] = game.money.toNumber() + spent;
+    earned[t] = game.money.toNumber() + spentNumber;
     idle[t] = idle[t - 1]! + (game.phase.kind === 'idle' ? 1 : 0);
   }
 
   return {
     ticks: total,
     buys,
+    unlocks,
+    dollsPlaced: game.dollsPlaced,
+    finalMoney: game.money,
+    nextGrandePrice: grandeOffer(game).price,
+    grandeBought: game.grande.bought,
+    grandeSold,
+    grandeOpened,
     firstTrapTick,
     earned,
     idle,

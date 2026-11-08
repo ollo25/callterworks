@@ -160,14 +160,36 @@
 .hud .fade.off {
   opacity: 0;
 }
+/* Attente ancrée (L3) : posée par hud.ts au-dessus de la poupée en approche (transform), jamais en haut de l'écran. */
 .hud .wait {
   position: absolute;
-  top: 14px;
-  left: 50%;
-  transform: translateX(-50%);
+  top: 0;
+  left: 0;
   white-space: nowrap;
   font-size: var(--fs-wait);
   font-weight: 700;
+}
+/* Points de note au-dessus de chaque poupée de la file (L2) et mot « tapis arrêté » à l'entrée du tapis (L4). */
+.hud .note-tag,
+.hud .belt-note {
+  position: absolute;
+  top: 0;
+  left: 0;
+  white-space: nowrap;
+  font-weight: 700;
+}
+.hud .note-tag {
+  padding: 1px 8px;
+  font-size: var(--fs-arrival-note);
+  letter-spacing: 0.08em;
+}
+.hud .belt-note {
+  padding: 3px 10px;
+  font-size: var(--fs-arrival-belt);
+}
+.hud .note-tag.off,
+.hud .belt-note.off {
+  display: none;
 }
 .hud .float.treasure {
   font-size: var(--fs-treasure);
@@ -252,6 +274,25 @@
 .hud button.card .price {
   font-size: var(--fs-shop-price);
   font-weight: 700;
+}
+/* Carte verrouillée : contour pointillé ET « arrive bientôt » ET barre d'avancement (jamais la couleur seule). */
+.hud button.card.locked {
+  border-style: dashed;
+  border-width: var(--lock-border);
+  background: var(--ui-button-disabled);
+}
+.hud button.card .lock-bar {
+  display: block;
+  width: 100%;
+  height: var(--lock-bar-height);
+  border: 1px solid var(--ui-border);
+  background: var(--ui-panel);
+  box-sizing: border-box;
+}
+.hud button.card .lock-fill {
+  display: block;
+  height: 100%;
+  background: var(--ui-bar);
 }
 
 /* Loupe : à gauche de « Vendre ». */

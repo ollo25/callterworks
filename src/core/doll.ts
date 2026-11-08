@@ -9,6 +9,7 @@ import {
   TREASURE_RANGE,
 } from '../data/balance.ts';
 import { DOLL_HEIGHT } from '../data/feel.ts';
+import { GRANDE } from '../data/shop.ts';
 import { num, roundHalfUp, type Num } from './numbers.ts';
 import { createRng, deriveSeed, type Rng } from './rng.ts';
 
@@ -128,6 +129,60 @@ export function drawContent(rng: Rng, layer: number, note: number): Content {
 
 function drawLayer(rng: Rng, layer: number, note: number): Doll {
   return { layer, note, content: drawContent(rng, layer, note) };
+}
+
+/** Montant × échelle de la Grande (arrondi au plus proche, demi vers le haut) ; sans échelle, le montant tel quel. */
+export function scaleAmount(amount: Num, scale?: Num): Num {
+  return scale === undefined ? amount : roundHalfUp(amount.mul(scale));
+}
+
+/** Prix de vente d'une poupée de cette couche et de cette note dans une chaîne d'échelle `scale` (Grande). */
+export function scaledSalePrice(layer: number, note: number, scale?: Num): Num {
+  return scaleAmount(salePrice(layer, note), scale);
+}
+
+/** Amende du piège dans une poupée de cette couche et de cette note, dans une chaîne d'échelle `scale`. */
+export function scaledTrapFine(layer: number, note: number, scale?: Num): Num {
+  return scaleAmount(trapFine(layer, note), scale);
+}
+
+/** Prix de la n-ième Grande (n ≥ 1) : `firstPrice × priceGrowth^(n−1)`. */
+export function grandePrice(n: number): Num {
+  return num(GRANDE.firstPrice).mul(num(GRANDE.priceGrowth).pow(n - 1));
+}
+
+/** Échelle des montants intérieurs de la n-ième Grande : son prix / `innerDivisor`. */
+export function grandeScale(n: number): Num {
+  return grandePrice(n).div(GRANDE.innerDivisor);
+}
+
+/** Copie de la chaîne dont tous les montants (pièces, trésor, amende du piège) sont × `scale`. */
+function scaleChain(doll: Doll, scale: Num): Doll {
+  const content = doll.content;
+  switch (content.kind) {
+    case 'doll':
+      return { ...doll, content: { kind: 'doll', doll: scaleChain(content.doll, scale) } };
+    case 'coins':
+    case 'treasure':
+    case 'trap':
+      return {
+        ...doll,
+        content: { kind: content.kind, amount: scaleAmount(content.amount, scale) },
+      };
+    case 'empty':
+      return doll;
+  }
+}
+
+/**
+ * Chaîne de la n-ième Grande (fiche la-grande.md §2) : une poupée normale de 5 couches tirée dans un flux à part
+ * (`GRANDE.seedSalt` + n : les poupées du tapis ne changent pas), note de la couche 1 forcée APRÈS le tirage (même nombre
+ * de tirages), tous les montants × l'échelle de la Grande.
+ */
+export function drawGrande(seed: number, n: number): Doll {
+  const rng = createRng(deriveSeed(seed, GRANDE.seedSalt + n));
+  const drawn = drawLayer(rng, 1, drawNote(rng));
+  return scaleChain({ ...drawn, note: GRANDE.outerNote }, grandeScale(n));
 }
 
 /** Chaîne complète de la poupée livrée n° `index` de la partie `seed` : note, puis contenu couche par couche. */

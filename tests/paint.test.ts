@@ -67,6 +67,7 @@ describe('peinture dorée : règle du core (fiche peinture-doree.md §2)', () =>
     });
     const price = SHOP.find((i) => i.id === PAINT_ID)!.price;
     game.money = num(price + 50);
+    game.dollsPlaced = SHOP.find((i) => i.id === PAINT_ID)!.unlockDolls;
     expect(buy(game, 0)).toBe(true);
     expect(game.purchased).toContain('peinture-doree');
     expect(game.paint.pots).toBe(1);

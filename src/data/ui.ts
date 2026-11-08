@@ -37,6 +37,15 @@ export const UI_SIZES = {
   paintSubFont: 12,
 } as const;
 
+/** Carte verrouillée de la boutique : hauteur (px) de la barre d'avancement et épaisseur du contour pointillé. */
+export const UI_LOCK = { barHeight: 8, border: 3 } as const;
+
+/**
+ * Arrivée des poupées (fiche progression-15-min §R2.5) : notes au-dessus de la file et de la poupée en approche (taille
+ * de police px, décalage vers le haut en px au-dessus de la tête), attente ancrée (px, ≥ 16) et mot « tapis arrêté » (px, ≥ 12).
+ */
+export const UI_ARRIVAL = { noteFont: 16, noteLift: 10, waitLift: 40, beltFont: 14 } as const;
+
 /** Carte de commande : durée (s) du message « Livré » ou « Le client est parti » avant le retour de la carte. */
 export const UI_ORDER = {
   noticeSeconds: 1.6,

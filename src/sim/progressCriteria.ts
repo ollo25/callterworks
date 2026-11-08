@@ -1,7 +1,8 @@
 // Critères P0 à P7 de la progression (fiche docs/mecaniques/progression-15-min.md §6.4) et suite de parties qui les mesure.
 // 4b : tous les critères sont évalués (loupe, carnet, peinture, commandes dorées). « non évalué » reste possible
 // pour D1 quand les parties de comparaison de la peinture ne sont pas fournies.
-import { roundHalfUp } from '../core/numbers.ts';
+import { grandePrice, grandeScale } from '../core/doll.ts';
+import { num, roundHalfUp, type Num } from '../core/numbers.ts';
 import {
   DELIVERY,
   LOUPE,
@@ -16,6 +17,7 @@ import {
 } from '../data/balance.ts';
 import {
   GOLDEN_ORDERS_ID,
+  GRANDE,
   LOUPE_ID,
   ORDERS_ID,
   PATIENT_ORDERS_ID,
@@ -23,6 +25,7 @@ import {
   SECOND_POT_ID,
   SHOP,
 } from '../data/shop.ts';
+import { frDecimal } from '../data/texts.ts';
 import { TICKS_PER_SECOND } from '../data/timing.ts';
 import {
   buyTick,
@@ -35,7 +38,14 @@ import {
   type Policy,
 } from './progress.ts';
 import type { RunReport } from './run.ts';
-import { bestValue, fixedNames, noteOnlyNames, optimalTable, peekGainTable } from './strategies.ts';
+import {
+  bestValue,
+  blindOpenValue,
+  fixedNames,
+  noteOnlyNames,
+  optimalTable,
+  peekGainTable,
+} from './strategies.ts';
 
 export interface ProgressCriterion {
   readonly id: string;
@@ -59,7 +69,9 @@ export type Suite = Record<string, Series>;
 export const LOUPE_ITEMS = [LOUPE_ID, 'loupe-recharge', 'loupe-grande'] as const;
 export const ORDER_ITEMS = [ORDERS_ID, GOLDEN_ORDERS_ID, PATIENT_ORDERS_ID] as const;
 export const PAINT_ITEMS = [PAINT_ID, SECOND_POT_ID, GOLDEN_ORDERS_ID] as const;
-export const NOVELTIES = [LOUPE_ID, ORDERS_ID, PAINT_ID, GOLDEN_ORDERS_ID] as const;
+/** Identifiant de la Grande dans la liste des achats d'une partie (`ProgressReport.buys`). */
+export const GRANDE_BUY_ID = 'grande';
+export const NOVELTIES = [LOUPE_ID, ORDERS_ID, PAINT_ID, GOLDEN_ORDERS_ID, GRANDE_BUY_ID] as const;
 
 const TICKS_MIN = TICKS_PER_SECOND * 60;
 
@@ -118,9 +130,15 @@ export function runSuite(seed: number = SIM.seed): Suite {
   return Object.fromEntries(series.map((s) => [s.label, s]));
 }
 
-/** Achats d'une partie dans l'ordre, avec 0 devant (le début) : sert aux écarts entre deux achats. */
-export function buyGaps(report: ProgressReport): number[] {
-  const ticks = [0, ...report.buys.map((b) => b.tick)];
+/**
+ * Achats d'une partie dans l'ordre, avec 0 devant (le début) : sert aux écarts entre deux achats. Par défaut, les achats
+ * de la boutique seulement (P3 est inchangé) ; `withGrande` y ajoute les Grandes (la 2e arrive 40 poupées après la 1re).
+ */
+export function buyGaps(report: ProgressReport, withGrande = false): number[] {
+  const ticks = [
+    0,
+    ...report.buys.filter((b) => withGrande || b.id !== GRANDE_BUY_ID).map((b) => b.tick),
+  ];
   const gaps: number[] = [];
   for (let i = 1; i < ticks.length; i++) gaps.push(ticks[i]! - ticks[i - 1]!);
   return gaps;
@@ -132,10 +150,33 @@ const pct = (x: number): string => `${fmt(x * 100, 1)} %`;
 const clock = (s: number): string =>
   Number.isFinite(s) ? `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}` : '—';
 
-/** Part de socle vide après l'achat de Tapis rapide (de son tick à la fin) ; toute la partie s'il n'est pas acheté. */
-function idleAfterTapis(report: ProgressReport): number {
-  const from = buyTick(report, 'tapis-rapide') ?? 0;
-  return idleShareBetween(report, from, report.ticks);
+/** Intervalle du tapis (s) après l'achat de Tapis rapide, lu dans la boutique. */
+const BELT_AFTER_TAPIS: number = (() => {
+  for (const item of SHOP) if (item.change.type === 'beltInterval') return item.change.seconds;
+  return DELIVERY.intervalSeconds;
+})();
+
+/**
+ * Attente du joueur après Tapis rapide (progression-15-min §R2.6, P4a') : de son achat à la fin (toute la partie s'il n'est
+ * pas acheté). `gameSeconds` = temps de jeu par poupée posée = (temps − temps socle vide) / poupées posées ; `floor` = ce
+ * que le tapis seul impose, max(0 ; 1 − s_jeu / intervalle) ; `excess` = socle vide mesuré − plancher (ce que la file fait perdre).
+ */
+export function pressureAfterTapis(report: ProgressReport): {
+  idle: number;
+  gameSeconds: number;
+  floor: number;
+  excess: number;
+} {
+  const buy = report.buys.find((b) => b.id === 'tapis-rapide');
+  const from = buy?.tick ?? 0;
+  const ticks = report.ticks - from;
+  const idleTicks = report.idle[report.ticks]! - report.idle[from]!;
+  const dolls = report.dollsPlaced - (buy?.dolls ?? 0);
+  const interval = buy === undefined ? DELIVERY.intervalSeconds : BELT_AFTER_TAPIS;
+  const gameSeconds = dolls > 0 ? (ticks - idleTicks) / TICKS_PER_SECOND / dolls : NaN;
+  const floor = Math.max(0, 1 - gameSeconds / interval);
+  const idle = ticks > 0 ? idleTicks / ticks : 0;
+  return { idle, gameSeconds, floor, excess: idle - floor };
 }
 
 function earnedAtEnd(series: Series): number[] {
@@ -188,7 +229,7 @@ export function checkM1(suite: Suite): ProgressCriterion[] {
     },
     {
       id: 'M1c',
-      title: `Lecteur lent (1,5 s) : pièces gagnées à 15:00, lent + optimale+ ≥ ${P.m1LentMin} × marteler`,
+      title: `Lecteur lent (${frDecimal(PLAYER_PROFILES.lent.decisionSeconds)} s) : pièces gagnées à 15:00, lent + optimale+ ≥ ${P.m1LentMin} × marteler`,
       ok: ratioC >= P.m1LentMin,
       detail: `lent ${fmt(totalL, 0)} / marteler ${fmt(totalM, 0)} = ${fmt(ratioC, 3)}`,
     },
@@ -257,10 +298,12 @@ export function checkProgressCriteria(
     detail: `posé : médiane ${fmt(median(poseFirst))} s, pire ${fmt(worst(poseFirst))} s ; lent : médiane ${fmt(median(lentFirst))} s, pire ${fmt(worst(lentFirst))} s`,
   });
 
-  // P2 : nouveautés (instants 0, Loupe, Carnet, Peinture, Commandes dorées, fin) : chaque écart, pire graine.
+  // P2 : nouveautés (instants 0, Loupe, Carnet, Peinture, Commandes dorées, 1re Grande, fin) : chaque écart, pire graine.
+  // Une nouveauté non achetée avant 15:00 est sautée.
   const noveltyGaps = (s: Series): number[] =>
     s.reports.map((r) => {
-      const instants = [0, ...NOVELTIES.map((id) => buyTick(r, id) ?? Infinity), r.ticks];
+      const bought = NOVELTIES.map((id) => buyTick(r, id)).filter((t): t is number => t !== null);
+      const instants = [0, ...bought.sort((a, b) => a - b), r.ticks];
       let gap = 0;
       for (let i = 1; i < instants.length; i++)
         gap = Math.max(gap, instants[i]! - instants[i - 1]!);
@@ -276,7 +319,7 @@ export function checkProgressCriteria(
   const okP2 = worst(poseGaps) <= P.noveltyGapSeconds && worst(lentGaps) <= P.noveltyGapSeconds;
   out.push({
     id: 'P2',
-    title: `Nouveautés : écart ≤ ${clock(P.noveltyGapSeconds)} entre 0, Loupe, Carnet, Peinture, Commandes dorées, 15:00 (pire graine, posé et lent)`,
+    title: `Nouveautés : écart ≤ ${clock(P.noveltyGapSeconds)} entre 0, Loupe, Carnet, Peinture, Commandes dorées, 1re Grande, 15:00 (pire graine, posé et lent ; une nouveauté non achetée avant 15:00 est sautée)`,
     ok: okP2,
     detail: `plus grand écart : posé ${clock(worst(poseGaps))} (médiane ${clock(median(poseGaps))}), lent ${clock(worst(lentGaps))} (médiane ${clock(median(lentGaps))}) ; achats médiane/pire — posé : ${noveltyCell(pose)} ; lent : ${noveltyCell(lent)}`,
   });
@@ -292,16 +335,21 @@ export function checkProgressCriteria(
   const poseGap = median(pose.reports.map((r) => seconds(worst(buyGaps(r)))));
   const lentGap = worst(lent.reports.map((r) => seconds(worst(buyGaps(r)))));
   const okB = poseGap <= P.buyGapPoseSeconds && lentGap <= P.buyGapLentSeconds;
+  // Pour information : en comptant aussi les Grandes comme des achats.
+  const poseGapG = median(pose.reports.map((r) => seconds(worst(buyGaps(r, true)))));
+  const lentGapG = worst(lent.reports.map((r) => seconds(worst(buyGaps(r, true)))));
   out.push({
     id: 'P3',
     title: `Attente sans choix : (a) plus longue attente continue socle vide ≤ ${fmt(interval + P.idleMarginSeconds)} s, tous profils ; (b) écart entre deux achats ≤ ${clock(P.buyGapPoseSeconds)} (posé, médiane) et ≤ ${clock(P.buyGapLentSeconds)} (lent, pire)`,
     ok: okA && okB,
-    detail: `(a) ${longest.map((l) => `${l.label} ${fmt(l.seconds)} s`).join(', ')} ${okA ? 'OK' : 'ÉCHEC'} ; (b) posé ${clock(poseGap)}, lent ${clock(lentGap)} ${okB ? 'OK' : 'ÉCHEC'}`,
+    detail: `(a) ${longest.map((l) => `${l.label} ${fmt(l.seconds)} s`).join(', ')} ${okA ? 'OK' : 'ÉCHEC'} ; (b) posé ${clock(poseGap)}, lent ${clock(lentGap)} ${okB ? 'OK' : 'ÉCHEC'} (achats de la boutique ; avec les Grandes : posé ${clock(poseGapG)}, lent ${clock(lentGapG)})`,
   });
 
-  // P4 : attente du joueur pressé après Tapis rapide.
-  const presseIdle = median(presse.reports.map(idleAfterTapis));
-  const martIdle = median(marteleur.reports.map(idleAfterTapis));
+  // P4a' : attente du joueur pressé après Tapis rapide = ce que la file fait perdre au-delà du plancher du tapis.
+  type Pressure = ReturnType<typeof pressureAfterTapis>;
+  const med = (list: Pressure[], pick: keyof Pressure): number => median(list.map((p) => p[pick]));
+  const presseP = presse.reports.map(pressureAfterTapis);
+  const martP = marteleur.reports.map(pressureAfterTapis);
   const beforeTapis = (s: Series): number =>
     median(
       s.reports.map((r) => {
@@ -309,12 +357,19 @@ export function checkProgressCriteria(
         return t === null ? idleShareBetween(r, 0, r.ticks) : idleShareBetween(r, 0, t);
       }),
     );
-  const okP4 = presseIdle <= P.idlePresseMax && martIdle <= P.idleMarteleurMax;
+  const pressureText = (list: Pressure[], s: Series): string =>
+    `médiane : s_jeu ${fmt(med(list, 'gameSeconds'), 2)} s, plancher ${pct(med(list, 'floor'))}, socle vide ${pct(med(list, 'idle'))} (avant l'achat ${pct(beforeTapis(s))}), excès ${fmt(med(list, 'excess') * 100, 1)} points`;
   out.push({
-    id: 'P4',
-    title: `Attente du joueur pressé : après Tapis rapide, socle vide ≤ ${P.idlePresseMax * 100} % (presse + optimale+), ≤ ${P.idleMarteleurMax * 100} % (marteleur)`,
-    ok: okP4,
-    detail: `presse ${pct(presseIdle)} (avant l'achat ${pct(beforeTapis(presse))}) ; marteleur ${pct(martIdle)} (avant ${pct(beforeTapis(marteleur))})`,
+    id: "P4a'",
+    title: `Attente du joueur pressé (presse + optimale+, après Tapis rapide) : socle vide ≤ plancher du tapis + ${fmt(P.presseExcessMax * 100, 0)} points, plancher = max(0 ; 1 − s_jeu / intervalle)`,
+    ok: med(presseP, 'excess') <= P.presseExcessMax,
+    detail: pressureText(presseP, presse),
+  });
+  out.push({
+    id: 'P4b',
+    title: "Attente du marteleur après Tapis rapide (imprimée, sans seuil : c'est le frein voulu)",
+    ok: null,
+    detail: pressureText(martP, marteleur),
   });
 
   // P5 : lire sert sur 15 minutes.
@@ -327,6 +382,45 @@ export function checkProgressCriteria(
     title: `Lire sert sur 15 min : pièces à 15:00, optimale+ ≥ ${P.readingPaysMin} × belles+ (médiane), posé et pressé`,
     ok: okP5,
     detail: `posé ${fmt(median(earnedAtEnd(pose)), 0)} / ${fmt(median(earnedAtEnd(suite['pose belles+']!)), 0)} = ${fmt(poseRatio, 3)} ; pressé ${fmt(median(earnedAtEnd(presse)), 0)} / ${fmt(median(earnedAtEnd(suite['presse belles+']!)), 0)} = ${fmt(presseRatio, 3)}`,
+  });
+
+  // P8 : l'argent sert. À 15:00, `pose` médiane : argent en banque < prix de la prochaine Grande non achetée.
+  const moneyRatio = pose.reports.map((r) => r.finalMoney.div(r.nextGrandePrice).toNumber());
+  const unspent = (s: Series): string =>
+    `${s.label} ${fmt(median(s.reports.map((r) => r.finalMoney.toNumber())), 0)}`;
+  out.push({
+    id: 'P8',
+    title:
+      "L'argent sert : à 15:00, `pose` médiane, argent en banque < prix de la prochaine Grande non achetée",
+    ok: median(moneyRatio) < 1,
+    detail: `posé : médiane ${fmt(median(pose.reports.map((r) => r.finalMoney.toNumber())), 0)} en banque contre ${fmt(median(pose.reports.map((r) => r.nextGrandePrice.toNumber())), 0)} (rapport médian ${fmt(median(moneyRatio), 2)}, pire graine ${fmt(worst(moneyRatio), 2)}) ; argent non dépensé à 15:00 (médiane) : ${[pose, lent, presse, marteleur, suite[M1_REFLECHIE]!].map(unspent).join(', ')}`,
+  });
+
+  // G1 (statique) : la Grande ouverte, jouée au mieux, vaut un peu plus que son prix ; ouverte à l'aveugle, bien moins.
+  const grandeEntry = optimalTable()[0]![GRANDE.outerNote - 1]!;
+  const evRatio = grandeEntry.openValue.mul(grandeScale(1)).div(grandePrice(1)).toNumber();
+  const blindRatio = blindOpenValue(1, GRANDE.outerNote)
+    .mul(grandeScale(1))
+    .div(grandePrice(1))
+    .toNumber();
+  const okG1 =
+    evRatio >= P.grandeEvMin && evRatio <= P.grandeEvMax && blindRatio <= P.grandeBlindMax;
+  out.push({
+    id: 'G1',
+    title: `La Grande est un pari : optimale / prix payé dans [${fmt(P.grandeEvMin, 2)} ; ${fmt(P.grandeEvMax, 2)}], aveugle / prix payé ≤ ${fmt(P.grandeBlindMax, 2)} (calcul statique)`,
+    ok: okG1,
+    detail: `optimale ${fmt(evRatio, 3)} (${fmt(grandeEntry.openValue.toNumber(), 2)} par poupée normale, échelle ${fmt(grandeScale(1).toNumber(), 2)}), aveugle ${fmt(blindRatio, 3)} (${fmt(blindOpenValue(1, GRANDE.outerNote).toNumber(), 2)} par poupée normale)`,
+  });
+
+  // G2 : la 1re Grande est achetée à temps par `pose`, pire graine.
+  const grandeFirst = pose.reports.map((r) => seconds(buyTick(r, GRANDE_BUY_ID) ?? Infinity));
+  const grandeCount = (s: Series): string =>
+    `${s.label} ${fmt(median(s.reports.map((r) => r.grandeBought)), 0)} achetée(s) (vendue ${fmt(median(s.reports.map((r) => r.grandeSold)), 0)}, ouverte ${fmt(median(s.reports.map((r) => r.grandeOpened)), 0)}, médiane)`;
+  out.push({
+    id: 'G2',
+    title: `La Grande arrive à temps : 1re Grande achetée avant ${clock(P.grandeFirstBuyPoseSeconds)} (posé, pire graine)`,
+    ok: worst(grandeFirst) <= P.grandeFirstBuyPoseSeconds,
+    detail: `posé : médiane ${clock(median(grandeFirst))}, pire ${clock(worst(grandeFirst))} ; ${[pose, lent, presse, marteleur].map(grandeCount).join(' ; ')}`,
   });
 
   // P6 : chaque outil rapporte (pièces gagnées de l'achat à 15:00, contre la même partie sans l'outil).
@@ -558,6 +652,9 @@ export function m1Lines(suite: Suite): string[] {
     const ticks = s.reports[0]!.ticks;
     const sum = (pick: (r: ProgressReport) => number): number =>
       s.reports.reduce((a, r) => a + pick(r), 0);
+    /** Somme d'argent en Decimal, convertie en nombre pour l'affichage seulement. */
+    const sumMoney = (pick: (r: ProgressReport) => Num): number =>
+      s.reports.reduce((a, r) => a.add(pick(r)), num(0)).toNumber();
     const chains = sum((r) => r.chains) / n;
     const earned = sumEarned(s, 0, ticks);
     const perMinute = Array.from({ length: P.m1Minutes }, (_, k) =>
@@ -570,7 +667,7 @@ export function m1Lines(suite: Suite): string[] {
       `  pièces par minute, minutes 1 à ${P.m1Minutes} : ${perMinute.join(' / ')} ; total à 15:00 : ${fmt(earned / n, 0)} (${fmt(earned / n / SIM_PROGRESS.minutes, 0)} par minute)`,
     );
     lines.push(
-      `  socle vide ${pct(sum((r) => idleShareBetween(r, 0, r.ticks)) / n)} · file pleine ${pct(sum((r) => r.queueFullTicks) / (n * ticks))} · trésors ${fmt(sum((r) => r.treasures) / n, 2)} · pièges ouverts ${fmt(sum((r) => r.trapsOpened) / n, 1)}, amendes payées ${fmt(sum((r) => r.finesPaid) / n, 1)} (${fmt(sum((r) => r.finesTotal) / n, 0)} pièces) · renoncé cumulé ${fmt(sum((r) => r.forgoneTotal) / n, 0)} pièces (${fmt(sum((r) => r.forgoneCount) / n, 1)} fois)`,
+      `  socle vide ${pct(sum((r) => idleShareBetween(r, 0, r.ticks)) / n)} · file pleine ${pct(sum((r) => r.queueFullTicks) / (n * ticks))} · trésors ${fmt(sum((r) => r.treasures) / n, 2)} · pièges ouverts ${fmt(sum((r) => r.trapsOpened) / n, 1)}, amendes payées ${fmt(sum((r) => r.finesPaid) / n, 1)} (${fmt(sumMoney((r) => r.finesTotal) / n, 0)} pièces) · renoncé cumulé ${fmt(sumMoney((r) => r.forgoneTotal) / n, 0)} pièces (${fmt(sum((r) => r.forgoneCount) / n, 1)} fois)`,
     );
     if (s !== marteler) {
       lines.push(
@@ -596,16 +693,24 @@ export function m1Lines(suite: Suite): string[] {
 /** Tableau d'une série : minutes des achats, gains cumulés, rythme, attente, usage de la loupe (médiane / pire graine). */
 export function seriesLines(series: Series): string[] {
   const r = series.reports;
-  const ids = SHOP.map((item) => item.id);
+  const ids = [...SHOP.map((item) => item.id), GRANDE_BUY_ID];
   const buyCell = (id: string): string => {
     const values = r.map((x) => seconds(buyTick(x, id) ?? Infinity));
+    return `${id} ${clock(median(values))}/${clock(worst(values))}`;
+  };
+  const unlockCell = (id: string): string => {
+    const values = r.map((x) => seconds(x.unlocks[id] ?? Infinity));
     return `${id} ${clock(median(values))}/${clock(worst(values))}`;
   };
   const lines: string[] = [];
   lines.push(
     `${series.label} (${profileText(PLAYER_PROFILES[series.profile])}, ${series.policy}, ${series.reports.length} graines) :`,
   );
+  lines.push(`  déblocages médiane/pire : ${ids.map(unlockCell).join(' · ')}`);
   lines.push(`  achats médiane/pire : ${ids.map(buyCell).join(' · ')}`);
+  lines.push(
+    `  argent non dépensé à 15:00 : médiane ${fmt(median(r.map((x) => x.finalMoney.toNumber())), 0)}, pire ${fmt(worst(r.map((x) => x.finalMoney.toNumber())), 0)} ; Grandes achetées (médiane) ${fmt(median(r.map((x) => x.grandeBought)), 0)}, poupées posées (médiane) ${fmt(median(r.map((x) => x.dollsPlaced)), 0)}`,
+  );
   const trap = r.map((x) => seconds(x.firstTrapTick ?? Infinity));
   lines.push(`  1er piège ouvert : médiane ${clock(median(trap))}, pire ${clock(worst(trap))}`);
   const marks = SIM_PROGRESS.checkpointMinutes;
@@ -638,7 +743,8 @@ export function seriesLines(series: Series): string[] {
   const outcomes: Record<string, number> = {};
   for (const x of r)
     for (const [k, n] of Object.entries(x.paintedOutcomes)) outcomes[k] = (outcomes[k] ?? 0) + n;
-  const gainPerPot = r.reduce((s, x) => s + x.paintedGain, 0) / Math.max(1, painted);
+  const gainPerPot =
+    r.reduce((s, x) => s.add(x.paintedGain), num(0)).toNumber() / Math.max(1, painted);
   lines.push(
     `  peinture : ${fmt(median(uses), 0)} pots utilisés par partie (médiane), ${fmt(seconds(median(r.map((x) => x.paintFullTicks))), 0)} s passées avec le pot plein ; issues (20 parties) : ${
       Object.entries(outcomes)

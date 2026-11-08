@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { coinBounds, contentOdds, trapFine, treasureBounds } from '../src/core/doll.ts';
+import {
+  coinBounds,
+  contentOdds,
+  grandePrice,
+  grandeScale,
+  trapFine,
+  treasureBounds,
+} from '../src/core/doll.ts';
 import { act, createGame, step, ticksFor } from '../src/core/game.ts';
 import { orderOf } from '../src/core/orders.ts';
 import {
@@ -22,10 +29,19 @@ import {
   median,
   orderChoiceCells,
   paintVariantGap,
+  pressureAfterTapis,
   runPaintVariants,
   worst,
 } from '../src/sim/progressCriteria.ts';
-import { bestValue, optimalTable, peekGainTable, tableFor } from '../src/sim/strategies.ts';
+import {
+  bestValue,
+  blindOpenValue,
+  optimalTable,
+  peekGain,
+  peekGainTable,
+  tableFor,
+} from '../src/sim/strategies.ts';
+import { GRANDE, SHOP } from '../src/data/shop.ts';
 
 const SEED = 20261107;
 
@@ -254,10 +270,10 @@ describe('profils de M1 (progression-15-min.md §R1.2)', () => {
       policy: 'optimale+',
       minutes: 5,
     });
-    expect(hammer.forgoneTotal).toBeGreaterThan(0);
+    expect(hammer.forgoneTotal.gt(0)).toBe(true);
     expect(hammer.forgoneCount).toBeGreaterThan(10);
-    expect(hammer.forgoneTotal / hammer.chains).toBeGreaterThan(
-      reader.forgoneTotal / reader.chains,
+    expect(hammer.forgoneTotal.toNumber() / hammer.chains).toBeGreaterThan(
+      reader.forgoneTotal.toNumber() / reader.chains,
     );
     expect(hammer.finesPaid).toBeLessThanOrEqual(hammer.trapsOpened);
   });
@@ -410,5 +426,79 @@ describe('mode progression : commandes, peinture', () => {
     expect(gap.gap).toBeGreaterThanOrEqual(0);
     expect(gap.gap).toBeLessThan(1);
     expect(variants.base[0]!.paintUses).toBe(0);
+  });
+});
+
+describe('verrous et Grande dans le simulateur (progression-15-min §R2.8, la-grande.md §7)', () => {
+  const pose = runProgress({ seed: SEED, profile: 'pose', policy: 'optimale+' });
+
+  it('l’acheteur respecte les verrous : aucun article acheté avant son déblocage, tick de déblocage noté', () => {
+    for (const item of SHOP) {
+      const bought = buyTick(pose, item.id);
+      const unlocked = pose.unlocks[item.id];
+      expect(unlocked).toBeDefined();
+      expect(unlocked!).toBeLessThanOrEqual(ticksFor(item.unlockSeconds) || unlocked!);
+      if (bought !== null) expect(bought).toBeGreaterThanOrEqual(unlocked!);
+    }
+    // Les verrous retardent bien l'achat : le carnet n'est pas acheté avant ses 35 poupées ni ses 3:00.
+    const carnet = SHOP.find((i) => i.id === 'carnet')!;
+    const entry = pose.buys.find((b) => b.id === 'carnet')!;
+    expect(entry.dolls >= carnet.unlockDolls || entry.tick >= ticksFor(carnet.unlockSeconds)).toBe(
+      true,
+    );
+  });
+
+  it('la Grande est achetée dès qu’elle est offerte et payable, tous profils, et sa mise est rendue en fin de chaîne', () => {
+    const grandes = pose.buys.filter((b) => b.id === 'grande');
+    expect(grandes.length).toBe(pose.grandeBought);
+    expect(grandes.length).toBeGreaterThan(0);
+    expect(grandes[0]!.dolls).toBeGreaterThanOrEqual(GRANDE.firstUnlockDolls);
+    expect(pose.grandeSold + pose.grandeOpened).toBeGreaterThan(0);
+    // Le marteleur n'a jamais 2 500 d'avance : pas de Grande avant 15:00.
+    const hammer = runProgress({ seed: SEED, profile: 'marteleur', policy: 'ouvrir' });
+    expect(hammer.grandeBought).toBe(0);
+    // Sans achat de Grande : même partie, mais aucune ligne `grande`.
+    const without = runProgress({
+      seed: SEED,
+      profile: 'pose',
+      policy: 'optimale+',
+      exclude: ['grande'],
+    });
+    expect(without.buys.some((b) => b.id === 'grande')).toBe(false);
+  });
+
+  it('agrégats d’argent en Decimal', () => {
+    expect(pose.finalMoney.gte(0)).toBe(true);
+    expect(pose.finesTotal.gte(0)).toBe(true);
+    expect(pose.forgoneTotal.gt(0)).toBe(true);
+    expect(pose.nextGrandePrice.toNumber()).toBe(grandePrice(pose.grandeBought + 1).toNumber());
+  });
+
+  it('P4a’ : plancher = max(0 ; 1 − s_jeu / intervalle), excès = socle vide − plancher', () => {
+    const p = pressureAfterTapis(
+      runProgress({ seed: SEED, profile: 'presse', policy: 'optimale+' }),
+    );
+    expect(p.floor).toBeCloseTo(Math.max(0, 1 - p.gameSeconds / 3.3), 10);
+    expect(p.excess).toBeCloseTo(p.idle - p.floor, 10);
+    expect(p.gameSeconds).toBeGreaterThan(1);
+  });
+
+  it('G1 statique : optimale / prix ≈ 1,147 et aveugle / prix ≈ 0,494 (fiche la-grande.md §4)', () => {
+    const optimal = optimalTable()[0]![GRANDE.outerNote - 1]!.openValue;
+    expect(optimal.div(GRANDE.innerDivisor).toNumber()).toBeCloseTo(1.147, 2);
+    expect(blindOpenValue(1, GRANDE.outerNote).div(GRANDE.innerDivisor).toNumber()).toBeCloseTo(
+      0.494,
+      2,
+    );
+  });
+
+  it('gain d’une charge de loupe : à l’échelle 1, la même valeur que la table ; sur la Grande, un ordre de grandeur de plus', () => {
+    const table = optimalTable();
+    const gains = peekGainTable(table);
+    expect(peekGain(table, 2, 4).toNumber()).toBeCloseTo(gains[1]![3]!.toNumber(), 9);
+    const scale = grandeScale(1);
+    const grande = peekGain(table, 1, GRANDE.outerNote, 1, scale, grandePrice(1)).toNumber();
+    expect(grande).toBeGreaterThan(100); // fiche : ≈ + 700 pour une charge sur la 1re Grande
+    expect(grande).toBeLessThan(2000);
   });
 });

@@ -43,10 +43,24 @@ export const SEGMENTS = {
 export const BOARD = {
   pedestal: { x: 0, radius: 1.1, height: 0.2 },
   belt: { xMin: -8.4, xMax: -1.9, depth: 1.6, height: 0.2 },
-  /** Places de la file, de la plus proche du socle à la plus éloignée. */
-  slotX: [-2.7, -4.2, -5.7],
+  /** Places de la file, de la plus proche du socle à la plus éloignée (la 4e : la Grande achetée quand la file est pleine). */
+  slotX: [-2.7, -4.2, -5.7, -7.1],
   /** Apparition d'une poupée sur le tapis (hors champ à gauche). */
   spawnX: -8.0,
+} as const;
+
+/**
+ * Tasseaux du tapis (le tapis défile quand il tourne et s'arrête net quand la file est pleine) : écart (unités), largeur,
+ * hauteur au-dessus du tapis et vitesse (unités par seconde, celle de la poupée qui avance vers la file) ; `noteX`, `noteZ` = place du
+ * mot « tapis arrêté », à l'entrée visible du tapis.
+ */
+export const BELT_SLATS = {
+  spacing: 0.9,
+  width: 0.1,
+  height: 0.03,
+  speed: 1.5,
+  noteX: -5.2,
+  noteZ: 1.3,
 } as const;
 
 /** Pièces : rayon, épaisseur, point visé par le vol (le compteur), en coordonnées d'écran normalisées. */

@@ -19,13 +19,16 @@ import {
   type Scene,
 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { BOARD, COIN, DOLL_CUT, DOLL_PROFILE, SEGMENTS } from '../data/board.ts';
+import { BELT_SLATS, BOARD, COIN, DOLL_CUT, DOLL_PROFILE, SEGMENTS } from '../data/board.ts';
 import { DELIVERY } from '../data/balance.ts';
 import { AMPLITUDES, COIN_FLIGHT, DELIVERY_FX, PAINT_FX, PEEK_FX, TRAP_FX } from '../data/feel.ts';
+import { GRANDE_VISUAL } from '../data/graphics.ts';
+import { GRANDE } from '../data/shop.ts';
 import { TICKS_PER_SECOND } from '../data/timing.ts';
 import { dollHeight, type Content, type Doll } from '../core/doll.ts';
 import {
   approachingDoll,
+  isGrande,
   openedContent,
   openingTimeline,
   phaseTime,
@@ -51,9 +54,31 @@ import {
 } from './openingFx.ts';
 import type { StyleKit } from './styleKit.ts';
 
+/** Point de la scène (z = 0) au-dessus de la tête d'une poupée de la file, avec sa note : l'interface y pose ses points de note. */
+export interface ArrivalPoint {
+  x: number;
+  y: number;
+  z: number;
+  note: number;
+  /** Numéro de livraison : sert de clé à l'interface. */
+  index: number;
+}
+
+/** Où l'interface ancre ses textes d'arrivée (L2 à L4), en coordonnées de la scène ; relu à chaque image. */
+export interface Arrival {
+  /** La file, la plus proche du socle en premier (une Grande achetée comprise). */
+  readonly queue: ArrivalPoint[];
+  /** La poupée en approche sur le tapis (null si la file est pleine : le tapis est arrêté). */
+  approaching: ArrivalPoint | null;
+  /** Entrée visible du tapis : le mot « tapis arrêté » s'y pose. */
+  readonly beltEntrance: { x: number; y: number; z: number };
+}
+
 export interface Board {
   /** Place les objets selon l'état du jeu ; `alpha` = fraction de tick écoulée (interpolation). */
   update(game: Game, alpha: number): void;
+  /** Points d'ancrage de l'arrivée, valables après `update`. */
+  readonly arrival: Arrival;
   /** Libère géométries, matériaux et objets de la scène. */
   dispose(): void;
 }
@@ -139,6 +164,28 @@ export function createBoard(
   belt.position.set((BOARD.belt.xMin + BOARD.belt.xMax) / 2, BOARD.belt.height / 2, 0);
   belt.receiveShadow = true;
   group.add(belt);
+
+  // Socle de la Grande offerte (à droite du socle de jeu), même forme en plus large.
+  const grandePedestal = new Mesh(pedestalGeometry, kit.pedestal);
+  grandePedestal.position.set(
+    GRANDE_VISUAL.pedestal.x,
+    bevel > 0 ? 0 : height / 2,
+    GRANDE_VISUAL.pedestal.z,
+  );
+  grandePedestal.scale.set(GRANDE_VISUAL.pedestal.scale, 1, GRANDE_VISUAL.pedestal.scale);
+  grandePedestal.receiveShadow = true;
+  group.add(grandePedestal);
+
+  // Tasseaux du tapis : ils défilent vers le socle quand le tapis tourne et s'arrêtent net quand la file est pleine.
+  const slatCount = Math.ceil(beltWidth / BELT_SLATS.spacing);
+  const slatGeometry = new BoxGeometry(BELT_SLATS.width, BELT_SLATS.height, BOARD.belt.depth * 0.9);
+  ownGeometries.push(slatGeometry);
+  const slats = new InstancedMesh(slatGeometry, kit.dot, slatCount);
+  slats.frustumCulled = false;
+  slats.receiveShadow = true;
+  group.add(slats);
+  let slatOffset = 0;
+  const slatDummy = new Object3D();
 
   // Contour du décor (coques inversées agrandies), si le style en a un.
   const outline = dollStyle.outline;
@@ -338,6 +385,16 @@ export function createBoard(
     return `${slot.index}:${slot.doll.layer}`;
   }
 
+  /** Échelle visuelle d'une poupée : celle de la Grande (et de toutes ses couches), sinon 1. */
+  function visualScale(slot: Slot): number {
+    return isGrande(slot) ? GRANDE_VISUAL.scale : 1;
+  }
+
+  /** Hauteur affichée d'une poupée de cette chaîne (la Grande est plus haute). */
+  function heightOf(slot: Slot, layer = slot.doll.layer): number {
+    return dollHeight(layer) * visualScale(slot);
+  }
+
   function setBase(view: DollView, x: number, layer: number, scale = 1, roll = 0): void {
     view.root.position.x = x;
     view.root.position.y = TOP;
@@ -345,8 +402,8 @@ export function createBoard(
     view.root.rotation.z = roll;
   }
 
-  /** Poupée de couche 1 qui glisse vers `targetX` (file et arrivée sur le socle). */
-  function travel(slot: Slot, targetX: number, dt: number, gold: Gold = NO_GOLD): void {
+  /** Poupée de couche 1 qui glisse vers `targetX` (file et arrivée sur le socle) ; renvoie son abscisse lissée. */
+  function travel(slot: Slot, targetX: number, dt: number, gold: Gold = NO_GOLD): number {
     let t = travels.get(slot.index);
     if (t === undefined) {
       t = { x: BOARD.spawnX, stamp: frame };
@@ -354,8 +411,27 @@ export function createBoard(
     }
     t.x += (targetX - t.x) * (1 - Math.exp(-AMPLITUDES.slideRate * dt));
     t.stamp = frame;
-    setBase(acquire(slotKey(slot), slot.doll.note, gold), t.x, slot.doll.layer);
+    setBase(acquire(slotKey(slot), slot.doll.note, gold), t.x, slot.doll.layer, visualScale(slot));
+    return t.x;
   }
+
+  /** Remplit un point d'ancrage au-dessus de la tête d'une poupée de la file (réutilise l'objet). */
+  function pointAbove(slot: Slot, x: number, point: ArrivalPoint | undefined): ArrivalPoint {
+    const p = point ?? { x: 0, y: 0, z: 0, note: 1, index: 0 };
+    p.x = x;
+    p.y = TOP + heightOf(slot);
+    p.z = 0;
+    p.note = slot.doll.note;
+    p.index = slot.index;
+    return p;
+  }
+
+  const arrival: Arrival = {
+    queue: [],
+    approaching: null,
+    beltEntrance: { x: BELT_SLATS.noteX, y: 0, z: BELT_SLATS.noteZ },
+  };
+  const approachPoint: ArrivalPoint = { x: 0, y: 0, z: 0, note: 1, index: 0 };
 
   const dummy = new Object3D();
   const target = new Vector3();
@@ -381,12 +457,12 @@ export function createBoard(
   function placeCoins(
     content: Content,
     count: number,
-    outerLayer: number,
+    outerHeight: number,
     since: number,
     tl: OpeningTimeline,
   ): void {
     const aim = coinTarget();
-    const startY = TOP + dollHeight(outerLayer) * DOLL_CUT;
+    const startY = TOP + outerHeight * DOLL_CUT;
     coins.count = count;
     for (let i = 0; i < count; i++) {
       const times = coinTimes(content, i, count, tl);
@@ -429,8 +505,7 @@ export function createBoard(
    * Piège : le ressort jaillit de la coupe pendant la révélation (la tête se balance ensuite) ; les disques repartent
    * du compteur vers la poupée (sens inverse des pièces) et arrivent tous à la fin de l'ouverture.
    */
-  function placeTrap(outerLayer: number, since: number, tl: OpeningTimeline): void {
-    const height = dollHeight(outerLayer);
+  function placeTrap(height: number, since: number, tl: OpeningTimeline): void {
     const baseY = TOP + height * DOLL_CUT;
     // « Boing » : le ressort jaillit vite, dépasse sa longueur, se comprime, oscille (anneaux plus larges quand il est
     // comprimé) ; la tête s'allonge quand il s'étire et s'écrase quand il se comprime.
@@ -484,7 +559,7 @@ export function createBoard(
 
   /** Silhouette du contenu vu à la loupe, dans la cavité de la moitié haute (ressort, éventail de disques, petite poupée). */
   function placePreview(game: Game, slot: Slot, view: DollView, time: number): void {
-    const height = dollHeight(slot.doll.layer);
+    const height = heightOf(slot);
     const x = view.root.position.x;
     const footY = TOP + height * (DOLL_CUT + PEEK_FX.lift);
     const content = slot.doll.content;
@@ -492,7 +567,7 @@ export function createBoard(
       const inner = content.doll;
       const innerView = acquire(`peek:${slotKey(slot)}`, inner.note, goldOf(game.painted));
       const bob = Math.sin(2 * Math.PI * PEEK_FX.bobHz * time) * PEEK_FX.bob * height;
-      setBase(innerView, x, inner.layer, 1);
+      setBase(innerView, x, inner.layer, visualScale(slot));
       innerView.root.scale.setScalar(height * PEEK_FX.dollScale);
       innerView.root.position.set(x, footY + bob, 0);
     } else if (content.kind === 'coins') {
@@ -571,14 +646,22 @@ export function createBoard(
     const readableGold: Gold =
       paint === null ? NO_GOLD : { lower: paint.lower, upper: paint.upper };
 
-    game.queue.forEach((slot, i) => travel(slot, BOARD.slotX[i] ?? BOARD.slotX[0], dt));
+    arrival.queue.length = game.queue.length;
+    game.queue.forEach((slot, i) => {
+      const x = travel(slot, BOARD.slotX[i] ?? BOARD.slotX[BOARD.slotX.length - 1]!, dt);
+      arrival.queue[i] = pointAbove(slot, x, arrival.queue[i]);
+    });
 
     // Poupée en approche : glisse à vitesse constante du bord gauche vers la prochaine place libre de la file.
     if (game.queue.length < DELIVERY.queueSize) {
       const next = approachingDoll(game, approachCache);
       const freeX = BOARD.slotX[game.queue.length] ?? BOARD.slotX[0];
       const lineX = BOARD.spawnX + (freeX - BOARD.spawnX) * next.progress;
-      travel({ index: next.index, doll: next.doll }, lineX, dt);
+      const incoming: Slot = { index: next.index, doll: next.doll };
+      const x = travel(incoming, lineX, dt);
+      arrival.approaching = pointAbove(incoming, x, approachPoint);
+    } else {
+      arrival.approaching = null;
     }
 
     const phase = game.phase;
@@ -594,6 +677,7 @@ export function createBoard(
           acquire(slotKey(slot), slot.doll.note, readableGold),
           BOARD.pedestal.x,
           slot.doll.layer,
+          visualScale(slot),
         );
         break;
       }
@@ -605,7 +689,13 @@ export function createBoard(
           const pose = deliveryPose(p);
           const aim = worldAtNdc(camera, anchors.order[0], anchors.order[1], deliveryAim);
           const view = acquire(slotKey(slot), slot.doll.note, goldOf(phase.painted));
-          setBase(view, BOARD.pedestal.x, slot.doll.layer, pose.scale, pose.spin);
+          setBase(
+            view,
+            BOARD.pedestal.x,
+            slot.doll.layer,
+            pose.scale * visualScale(slot),
+            pose.spin,
+          );
           view.root.position.set(
             BOARD.pedestal.x + (aim.x - BOARD.pedestal.x) * pose.travel,
             TOP + (aim.y - TOP) * pose.travel + pose.arc * DELIVERY_FX.arcHeight,
@@ -618,7 +708,7 @@ export function createBoard(
           acquire(slotKey(slot), slot.doll.note, goldOf(phase.painted)),
           BOARD.pedestal.x + e * AMPLITUDES.sellSlide,
           slot.doll.layer,
-          1 - e * (1 - AMPLITUDES.sellEndScale),
+          (1 - e * (1 - AMPLITUDES.sellEndScale)) * visualScale(slot),
         );
         break;
       }
@@ -633,8 +723,8 @@ export function createBoard(
         // Anticipation (tremblement, tassement), impact (étirement, pause), séparation, retombée du vide :
         // toute la pose vient de openingPose (graduée par la couche, jamais par le contenu avant la révélation).
         const pose = openingPose(content, slot.doll.layer, t, tl);
-        setBase(view, BOARD.pedestal.x, slot.doll.layer, 1, pose.roll);
-        const height = dollHeight(slot.doll.layer);
+        setBase(view, BOARD.pedestal.x, slot.doll.layer, visualScale(slot), pose.roll);
+        const height = heightOf(slot);
         view.root.scale.set(height * pose.scaleX, height * pose.scaleY, height * pose.scaleX);
         view.upperPivot.position.y = DOLL_CUT + pose.lidRise;
         view.upperPivot.rotation.x = pose.lidTilt;
@@ -663,20 +753,51 @@ export function createBoard(
             );
             const e = easeOut(reveal);
             const s = AMPLITUDES.innerStartScale + (1 - AMPLITUDES.innerStartScale) * e;
-            setBase(innerView, BOARD.pedestal.x, inner.layer, s);
-            innerView.root.position.y =
-              TOP + (1 - e) * AMPLITUDES.innerRise * dollHeight(slot.doll.layer);
+            setBase(innerView, BOARD.pedestal.x, inner.layer, s * visualScale(slot));
+            innerView.root.position.y = TOP + (1 - e) * AMPLITUDES.innerRise * height;
           } else if (content.kind === 'coins' || content.kind === 'treasure') {
             coinCount = visibleCoins(content);
-            placeCoins(content, coinCount, slot.doll.layer, t - revealStart, tl);
+            placeCoins(content, coinCount, height, t - revealStart, tl);
           } else if (content.kind === 'trap') {
             coinCount = TRAP_FX.discs;
-            placeTrap(slot.doll.layer, t - revealStart, tl);
+            placeTrap(height, t - revealStart, tl);
             trapShown = true;
           }
         }
         break;
       }
+    }
+
+    // Tapis : les tasseaux avancent vers le socle tant que le tapis tourne, et s'arrêtent net quand la file est pleine.
+    if (game.queue.length < DELIVERY.queueSize) {
+      slatOffset = (slatOffset + BELT_SLATS.speed * dt) % (slatCount * BELT_SLATS.spacing);
+    }
+    for (let i = 0; i < slatCount; i++) {
+      const x =
+        BOARD.belt.xMin +
+        ((i * BELT_SLATS.spacing + slatOffset) % (slatCount * BELT_SLATS.spacing));
+      slatDummy.position.set(x, BOARD.belt.height + BELT_SLATS.height / 2, 0);
+      slatDummy.scale.setScalar(x > BOARD.belt.xMax - BELT_SLATS.width ? 0.0001 : 1);
+      slatDummy.updateMatrix();
+      slats.setMatrixAt(i, slatDummy.matrix);
+    }
+    slats.instanceMatrix.needsUpdate = true;
+
+    // La Grande offerte attend, fermée, sur son socle (dès le départ) ; chaque Grande finie laisse ses deux moitiés ouvertes.
+    const waiting = acquire('grande:next', GRANDE.outerNote);
+    setBase(waiting, GRANDE_VISUAL.pedestal.x, 1, GRANDE_VISUAL.scale);
+    waiting.root.position.z = GRANDE_VISUAL.pedestal.z;
+    const inFlight =
+      game.queue.some((slot) => slot.index < 0) || (phase.kind !== 'idle' && phase.slot.index < 0);
+    const finished = game.grande.bought - (inFlight ? 1 : 0);
+    const trophy = GRANDE_VISUAL.trophy;
+    for (let i = 0; i < finished; i++) {
+      const half = acquire(`trophy:${i}`, GRANDE.outerNote);
+      setBase(half, GRANDE_VISUAL.pedestal.x + trophy.x + i * trophy.step, 1, trophy.scale);
+      half.root.position.z = GRANDE_VISUAL.pedestal.z + trophy.z;
+      half.lowerGroup.position.x = -trophy.gap * 0.5;
+      half.upperPivot.position.set(trophy.gap * 0.7, DOLL_CUT * 0.3, 0);
+      half.upperPivot.rotation.z = trophy.tilt;
     }
 
     // Loupe : moitié haute translucide, silhouette du contenu dans la cavité, lentille devant la poupée.
@@ -698,7 +819,7 @@ export function createBoard(
     }
     const lens = lensPose(peekAge);
     if (lens.visible && readableView !== undefined && readable !== null) {
-      const height = dollHeight(readable.doll.layer);
+      const height = heightOf(readable);
       lensMesh.visible = true;
       lensMesh.position.set(
         readableView.root.position.x + lens.sweep * height,
@@ -714,7 +835,7 @@ export function createBoard(
 
     // Pinceau d'or : l'anneau descend le long de la silhouette de la poupée lisible pendant le coup de pinceau.
     if (paint !== null && paint.sweeping && readableView !== undefined && readable !== null) {
-      const height = dollHeight(readable.doll.layer);
+      const height = heightOf(readable);
       const level = 1 - paint.ring;
       sweepMesh.visible = true;
       sweepMesh.position.set(readableView.root.position.x, TOP + height * level, 0);
@@ -734,6 +855,7 @@ export function createBoard(
 
   return {
     update,
+    arrival,
     dispose(): void {
       scene.remove(group);
       for (const view of allViews) group.remove(view.root);
@@ -744,6 +866,7 @@ export function createBoard(
       ringGeometry.dispose();
       headGeometry.dispose();
       trapRings.dispose();
+      slats.dispose();
       group.remove(lensMesh, sweepMesh);
       lensGeometry.dispose();
       sweepGeometry.dispose();

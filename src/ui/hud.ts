@@ -6,8 +6,9 @@ import {
   coinBounds,
   contentOdds,
   dollHeight,
-  salePrice,
-  trapFine,
+  scaleAmount,
+  scaledSalePrice,
+  scaledTrapFine,
   treasureBounds,
   type Content,
 } from '../core/doll.ts';
@@ -16,7 +17,9 @@ import {
   canPaint,
   canPeek,
   forgone,
+  grandeOffer,
   isRushable,
+  isUnlocked,
   loupeMax,
   loupeRechargeDolls,
   matchingOrder,
@@ -30,6 +33,7 @@ import {
   slotKey,
   slotPrice,
   ticksFor,
+  unlockProgress,
   visibleShop,
   type Action,
   type Command,
@@ -47,14 +51,16 @@ import {
   NUMBER_POP,
   TRAP_FX,
 } from '../data/feel.ts';
-import { LOUPE_ID, ORDERS_ID, PAINT_ID, SHOP, SHOP_VISIBLE } from '../data/shop.ts';
+import { GRANDE, LOUPE_ID, ORDERS_ID, PAINT_ID, SHOP, SHOP_VISIBLE } from '../data/shop.ts';
 import type { StyleSpec } from '../data/styles/types.ts';
 import { TEXTS } from '../data/texts.ts';
 import { TICKS_PER_SECOND } from '../data/timing.ts';
 import {
+  UI_ARRIVAL,
   UI_BAR,
   UI_BUBBLE,
   UI_FLOAT,
+  UI_LOCK,
   UI_LOSS_SHAKE,
   UI_ORDER,
   UI_PURCHASE,
@@ -66,11 +72,30 @@ import type { JuiceFrame } from '../render/juice.ts';
 import { deliveryGrade } from '../render/openingFx.ts';
 import { createQuipPicker, isHeart } from './quips.ts';
 
+/** Un point d'écran (coordonnées normalisées −1 à 1) avec la note de la poupée qui y est. */
+export interface ArrivalLabel {
+  x: number;
+  y: number;
+  note: number;
+}
+
+export interface ArrivalFrame {
+  queue: readonly ArrivalLabel[];
+  approaching: ArrivalLabel | null;
+  /** Entrée du tapis, où le mot « tapis arrêté » se pose. */
+  belt: { x: number; y: number };
+}
+
 export interface Hud {
   /** `fx` = ce que la sensation a calculé pour cette image (compteur, éclair) ; sans lui, l'interface reste au repos. */
   update(game: Game, fx?: JuiceFrame): void;
   /** Centre de la carte de commande en coordonnées d'écran normalisées (−1 à 1), ou null si elle est cachée. */
   orderAnchor(): [number, number] | null;
+  /**
+   * Ancres de l'arrivée en coordonnées d'écran normalisées (−1 à 1), recalculées à chaque image par le rendu : points de
+   * note au-dessus de chaque poupée de la file et de celle en approche (L2), attente ancrée (L3), mot « tapis arrêté » (L4).
+   */
+  setArrival(frame: ArrivalFrame): void;
   dispose(): void;
 }
 
@@ -157,6 +182,10 @@ export function createHud(
     '--fs-shop-name': `${UI_SIZES.shopNameFont}px`,
     '--fs-shop-effect': `${UI_SIZES.shopEffectFont}px`,
     '--fs-shop-price': `${UI_SIZES.shopPriceFont}px`,
+    '--lock-bar-height': `${UI_LOCK.barHeight}px`,
+    '--lock-border': `${UI_LOCK.border}px`,
+    '--fs-arrival-note': `${UI_ARRIVAL.noteFont}px`,
+    '--fs-arrival-belt': `${UI_ARRIVAL.beltFont}px`,
     '--shop-width': `${UI_SIZES.shopCardWidth}px`,
     '--shop-height': `${UI_SIZES.shopCardHeight}px`,
     '--peek-width': `${UI_SIZES.peekWidth}px`,
@@ -213,6 +242,13 @@ export function createHud(
   label.append(noteLine, layerLine);
 
   const wait = el('div', 'wait panel fade off');
+  // Arrivée (L2 à L4) : points de note au-dessus de chaque poupée de la file et de celle en approche, mot « tapis arrêté ».
+  const noteTags: HTMLElement[] = [];
+  for (let i = 0; i < DELIVERY.queueSize + 2; i++) {
+    const tag = el('div', 'note-tag panel off');
+    noteTags.push(tag);
+  }
+  const beltNote = el('div', 'belt-note panel off', TEXTS.queueFull);
 
   const inside = el('div', 'inside panel fade off');
   const list = el('ul');
@@ -263,6 +299,13 @@ export function createHud(
 
   // Boutique : les articles non achetés les plus proches, sous le compteur.
   const shop = el('div', 'shop');
+  // Carte « Objectif » : la Grande, toujours visible au-dessus des cartes de la boutique (touche G).
+  const grandeCard = el('button', 'card grande');
+  grandeCard.type = 'button';
+  grandeCard.tabIndex = -1;
+  grandeCard.addEventListener('mousedown', (e) => e.preventDefault());
+  grandeCard.addEventListener('click', () => onAction('buyGrande'));
+  shop.append(grandeCard);
   const shopCards: HTMLButtonElement[] = [];
   for (let i = 0; i < SHOP_VISIBLE; i++) {
     const card = el('button', 'card');
@@ -274,7 +317,19 @@ export function createHud(
     shop.append(card);
   }
 
-  root.append(flash, counter, order, shop, label, wait, inside, queue, actions);
+  root.append(
+    flash,
+    counter,
+    order,
+    shop,
+    label,
+    ...noteTags,
+    beltNote,
+    wait,
+    inside,
+    queue,
+    actions,
+  );
 
   // Animations des textes qui jaillissent et de la bulle : instants et montée viennent de data/ (les pourcentages
   // d'un @keyframes ne peuvent pas être des variables CSS, on écrit donc la règle ici).
@@ -364,6 +419,8 @@ export function createHud(
   };
   let buttonSignature = '';
   let shopSignature = '';
+  let grandeSignature = '';
+  let seenGrandeBought = 0;
   let peekSignature = '';
   let paintSignature = '';
   let orderSignature = '';
@@ -403,12 +460,12 @@ export function createHud(
   }
 
   /** Texte du contenu vu à la loupe (« une Très belle (53) », « 24 pièces », « un piège (−15) », « vide »). */
-  function peekText(content: Content): string {
+  function peekText(content: Content, scale?: ReturnType<typeof num>): string {
     switch (content.kind) {
       case 'doll': {
         const inner = content.doll;
         const name = NOTES[inner.note - 1]!.name;
-        const price = formatNum(salePrice(inner.layer, inner.note));
+        const price = formatNum(scaledSalePrice(inner.layer, inner.note, scale));
         const who = inner.layer >= MAX_LAYER ? TEXTS.peekHeart : TEXTS.peekDollArticle;
         return `${who} ${name} (${price})`;
       }
@@ -437,19 +494,25 @@ export function createHud(
       (painted ? ` [${TEXTS.paintBadge}]` : '') +
       (matches ? ` ${TEXTS.orderMatch}` : '');
     noteLine.textContent = `${NOTES[note - 1]!.name} ${noteDots(note)}${marks}`;
-    insideTitle.textContent = seen === null ? TEXTS.inside : `${TEXTS.peekTitle} ${peekText(seen)}`;
+    const scale = slot.scale;
+    insideTitle.textContent =
+      seen === null ? TEXTS.inside : `${TEXTS.peekTitle} ${peekText(seen, scale)}`;
     layerLine.textContent =
-      layer >= MAX_LAYER ? TEXTS.layerCore : `${TEXTS.layer} ${layer} / ${MAX_LAYER}`;
+      (layer >= MAX_LAYER ? TEXTS.layerCore : `${TEXTS.layer} ${layer} / ${MAX_LAYER}`) +
+      (scale === undefined ? '' : ` ${TEXTS.grandeTag}`);
     const odds = contentOdds(layer);
     const lines: { kind: Content['kind']; text: string }[] = [];
     // Chaîne peinte : les montants affichés sont ceux qu'on obtiendrait (× `PAINT.factor`), avec le badge.
-    const scaled = (n: ReturnType<typeof num>): ReturnType<typeof num> =>
-      painted ? roundHalfUp(n.mul(PAINT.factor)) : n;
+    // Grande : l'échelle d'abord, la peinture ensuite (même ordre que le core).
+    const scaled = (n: ReturnType<typeof num>): ReturnType<typeof num> => {
+      const base = scaleAmount(n, scale);
+      return painted ? roundHalfUp(base.mul(PAINT.factor)) : base;
+    };
     const badge = painted ? ` ${TEXTS.paintBadge}` : '';
     if (odds.doll > 0) {
       const name = layer === MAX_LAYER - 1 ? TEXTS.heartRow : TEXTS.dollRow;
-      const low = formatNum(salePrice(layer + 1, 1));
-      const high = formatNum(salePrice(layer + 1, NOTES.length));
+      const low = formatNum(scaledSalePrice(layer + 1, 1, scale));
+      const high = formatNum(scaledSalePrice(layer + 1, NOTES.length, scale));
       lines.push({
         kind: 'doll',
         text: `${TEXTS.iconDoll} ${name} — ${percent(odds.doll)} — ${TEXTS.worth} ${low} ${TEXTS.to} ${high}`,
@@ -470,7 +533,7 @@ export function createHud(
     if (odds.trap > 0) {
       lines.push({
         kind: 'trap',
-        text: `${TEXTS.iconTrap} ${TEXTS.trapRow} — ${percent(odds.trap)} — ${TEXTS.trapTakes} ${formatNum(trapFine(layer, note))}`,
+        text: `${TEXTS.iconTrap} ${TEXTS.trapRow} — ${percent(odds.trap)} — ${TEXTS.trapTakes} ${formatNum(scaledTrapFine(layer, note, scale))}`,
       });
     }
     lines.push({
@@ -616,7 +679,7 @@ export function createHud(
   }
 
   /** Bulle « Dedans : … » : seulement le contenu immédiat de la poupée vendue. */
-  function spawnBubble(content: Content): void {
+  function spawnBubble(content: Content, scale?: ReturnType<typeof num>): void {
     for (const old of root.querySelectorAll('.bubble')) old.remove();
     const bubble = el('div', 'bubble panel');
     let text: string;
@@ -627,7 +690,7 @@ export function createHud(
       silhouette.style.height = `${height}px`;
       silhouette.style.width = `${height * UI_BUBBLE.widthRatio}px`;
       bubble.append(silhouette);
-      const price = formatNum(salePrice(inner.layer, inner.note));
+      const price = formatNum(scaledSalePrice(inner.layer, inner.note, scale));
       text = `${TEXTS.bubbleInside} ${TEXTS.bubbleDollArticle} ${NOTES[inner.note - 1]!.name} (${price})`;
     } else if (content.kind === 'coins') {
       text = `${TEXTS.bubbleInside} ${formatNum(content.amount)} ${TEXTS.bubbleCoins}`;
@@ -684,16 +747,33 @@ export function createHud(
     }
   }
 
-  /** Boutique : les articles montrés, « Acheter N » (contour plein) ou « encore N » (contour fin), mis à jour si ça change. */
+  /** Carte verrouillée : « arrive bientôt » et une barre remplie à `percent` % (contour pointillé, jamais la couleur seule). */
+  function lockedLines(percent: number): HTMLElement[] {
+    const bar = el('span', 'lock-bar');
+    const fillBar = el('span', 'lock-fill');
+    fillBar.style.width = `${percent}%`;
+    bar.append(fillBar);
+    return [el('span', 'price', TEXTS.shopSoon), bar];
+  }
+
+  /**
+   * Boutique : les articles montrés, « Acheter N » (contour plein), « encore N » (contour fin) ou « arrive bientôt » + barre
+   * (verrouillé, contour pointillé), mis à jour si ça change.
+   */
   function updateShop(game: Game): void {
     const items = visibleShop(game);
     const states = items.map((item) => {
-      const affordable = canAfford(game, item);
-      const missing = affordable ? '' : formatNum(num(item.price).sub(game.money));
-      return { item, affordable, missing };
+      const unlocked = isUnlocked(game, item);
+      const affordable = unlocked && canAfford(game, item);
+      const missing = unlocked && !affordable ? formatNum(num(item.price).sub(game.money)) : '';
+      const progress = unlocked ? 100 : Math.floor(unlockProgress(game, item) * 100);
+      return { item, unlocked, affordable, missing, progress };
     });
     const signature = states
-      .map((s) => `${s.item.id}:${s.affordable ? 1 : 0}:${s.missing}`)
+      .map(
+        (s) =>
+          `${s.item.id}:${s.unlocked ? 1 : 0}:${s.affordable ? 1 : 0}:${s.missing}:${s.progress}`,
+      )
       .join('|');
     if (signature === shopSignature) return;
     shopSignature = signature;
@@ -702,16 +782,59 @@ export function createHud(
       const state = states[i];
       card.style.display = state === undefined ? 'none' : '';
       if (state === undefined) return;
-      const price = state.affordable
-        ? `${TEXTS.shopBuy} ${formatNum(num(state.item.price))}`
-        : `${TEXTS.shopMissing} ${state.missing}`;
+      const bottom = !state.unlocked
+        ? lockedLines(state.progress)
+        : [
+            el(
+              'span',
+              'price',
+              state.affordable
+                ? `${TEXTS.shopBuy} ${formatNum(num(state.item.price))}`
+                : `${TEXTS.shopMissing} ${state.missing}`,
+            ),
+          ];
       card.replaceChildren(
         el('span', 'name', `[${i + 1}] ${state.item.name}`),
         el('span', 'effect', state.item.effect),
-        el('span', 'price', price),
+        ...bottom,
       );
       card.classList.toggle('affordable', state.affordable);
+      card.classList.toggle('locked', !state.unlocked);
     });
+  }
+
+  /** Carte « Objectif » : la Grande offerte. Même trois états que la boutique (verrouillée, trop chère, achetable). */
+  function updateGrande(game: Game): void {
+    const offer = grandeOffer(game);
+    const affordable = offer.unlocked && game.money.gte(offer.price);
+    const missing = offer.unlocked && !affordable ? formatNum(offer.price.sub(game.money)) : '';
+    const progress = offer.unlocked ? 100 : Math.floor(offer.progress * 100);
+    const signature = `${offer.n}|${offer.unlocked ? 1 : 0}|${affordable ? 1 : 0}|${missing}|${progress}`;
+    if (signature === grandeSignature) return;
+    grandeSignature = signature;
+    const times = Math.round(offer.scale.toNumber());
+    const bottom = !offer.unlocked
+      ? lockedLines(progress)
+      : [
+          el(
+            'span',
+            'price',
+            affordable
+              ? `${TEXTS.shopBuy} ${formatNum(offer.price)}`
+              : `${TEXTS.shopMissing} ${missing}`,
+          ),
+        ];
+    grandeCard.replaceChildren(
+      el('span', 'name', `[${TEXTS.keyGrande}] ${TEXTS.grandeName}`),
+      el(
+        'span',
+        'effect',
+        `${TEXTS.grandeEffectAll} ${times} · ${TEXTS.grandeEffectSells} ${formatNum(offer.price)}`,
+      ),
+      ...bottom,
+    );
+    grandeCard.classList.toggle('affordable', affordable);
+    grandeCard.classList.toggle('locked', !offer.unlocked);
   }
 
   /** Bouton Loupe : charges en pastilles (pleines / vides), sous-titre « +1 dans N poupées » ou « pleine ». */
@@ -777,7 +900,7 @@ export function createHud(
         };
         if (!stampsDriven) releaseDelivery();
       }
-      spawnBubble(phase.slot.doll.content);
+      spawnBubble(phase.slot.doll.content, phase.slot.scale);
     }
   }
 
@@ -1111,9 +1234,18 @@ export function createHud(
     setButtons(game, shownSlot, game.pending, isRushable(phase));
     stampPurchases(game);
     updateShop(game);
+    updateGrande(game);
     updatePeek(game, shownSlot);
     updatePaint(game);
     updateOrder(game, matched !== null, fx);
+    if (game.grande.bought !== seenGrandeBought) {
+      // Bulle d'aide unique au premier achat de la Grande.
+      if (seenGrandeBought === 0) {
+        const times = Math.round(GRANDE.firstPrice / GRANDE.innerDivisor);
+        spawnTip(`${TEXTS.grandeTipBefore} ${times}${TEXTS.grandeTipAfter}`, DURATIONS.tipBuy);
+      }
+      seenGrandeBought = game.grande.bought;
+    }
     if (game.purchased.length !== seenPurchases) {
       const bought = visiblePurchase(game, seenPurchases);
       seenPurchases = game.purchased.length;
@@ -1121,9 +1253,9 @@ export function createHud(
     }
 
     const full = game.queue.length >= DELIVERY.queueSize;
-    const queueLabel = full
-      ? TEXTS.queueFull
-      : `${TEXTS.queue} ${game.queue.length}/${DELIVERY.queueSize}`;
+    // « File pleine : tapis arrêté » s'affiche à l'entrée du tapis (L4), pas dans ce panneau.
+    beltNote.classList.toggle('off', !full);
+    const queueLabel = `${TEXTS.queue} ${Math.min(game.queue.length, DELIVERY.queueSize)}/${DELIVERY.queueSize}`;
     if (queueLabel !== shown.queue) {
       shown.queue = queueLabel;
       queueText.textContent = queueLabel;
@@ -1140,8 +1272,34 @@ export function createHud(
     }
   }
 
+  /** Écrit la place d'un élément posé à un point d'écran normalisé : `lift` px au-dessus, centré. */
+  function placeAt(node: HTMLElement, x: number, y: number, lift: number): void {
+    const px = (x * 0.5 + 0.5) * window.innerWidth;
+    const py = (0.5 - y * 0.5) * window.innerHeight - lift;
+    node.style.transform = `translate(${px.toFixed(1)}px, ${py.toFixed(1)}px) translate(-50%, -100%)`;
+  }
+
+  /** Points de note, attente et mot « tapis arrêté » suivent les poupées (L2 à L4). */
+  function setArrival(frame: ArrivalFrame): void {
+    const labels = frame.approaching === null ? frame.queue : [...frame.queue, frame.approaching];
+    noteTags.forEach((tag, i) => {
+      const point = labels[i];
+      tag.classList.toggle('off', point === undefined);
+      if (point === undefined) return;
+      const text = noteDots(point.note);
+      if (tag.textContent !== text) tag.textContent = text;
+      placeAt(tag, point.x, point.y, UI_ARRIVAL.noteLift);
+    });
+    if (frame.approaching !== null) {
+      // L3 : « Prochaine poupée dans N s » au-dessus de la poupée en approche (et de sa note).
+      placeAt(wait, frame.approaching.x, frame.approaching.y, UI_ARRIVAL.waitLift);
+    }
+    placeAt(beltNote, frame.belt.x, frame.belt.y, UI_ARRIVAL.noteLift);
+  }
+
   return {
     update,
+    setArrival,
     orderAnchor(): [number, number] | null {
       if (order.style.display === 'none') return null;
       const rect = order.getBoundingClientRect();
