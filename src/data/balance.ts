@@ -145,6 +145,8 @@ export const SIM_PROGRESS = {
   paintHeartThreshold: 85,
   paintVariantMinutes: 600,
   paintVariantSeeds: 2,
+  /** Réserve pour la Grande (R3) : charges de loupe / pots de peinture gardés ; une poupée normale n'en reçoit que s'il y en a plus. */
+  grandeReserveCount: 1,
 } as const;
 
 /**
@@ -221,6 +223,8 @@ export const PROGRESS_CRITERIA = {
   grandeFirstBuyPoseSeconds: 780,
   /** P5 : optimale+ ≥ ce rapport × belles+ (pièces à 15:00, médiane) pour pose et presse. */
   readingPaysMin: 1.05,
+  /** Contrôle R3 : limite du biais = ce nombre d'erreurs-types sur la moyenne de (réel − espéré). */
+  expectedBiasStdErrors: 2,
   /**
    * M1 (fiche §R1.3, marteler ne paie pas) : `reflechie` ≥ `m1TotalMin` × `marteler` en pièces gagnées à 15:00 (M1a) et
    * dans chacune des minutes 1 à `m1Minutes` (M1b, `m1MinuteMin`) ; `lent` ≥ `m1LentMin` × `marteler` (M1c).

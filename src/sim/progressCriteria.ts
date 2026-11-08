@@ -550,7 +550,7 @@ export function checkExpectedBias(suite: Suite): ProgressCriterion {
   const n = diffs.length;
   const mean = diffs.reduce((a, b) => a + b, 0) / n;
   const std = Math.sqrt(diffs.reduce((a, b) => a + (b - mean) ** 2, 0) / Math.max(1, n - 1));
-  const limit = (2 * std) / Math.sqrt(n);
+  const limit = (PROGRESS_CRITERIA.expectedBiasStdErrors * std) / Math.sqrt(n);
   return {
     id: 'Contrôle R3',
     title:

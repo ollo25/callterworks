@@ -329,7 +329,8 @@ export function grandeReserve(game: Game, grandesRead: number, enabled: boolean)
  */
 export function wantsPeek(game: Game, slot: Slot, ctx: ToolContext): boolean {
   if (!ctx.useTools || !owns(game, LOUPE_ID) || game.loupe.charges <= 0) return false;
-  if (ctx.reserve && !isGrande(slot) && game.loupe.charges < 2) return false;
+  if (ctx.reserve && !isGrande(slot) && game.loupe.charges <= SIM_PROGRESS.grandeReserveCount)
+    return false;
   const { layer, note } = slot.doll;
   if (layer > LOUPE.lastPeekLayer) return false;
   // Une Grande : gain calculé à l'échelle (seuils en pièces inchangés, sans mise à l'échelle).
@@ -358,7 +359,8 @@ export function wantsPaint(
   seen: Content | null = peekedContent(game),
 ): boolean {
   if (!ctx.useTools || !canPaint(game)) return false;
-  if (ctx.reserve && !isGrande(slot) && game.paint.pots < 2) return false;
+  if (ctx.reserve && !isGrande(slot) && game.paint.pots <= SIM_PROGRESS.grandeReserveCount)
+    return false;
   const { layer } = slot.doll;
   const gain = paintGain(game, slot, seen);
   if (ctx.paintRule === 'coeur') return layer === 5 && gain.gte(SIM_PROGRESS.paintHeartThreshold);

@@ -33,16 +33,19 @@ import {
   valueNow,
   wantsPaint,
   wantsPeek,
+  type GrandeRecord,
   type ToolContext,
 } from '../src/sim/progress.ts';
 import {
   buyGaps,
+  checkExpectedBias,
   median,
   orderChoiceCells,
   paintVariantGap,
   pressureAfterTapis,
   runPaintVariants,
   worst,
+  type Suite,
 } from '../src/sim/progressCriteria.ts';
 import {
   bestValue,
@@ -679,5 +682,37 @@ describe('pièces espérées et réserve pour la Grande (progression-15-min §R3
       game.loupe.charges = 2;
       expect(wantsPeek(game, normal, ctx)).toBe(true);
     });
+  });
+});
+
+describe('contrôle de biais des pièces espérées (progression-15-min §R3.4)', () => {
+  const grande = (real: number, finished = true): GrandeRecord => ({
+    n: 1,
+    expected: num(0),
+    real: num(real),
+    finished,
+    painted: false,
+    peeked: false,
+  });
+  const suiteOf = (grandes: GrandeRecord[]): Suite =>
+    ({
+      a: { label: 'a', profile: 'pose', policy: 'optimale+', reports: [{ grandes }] },
+    }) as unknown as Suite;
+
+  it('OK : écarts répartis autour de zéro (moyenne nulle), une Grande non finie est ignorée', () => {
+    const diffs = [10, -10, 20, -20, 5, -5, 15, -15];
+    const result = checkExpectedBias(suiteOf([...diffs.map((d) => grande(d)), grande(1e6, false)]));
+    expect(result.ok).toBe(true);
+    expect(result.detail).toContain('n = 8 Grandes finies');
+  });
+
+  it('ÉCHEC : écarts tous du même côté (moyenne loin de zéro devant l’erreur-type)', () => {
+    const diffs = [10, 11, 9, 10, 12, 8, 10, 10];
+    const result = checkExpectedBias(suiteOf(diffs.map((d) => grande(d))));
+    expect(result.ok).toBe(false);
+  });
+
+  it('ÉCHEC : une seule Grande finie ne permet pas de conclure', () => {
+    expect(checkExpectedBias(suiteOf([grande(0)])).ok).toBe(false);
   });
 });
