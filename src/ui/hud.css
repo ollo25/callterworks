@@ -219,8 +219,8 @@
 /* Bulle « Dedans » après une vente. */
 .hud .bubble {
   position: absolute;
-  left: calc(50% + 130px);
-  top: 46%;
+  left: calc(50% + var(--bubble-x));
+  top: var(--bubble-top);
   display: flex;
   align-items: center;
   gap: 12px;

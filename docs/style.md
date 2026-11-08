@@ -51,3 +51,10 @@ Soleil chaud en haut à droite (intensité 2,6, ombre douce, flou 6) + hémisph�
 - Texte de l'interface en brun foncé sur panneau crème (contraste élevé), ≥ 12 px à 1280 × 800.
 - L'information n'est jamais portée par la couleur seule : la note est en pastilles pleines/vides et en mots (« Belle »).
 - Non vérifié : contraste chiffré (ratio WCAG) du texte et de la poupée sur le sol ; à mesurer quand la DA sera définitive.
+
+## La Grande dans la scène (étape 5, contrôlé sur captures 1280 × 800, 2026-11-08)
+
+- Même modèle, même peinture et même socle que les poupées : seule l'échelle change (× 1,6, `GRANDE_VISUAL.scale`). Socle de la Grande à 0,9 du socle de jeu, derrière-droite (`pedestal` dans `src/data/graphics.ts`) : tête et corps dégagés du panneau « Dedans » et de la carte d'étiquette ; seul le bord droit du socle touche le panneau quand il a 4 lignes.
+- Tant qu'une Grande est en route (file, socle de jeu), son socle reste vide ; la suivante revient fermée en même temps que le trophée.
+- Trophée : une paire de moitiés (0,65 × une poupée) posée derrière le socle de jeu, rangée vers la gauche (`trophy`), au-dessus des pastilles de la file.
+- Captures : docs/gifs/etape-05-grande-*.png.

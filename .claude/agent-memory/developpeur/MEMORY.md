@@ -22,3 +22,9 @@
 - Test TS : après `game.phase = {...}` TypeScript rétrécit le type ; relire via une fonction (`const now = (): Game['phase'] => game.phase`).
 - Locks de boutique : les tests qui achètent un article doivent poser `game.dollsPlaced` (`SHOP.find(...).unlockDolls`).
 - Limite connue du simulateur : `exclude` laisse l'article dans les 3 cartes visibles (la série « sans X » se bloque). Non corrigé, signalé.
+
+## Étape 5 R3 (pièces espérées)
+- Erreur : `git stash` pour comparer à l'ancien code alors que d'autres agents écrivent dans le dépôt : le `pop` a échoué (journal modifié entre-temps). Correction : restauré à la main ; ne jamais stasher, lire `git show HEAD:fichier`.
+- Erreur : E de la Grande suivant la valeur de ce que la loupe montre (lettre de la fiche) garde tout le tirage ; correction : E += gain espéré de la charge (moyenne exacte sur les contenus possibles, peinture comprise), documenté comme écart à la fiche.
+- Méthode : fonctions de politique exportées avec un contexte explicite (`ToolContext`) pour tester la réserve sans lancer une partie ; test d'une seule graine en pièces réelles = piège (loterie de la Grande) : comparer en pièces espérées ou `exclude: ['grande']`.
+- `node fichier.cjs` : chemin `C:/...` (pas `/c/...`) ; les ports 5199/5201 sont pris par d'autres agents : prendre 5230 et ne fermer que son PID.

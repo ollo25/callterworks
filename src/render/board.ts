@@ -784,11 +784,14 @@ export function createBoard(
     slats.instanceMatrix.needsUpdate = true;
 
     // La Grande offerte attend, fermée, sur son socle (dès le départ) ; chaque Grande finie laisse ses deux moitiés ouvertes.
-    const waiting = acquire('grande:next', GRANDE.outerNote);
-    setBase(waiting, GRANDE_VISUAL.pedestal.x, 1, GRANDE_VISUAL.scale);
-    waiting.root.position.z = GRANDE_VISUAL.pedestal.z;
     const inFlight =
       game.queue.some((slot) => slot.index < 0) || (phase.kind !== 'idle' && phase.slot.index < 0);
+    // Tant qu'une Grande est en route (file ou socle de jeu), son socle est vide : la suivante revient avec le trophée.
+    if (!inFlight) {
+      const waiting = acquire('grande:next', GRANDE.outerNote);
+      setBase(waiting, GRANDE_VISUAL.pedestal.x, 1, GRANDE_VISUAL.scale);
+      waiting.root.position.z = GRANDE_VISUAL.pedestal.z;
+    }
     const finished = game.grande.bought - (inFlight ? 1 : 0);
     const trophy = GRANDE_VISUAL.trophy;
     for (let i = 0; i < finished; i++) {

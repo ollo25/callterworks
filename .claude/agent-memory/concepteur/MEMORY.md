@@ -1,1 +1,1 @@
-- [Méthode des fiches](methode-fiches.md) — seuils par couche, temps par poupée par profil, règle des 5 min, prime de la main, anti-martelage (tapis plafond, queue des prix)
+- [Méthode des fiches](methode-fiches.md) — seuils par couche, temps par profil, règle des 5 min, prime de la main, anti-martelage, gros lot unique compté à l'espérance dans les critères

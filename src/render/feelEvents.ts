@@ -18,9 +18,12 @@
 //   peek         la loupe vient de regarder dedans            { layer, content }
 //   purchase     un article vient d'être acheté               { id, price }
 //   orderStamp   la poupée livrée arrive sur la carte (fin de la vente) { layer, gain, mult, golden }
+//   grandeBought une Grande vient d'être achetée (son d'achat, la-grande.md) { }
+// openStart, impact et reveal portent `grande` : vrai si la poupée qui s'ouvre est (une couche de) une Grande.
 // Pour une chaîne peinte, `content` est le contenu obtenu (pièces et trésor déjà × 3).
 import type { Content } from '../core/doll.ts';
 import {
+  isGrande,
   openedContent,
   openingTimeline,
   phaseTime,
@@ -62,16 +65,24 @@ export type FeelEvent =
       readonly mult: number;
       readonly golden: boolean;
     }
-  | { readonly type: 'openStart'; readonly layer: number; readonly stake: number }
+  | { readonly type: 'grandeBought' }
+  | {
+      readonly type: 'openStart';
+      readonly layer: number;
+      readonly stake: number;
+      readonly grande: boolean;
+    }
   | {
       readonly type: 'impact';
       readonly layer: number;
+      readonly grande: boolean;
       readonly content: Content;
       readonly intensity: number;
     }
   | {
       readonly type: 'reveal';
       readonly layer: number;
+      readonly grande: boolean;
       readonly content: Content;
       readonly intensity: number;
     }
@@ -152,6 +163,7 @@ export function createFeelEvents(): FeelEvents {
   let seenLeft: number | null = null;
   let seenPaints = 0;
   let seenPurchases = 0;
+  let seenGrande = 0;
   let seenPeek: string | null = null;
 
   /** Annonce tout ce qui est échu à `t` ticks de la phase ; `done` = la phase est finie, on annonce le reste. */
@@ -184,6 +196,7 @@ export function createFeelEvents(): FeelEvents {
     }
     if (phase.kind !== 'opening') return;
     const { layer } = phase.slot.doll;
+    const grande = isGrande(phase.slot);
     const content = openedContent(phase);
     const tl = openingTimeline(content.kind);
     const intensity = intensityOf(content);
@@ -191,15 +204,15 @@ export function createFeelEvents(): FeelEvents {
 
     if (!flags.start) {
       flags.start = true;
-      out.push({ type: 'openStart', layer, stake: stake(layer) });
+      out.push({ type: 'openStart', layer, stake: stake(layer), grande });
     }
     if (!flags.impact && (done || t >= tl.shake)) {
       flags.impact = true;
-      out.push({ type: 'impact', layer, content, intensity });
+      out.push({ type: 'impact', layer, grande, content, intensity });
     }
     if (!flags.reveal && (done || t >= revealAt)) {
       flags.reveal = true;
-      out.push({ type: 'reveal', layer, content, intensity });
+      out.push({ type: 'reveal', layer, grande, content, intensity });
     }
     if (content.kind === 'empty') {
       if (!flags.land && (done || t - revealAt >= EMPTY_FX.dropSeconds * TICKS_PER_SECOND)) {
@@ -266,6 +279,7 @@ export function createFeelEvents(): FeelEvents {
         seenLeft = game.orders.left;
         seenPaints = game.paint.uses;
         seenPurchases = game.purchased.length;
+        seenGrande = game.grande.bought;
         seenPeek = game.peekedKey;
       }
       if (game.peekedKey !== seenPeek) {
@@ -279,6 +293,10 @@ export function createFeelEvents(): FeelEvents {
         const id = game.purchased[seenPurchases++]!;
         const item = SHOP.find((candidate) => candidate.id === id);
         out.push({ type: 'purchase', id, price: num(item === undefined ? 0 : item.price) });
+      }
+      if (game.grande.bought > seenGrande) {
+        seenGrande = game.grande.bought;
+        out.push({ type: 'grandeBought' });
       }
       if (game.paint.uses > seenPaints) {
         seenPaints = game.paint.uses;

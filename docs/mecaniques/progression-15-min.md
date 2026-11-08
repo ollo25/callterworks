@@ -6,6 +6,62 @@ Fiches liées : [piege.md](piege.md) · [loupe.md](loupe.md) · [commandes.md](c
 
 Légende : **[RÉGLAGE]** = valeur dans `src/data/` ; **[CODE]** = code et tests à écrire.
 
+## Révision 3 (2026-11-08) — P5 et P6 mesurent ce que vaut une stratégie, pas le tirage de la Grande (fait foi sur R2.6 pour P5 et P6)
+
+Origine : simulateur du 2026-11-08 13:26 (318 tests) : P5 posé **0,869** (1,016 sans Grande d'après le developpeur, **non vérifié** par moi), pressé 1,109 ; P6 commandes dorées **−39,3 %** (9 018 contre 14 869 pièces par graine en moyenne ; d'après le developpeur, une graine où la peinture tombe sur la Grande dans la partie sans dorées). **Aucun seuil ne change** : P5 1,05 ; P6 +4 / +8 / +10 / +2 %. Chiffres : calcul à la main, non simulé.
+
+### R3.1 Diagnostic
+- **Ce que P5 et P6 disent mesurer** : la valeur **espérée** d'une stratégie (lire note et couche contre lire la note) ou d'un outil (avec contre sans), à poupées du tapis identiques (même graine). Les poupées normales (≈ 200 par graine) moyennent leur hasard ; l'écart vient des décisions.
+- **La Grande casse ce moyen** : une ou deux chaînes par graine, à × 96 (× 192 pour la 2e). Résultat net de la 1re : de −2 500 (vide) à +48 316 (trésor peint du cœur, la-grande §4), soit de −1 à +19 fois la mise, contre ≈ 13 000 pièces gagnées en 15 min (R2.1). Sa chaîne est la même dans les deux parties (générateur à part), mais (a) les deux stratégies n'y décident pas pareil, et sur **une** chaîne donnée le bon choix en espérance perd souvent (vendre une Très belle de couche 2 dont le cœur cache un trésor) ; (b) l'état des outils à son arrivée diffère ; (c) le nombre de Grandes achetées ou finies avant 15:00 diffère. Vingt tirages d'une loterie de −1 à +19 ne mesurent pas un écart de 5 %.
+- **Preuve que la chute de P5 est du tirage** : la table optimale maximise l'espérance depuis chaque état ; à chaîne et outils identiques, la Grande jouée par `optimale+` vaut donc en espérance **au moins** autant que jouée par `belles+` (écart ≤ ≈ 6 % de 2 871, borne M2c 1,059, ≈ +160 pièces). Une Grande de plus achetée parce qu'on est plus riche vaut +0,148 × P. En espérance la Grande ne peut que **monter** P5 : 15 points de chute viennent du tirage.
+- **P6 commandes dorées** : même bruit, plus un effet réel. Avec les dorées, le joueur simulé peint les poupées de la commande (`paintGainThresholdGolden` 100) et arrive à la Grande sans pot ; sans elles, il a un pot et peint la Grande, où un pot vaut ≈ 96 fois plus (la-grande §4). **Ce n'est pas un défaut du jeu** : c'est le choix voulu (« garder un pot pour la Grande », la-grande §4). C'est un défaut du **joueur simulé**, qui dépense son dernier pot sur une poupée normale alors qu'il voit venir la Grande qu'il va lui-même acheter.
+- **P5 sans la Grande (1,016)** : cause distincte, sans lien avec la Grande. Hypothèse **non vérifiée** : depuis les verrous à D poupées posées (R2.2), `belles+` posé (chaînes plus courtes ?) pose au moins autant de poupées et débloque les outils au moins aussi tôt qu'`optimale+` ; payés à l'argent, ils arrivaient plus tôt au bon lecteur (P5 passait). Indice : au profil pressé, où les deux sont plafonnés par le tapis, P5 vaut 1,109. R3.4 le mesure.
+
+### R3.2 Décision 1 : P5 et P6 se comptent en « pièces espérées » [CODE] `src/sim/`
+- **Règle de mesure (P5 et P6 seulement)** : chaque poupée normale compte son résultat **réel** ; chaque Grande compte son **résultat espéré** = valeur de sa chaîne sous la politique de la stratégie qui la joue, mise à jour à chaque outil utilisé, **sans les surprises des ouvertures**.
+- **Calcul exact** : V_S(état) = valeur de l'action que la stratégie S choisit dans cet état, la suite étant jouée par S sans nouvel outil. Pour une Grande : E = V_S à la 1re lecture de sa couche 1 ; à chaque charge de loupe ou pot utilisé sur une poupée de cette chaîne, E += V_S(après) − V_S(avant) ; les révélations (poupée intérieure, pièces, trésor, piège, vide) ne changent pas E. À la fin de la chaîne, la Grande compte **E − P** au lieu de (résultat réel − P). Grande non finie à 15:00 : E − P si sa couche 1 a été lue, 0 sinon.
+- **Pourquoi ce n'est pas un assouplissement** :
+  1. **Même cible.** Chaque révélation remplace V(avant) par V(après), dont l'espérance est exactement V(avant) : on ne retire que des termes de moyenne nulle, donc E[pièces espérées] = E[pièces réelles]. P5 et P6 affirment « lire rapporte », « l'outil rapporte » : ce sont des espérances.
+  2. **Symétrique.** La chance est retirée des deux côtés : un trésor de Grande qui ferait passer P5 par hasard disparaît aussi.
+  3. **Rien d'autre ne bouge** : seuils, graines (20), stratégies, profils, médiane (P5) et rapport des sommes (P6). Ce qui est réel reste compté : l'avantage de lire **dans** la Grande, le gain espéré d'un pot ou d'une charge mis sur elle, une Grande de plus achetée plus tôt.
+  4. **Elle n'arrange pas P5** : attendu ≈ 1,016 + 160 / 12 000 ≈ **1,03**, toujours sous 1,05 (calcul à la main sur un chiffre non vérifié). Contrôle imprimé (R3.4) : si (réel − espéré) n'a pas une moyenne ≈ 0, la mesure est fausse et on revient aux pièces réelles.
+- **Les autres critères restent en pièces réelles** (M1, P1, P2, P3, P8, G2) : ils décrivent ce que vit le joueur. M1a et M1c impriment en plus la valeur en pièces espérées, sans seuil.
+- **Rejeté** : retirer la Grande des parties P5 et P6 (efface l'avantage réel de lire dans la Grande et d'y mettre ses outils) ; 100 graines (écart-type ÷ 2,2 seulement, les lots de 30 000 à 100 000 dominent encore) ; Grande comptée à sa valeur espérée à l'achat (oublie les outils dépensés dedans, sous-compte la loupe).
+
+### R3.3 Décision 2 : le joueur simulé garde un pot et une charge pour la Grande [CODE] `src/sim/` (politique, pas règle du jeu)
+- **Fenêtre de réserve** : de l'instant où la prochaine Grande est débloquée (`grandeOffer(game).unlocked`) jusqu'à la 1re lecture de sa couche 1 sur le socle.
+- Pendant la fenêtre, sur une poupée **normale** : la loupe ne sert que si `charges ≥ 2`, la peinture que si `pots ≥ 2`, y compris quand elles sont pleines (on ne dépense jamais la dernière). Sur la Grande et ses poupées intérieures : politiques inchangées.
+- S'applique à toute stratégie avec outils (`optimale+`, `belles+`, `reflechie`) : les deux parties de chaque comparaison P5 et P6 la suivent (« mêmes politiques d'outil »).
+- L'achat de la Grande ne change pas (dès débloquée et payable) : P2 et G2 ne bougent pas.
+- Raison : `optimale+` doit être la meilleure politique connue ; un pot vaut ≈ 96 fois plus sur la Grande, une charge ≈ +700 contre +10 à 15 (la-grande §4). C'est aussi le choix qu'on veut voir faire à l'humain (R3.7).
+
+### R3.4 Impressions ajoutées (sans seuil)
+- **P5**, posé et pressé, `optimale+` et `belles+` : poupées posées (médiane) ; pièces réelles par poupée normale ; minute de déblocage et d'achat de Loupe, Carnet, Peinture, Commandes dorées (médiane) ; P5 en pièces réelles et P5 sans Grande (`exclude` `grande`).
+- **P6**, par outil : gain en pièces réelles et en pièces espérées ; part des Grandes peintes et regardées, avec et sans l'outil.
+- **Contrôle de la mesure** : sur toutes les Grandes finies de toutes les parties, moyenne et écart-type de (réel − espéré) et leur nombre n. Attendu : |moyenne| ≤ 2 × écart-type / √n.
+
+### R3.5 Si P5 ou P6 échoue encore : equilibreur (données seulement, dans l'ordre)
+- **P6 commandes dorées < +2 %** : (1) `SIM_PROGRESS.paintGainThresholdGolden` : prendre dans {40, 60, 100, 150, 250} la valeur qui donne le plus de pièces espérées à `optimale+` posé **avec** les dorées (on optimise la politique, on ne choisit pas la valeur qui fait passer P6) ; (2) multiplicateur des commandes dorées, dans la plage de commandes.md ; (3) prix des commandes dorées à la baisse (ordre croissant de la boutique gardé).
+- **P5 posé < 1,05** : (1) Tapis rapide dans **[3,3 ; 3,45] s** (règle §6.5 : le plus petit qui donne P5 ; au-delà de 3,45 s l'article ne sert plus à rien), P4a' et M1 imprimés. (2) Si P5 échoue encore à 3,45 s : c'est le conflit P2 (verrous à D poupées) contre P5. L'ordre R2.6 s'applique (P2 > P8 > P5) : P5 est noté **« sacrifié »** dans docs/decisions.md avec sa valeur en pièces espérées et les impressions R3.4, et signalé à la porte plaisir. Le concepteur proposera ensuite une règle (piste : compter les verrous en **couches jouées** plutôt qu'en poupées posées, à calculer sur les impressions R3.4) ; pas avant cette mesure.
+- **Interdits** (en plus de R2.7) : changer un seuil ; régler une politique du joueur simulé (seuil d'outil, réserve) pour faire passer un critère au lieu de maximiser les pièces espérées de la stratégie qui la suit.
+
+### R3.6 Avocat du diable
+**Objection 1 (le relecteur) — « Vous changez la mesure parce qu'elle échoue : c'est un assouplissement déguisé. »**
+Réponse : la cible est la même (espérance identique, R3.2.1), le seuil aussi, la règle est symétrique et un contrôle de biais est imprimé. Elle ne fait pas passer P5 à elle seule (≈ 1,03 attendu) : P5 reste en échec si le défaut est réel, et R3.5 le traite par les données ou par l'ordre de priorité écrit d'avance.
+
+**Objection 2 (un joueur) — « Je joue une seule partie : si ma Grande est vide, lire ne m'a servi à rien. »**
+Réponse : vrai pour cette partie, et voulu : la Grande est le pari des 15 minutes (G1). P5 parle de la moyenne, pas d'une partie. Le risque réel est que la Grande pèse trop face au reste de la partie ; il se juge à la porte plaisir (question la-grande §7 et R3.7), pas au simulateur.
+
+### R3.7 Question à l'humain (porte plaisir)
+« As-tu gardé un pot ou une charge de loupe pour la Grande ? Pourquoi ? » Réussi : il l'a fait ou y a pensé (le choix existe). S'il répond « je n'y ai pas pensé », la carte Objectif devra le suggérer (proposition pour la suite, pas maintenant).
+
+### R3.8 Pour le developpeur (`src/sim/` et `tests/` seulement ; ni `src/core/` ni `src/data/`)
+1. `src/sim/strategies.ts` : `noteRuleTable(minNote: number, factor = 1)` : même récurrence qu'`optimalTable` (sans commande), mais décision fixe : vendre si note ≥ minNote, sinon ouvrir. Table de `belles+` : chaîne non peinte → `noteRuleTable(BELLES_NOTE)` ; chaîne peinte → `tableFor(null, true)` (comme `decide`).
+2. `src/sim/progress.ts` : `valueNow(game, policy, slot, seen)` pour une poupée de Grande = valeur de l'action que `decide` choisit : vendre → `sellOf` ; ouvrir sans contenu vu → `openValue` de la table **de la stratégie** × échelle ; ouvrir avec contenu vu → `contentValue` avec la table de la stratégie (poupée intérieure : V_S(couche + 1, note) × échelle). Accumulateur E par Grande (R3.2) ; nouvelle série `expectedEarned` (un nombre par tick, comme `earned`) = `earned` + Σ (E − résultat réel) des Grandes finies + (E − P) de la Grande lue non finie. Réserve R3.3 dans `wantsPeek` et `wantsPaint`.
+3. `src/sim/progressCriteria.ts` : P5 et P6 lisent `expectedEarned` (médiane pour P5, rapport des sommes pour P6, inchangés) ; titres « (pièces espérées) » ; impressions R3.4 ; M1a et M1c aussi en pièces espérées (impression seulement).
+4. Tests (`tests/`) : (a) partie sans Grande (`exclude` `grande`) : `expectedEarned` = `earned` à chaque tick ; (b) `noteRuleTable(NOTES.length + 1)` = `blindOpenValue` pour chaque couche et note, `noteRuleTable(1)` = prix de vente ; (c) ≥ 2 000 chaînes de Grande tirées sur des graines différentes, jouées par la table optimale sans outils : moyenne du résultat réel à ± 3 erreurs-types de `openValue(1, Belle) × K` ; (d) réserve : dans la fenêtre, avec 1 pot, une poupée normale n'est pas peinte et la Grande l'est.
+5. Rapport : P5 et P6 en pièces réelles **et** espérées, impressions R3.4, M1 inchangé ou non.
+
 ## Révision 2 (2026-11-08) — problèmes 2 et 3 du joueur-critique (fait foi sur R1 et le corps là où ils diffèrent)
 
 Origine : docs/journal/etape-05.md, « Problèmes rencontrés », problèmes 2 (plus de nouveauté après ≈ 10 min, boutique vide, argent inutile, écran de 15:00 = écran de 0:20) et 3 (arrivée invisible ou trop lente ; P4 en échec). Valeurs de départ = `src/data/` du commit 0be07c7. Tous les chiffres : **calcul à la main, non simulé** ; le simulateur fait foi. Nouvelle fiche : [la-grande.md](la-grande.md). Rien de la table-machine n'est repris.
@@ -85,7 +141,7 @@ Plus grand écart : **4:19** (posé), sans dépendre de la graine pour les insta
 - **P4b** (marteleur) : socle vide imprimé, **sans seuil**.
 - **P8 L'argent sert** : à 15:00, `pose` médiane, argent en banque < prix de la prochaine Grande non achetée. Imprimer l'argent non dépensé à 15:00 pour chaque profil.
 - **G1, G2** : fiche la-grande.md §7 (G1 statique : optimale / P dans [1,05 ; 1,30], aveugle / P ≤ 0,60 ; G2 : 1re Grande `pose` pire graine ≤ 13:00).
-- **M1, M2, P0, P1, P5, P6, P7** inchangés et doivent rester vrais.
+- **M1, M2, P0, P1, P5, P6, P7** inchangés et doivent rester vrais. **P5 et P6 se comptent en pièces espérées** (Révision 3, R3.2), seuils inchangés.
 - **Ordre de priorité** (remplace R1.3) : **M1** > P0 > M2 > P1 > **P2** > **P8** > P5 > P3 > G1 > G2 > P7 > P4a' > P6.
 
 ### R2.7 Leviers de l'équilibreur (dans l'ordre) et interdits

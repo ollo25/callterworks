@@ -1,1 +1,2 @@
 - [Styles étape 2](projet_styles.md) — architecture des styles d'essai (StyleSpec, styleKit, paint) et pièges rencontrés
+- [Contrôle étape 5](etape5_controle.md) — méthode de capture 1280×800 et contraintes d'écran (UI en recouvrement) pour placer des objets 3D

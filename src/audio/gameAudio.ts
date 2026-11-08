@@ -2,6 +2,8 @@
 //   openStart -> shake           sell -> sell            impact -> open
 //   reveal trésor -> treasure    emptyLand -> empty      boutons (pointeur) -> click
 //   trap -> trap, trapDisc -> trapTick (au plus trapTicksMax)   peek -> peek   purchase -> purchase   paint -> paint
+//   Grande (événement grandeBought, drapeau `grande`) : achat -> grandeBuy, impact -> grandeOpen (au lieu de open),
+//   reveal d'une poupée dans la Grande -> grandeReveal (le trésor garde `treasure`, les pièces leurs paliers)
 //   orderStamp -> orderStamp / orderStampGold (palier = mult)   orderLeft -> orderLeft
 //   (orderDelivered : muet, la vente joue déjà `sell`)
 //   pièces : voir onCoinHit / coinsArrived
@@ -25,10 +27,11 @@ function onEvent(event: FeelEvent): void {
       playCue('shake');
       break;
     case 'impact':
-      playCue('open');
+      playCue(event.grande ? 'grandeOpen' : 'open');
       break;
     case 'reveal':
       if (event.content.kind === 'treasure') playCue('treasure');
+      else if (event.grande && event.content.kind === 'doll') playCue('grandeReveal');
       break;
     case 'emptyLand':
       playCue('empty');
@@ -43,6 +46,9 @@ function onEvent(event: FeelEvent): void {
       break;
     case 'peek':
       playCue('peek');
+      break;
+    case 'grandeBought':
+      playCue('grandeBuy');
       break;
     case 'purchase':
       playCue('purchase');

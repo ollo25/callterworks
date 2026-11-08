@@ -2,12 +2,17 @@ import { describe, expect, it } from 'vitest';
 import {
   coinBounds,
   contentOdds,
+  drawGrande,
   grandePrice,
   grandeScale,
+  salePrice,
+  scaledSalePrice,
   trapFine,
   treasureBounds,
 } from '../src/core/doll.ts';
-import { act, createGame, step, ticksFor } from '../src/core/game.ts';
+import { act, createGame, grandeOffer, step, ticksFor, type Slot } from '../src/core/game.ts';
+import { num } from '../src/core/numbers.ts';
+import { INPUT } from '../src/data/feel.ts';
 import { orderOf } from '../src/core/orders.ts';
 import {
   MAX_LAYER,
@@ -19,10 +24,16 @@ import {
 } from '../src/data/balance.ts';
 import {
   buyTick,
-  earnedBetween,
+  expectedBetween,
+  expectedValueAfterPeek,
+  grandeReserve,
   idleShareBetween,
   runProgress,
   runSeeds,
+  valueNow,
+  wantsPaint,
+  wantsPeek,
+  type ToolContext,
 } from '../src/sim/progress.ts';
 import {
   buyGaps,
@@ -36,12 +47,13 @@ import {
 import {
   bestValue,
   blindOpenValue,
+  noteRuleTable,
   optimalTable,
   peekGain,
   peekGainTable,
   tableFor,
 } from '../src/sim/strategies.ts';
-import { GRANDE, SHOP } from '../src/data/shop.ts';
+import { GRANDE, LOUPE_ID, PAINT_ID, SHOP } from '../src/data/shop.ts';
 
 const SEED = 20261107;
 
@@ -181,8 +193,9 @@ describe('mode progression', () => {
     });
     expect(instant.longestIdle).toBe(0);
     const normal = runProgress({ seed: SEED, profile: 'presse', policy: 'optimale+' });
-    expect(earnedBetween(instant, 0, instant.ticks)).toBeGreaterThan(
-      earnedBetween(normal, 0, normal.ticks),
+    // En pièces espérées : le tirage de la Grande (±50 000 sur une graine) ne doit pas décider d'un test sur le tapis.
+    expect(expectedBetween(instant, 0, instant.ticks)).toBeGreaterThan(
+      expectedBetween(normal, 0, normal.ticks),
     );
   });
 
@@ -500,5 +513,171 @@ describe('verrous et Grande dans le simulateur (progression-15-min §R2.8, la-gr
     const grande = peekGain(table, 1, GRANDE.outerNote, 1, scale, grandePrice(1)).toNumber();
     expect(grande).toBeGreaterThan(100); // fiche : ≈ + 700 pour une charge sur la 1re Grande
     expect(grande).toBeLessThan(2000);
+  });
+});
+
+describe('pièces espérées et réserve pour la Grande (progression-15-min §R3)', () => {
+  it('sans Grande, pièces espérées = pièces gagnées à chaque tick (politiques optimale+ et belles+)', () => {
+    for (const policy of ['optimale+', 'belles+'] as const) {
+      const r = runProgress({ seed: SEED, profile: 'pose', policy, exclude: ['grande'] });
+      expect(r.grandes).toHaveLength(0);
+      for (let t = 0; t <= r.ticks; t++) expect(r.expectedEarned[t]).toBe(r.earned[t]);
+    }
+  });
+
+  it('avec des Grandes lues, les pièces espérées diffèrent des réelles et chaque Grande finie est notée', () => {
+    const r = runProgress({ seed: SEED, profile: 'pose', policy: 'optimale+' });
+    expect(r.grandes.length).toBeGreaterThan(0);
+    expect(r.grandes.some((g) => g.finished)).toBe(true);
+    expect(r.expectedEarned[r.ticks]).not.toBe(r.earned[r.ticks]);
+    // Net espéré lissé : jamais sous la mise perdue, ici le prix de la 2e Grande au plus.
+    for (const g of r.grandes) expect(g.expected.gte(num(-grandePrice(2).toNumber()))).toBe(true);
+  });
+
+  it('noteRuleTable(NOTES.length + 1) = blindOpenValue ; noteRuleTable(1) = prix de vente partout', () => {
+    const blind = noteRuleTable(NOTES.length + 1);
+    const sellAll = noteRuleTable(1);
+    for (let layer = 1; layer <= MAX_LAYER; layer++) {
+      for (let note = 1; note <= NOTES.length; note++) {
+        const entry = blind[layer - 1]![note - 1]!;
+        expect(entry.open).toBe(true);
+        expect(entry.openValue.sub(blindOpenValue(layer, note)).abs().toNumber()).toBeLessThan(
+          1e-9,
+        );
+        expect(bestValue(entry).eq(entry.openValue)).toBe(true);
+        const sell = sellAll[layer - 1]![note - 1]!;
+        expect(sell.open).toBe(false);
+        expect(bestValue(sell).eq(salePrice(layer, note))).toBe(true);
+      }
+    }
+  });
+
+  it('noteRuleTable(minNote) vend à partir de la note minimale et ouvre dessous, à toute couche', () => {
+    const table = noteRuleTable(4);
+    for (const row of table) row.forEach((entry) => expect(entry.open).toBe(entry.note < 4));
+  });
+
+  it('2 000 chaînes de Grande jouées par la table optimale : moyenne réelle à ± 3 erreurs-types de ouvrir × échelle', () => {
+    const table = optimalTable();
+    const scale = grandeScale(1);
+    const results: number[] = [];
+    for (let seed = 1; seed <= 2000; seed++) {
+      let doll = drawGrande(seed, 1);
+      let value = 0;
+      for (;;) {
+        // Couche 1 : la Belle de la Grande s'ouvre (ouvrir × échelle > prix payé) ; ensuite, la table.
+        if (doll.layer > 1 && !table[doll.layer - 1]![doll.note - 1]!.open) {
+          value = scaledSalePrice(doll.layer, doll.note, scale).toNumber();
+          break;
+        }
+        const content = doll.content;
+        if (content.kind === 'doll') {
+          doll = content.doll;
+          continue;
+        }
+        if (content.kind === 'coins' || content.kind === 'treasure')
+          value = content.amount.toNumber();
+        else if (content.kind === 'trap') value = -content.amount.toNumber();
+        break;
+      }
+      results.push(value);
+    }
+    const mean = results.reduce((a, b) => a + b, 0) / results.length;
+    const variance = results.reduce((a, b) => a + (b - mean) ** 2, 0) / (results.length - 1);
+    const standardError = Math.sqrt(variance / results.length);
+    const target = table[0]![GRANDE.outerNote - 1]!.openValue.mul(scale).toNumber();
+    expect(table[0]![GRANDE.outerNote - 1]!.open).toBe(true);
+    expect(Math.abs(mean - target)).toBeLessThan(3 * standardError);
+  });
+
+  const grandeSlot = (game: ReturnType<typeof createGame>): Slot => {
+    const offer = grandeOffer(game);
+    return { index: -1, doll: drawGrande(SEED, 1), scale: offer.scale, outerPrice: offer.price };
+  };
+
+  it('une charge de loupe est comptée pour son gain espéré : valeur espérée après regard − valeur avant = peekGain', () => {
+    const game = createGame(SEED, { owned: [LOUPE_ID] });
+    const slot = grandeSlot(game);
+    const ctx: ToolContext = { useTools: true, paintRule: 'auto', fullDolls: 0, reserve: false };
+    const gain = expectedValueAfterPeek(game, 'optimale+', slot, ctx)
+      .sub(valueNow(game, 'optimale+', slot, null))
+      .toNumber();
+    const formula = peekGain(
+      optimalTable(),
+      1,
+      GRANDE.outerNote,
+      1,
+      slot.scale,
+      slot.outerPrice,
+    ).toNumber();
+    expect(Math.abs(gain - formula) / formula).toBeLessThan(0.01); // montants arrondis à l'entier dans la vraie chaîne
+    expect(game.painted).toBe(false); // l'état du jeu est rendu intact
+  });
+
+  it('valueNow de la couche 1 d’une Grande : optimale = ouvrir × échelle, belles+ en dessous, aveugle en dessous encore', () => {
+    const game = createGame(SEED);
+    const slot = grandeSlot(game);
+    const optimal = valueNow(game, 'optimale+', slot, null);
+    const belles = valueNow(game, 'belles+', slot, null);
+    const blind = valueNow(game, 'ouvrir', slot, null);
+    expect(optimal.gt(belles)).toBe(true);
+    expect(belles.gt(blind)).toBe(true);
+    const expected = optimalTable()[0]![GRANDE.outerNote - 1]!.openValue.mul(slot.scale!);
+    expect(optimal.sub(expected).abs().toNumber()).toBeLessThan(1e-6);
+  });
+
+  describe('réserve : un pot et une charge gardés pour la Grande', () => {
+    const readingGame = (): ReturnType<typeof createGame> => {
+      const game = createGame(SEED, { owned: [LOUPE_ID, PAINT_ID] });
+      for (let i = 0; i < 400 && game.phase.kind !== 'choice'; i++) step(game);
+      while (game.tick - game.readTick < ticksFor(INPUT.minReadSeconds)) step(game);
+      expect(game.phase.kind).toBe('choice');
+      return game;
+    };
+    const normal: Slot = { index: 5, doll: { layer: 4, note: 3, content: { kind: 'empty' } } };
+    const heart: Slot = { index: 6, doll: { layer: 5, note: 1, content: { kind: 'empty' } } };
+
+    it('fenêtre : du déblocage de la Grande à la lecture de sa couche 1, sauf si elle ne s’achète pas', () => {
+      const game = createGame(SEED);
+      expect(grandeReserve(game, 0, true)).toBe(false); // pas encore débloquée
+      game.dollsPlaced = GRANDE.firstUnlockDolls;
+      expect(grandeReserve(game, 0, true)).toBe(true);
+      expect(grandeReserve(game, 0, false)).toBe(false); // article exclu ou aucun achat
+      game.grande.bought = 1; // achetée, pas encore lue : la fenêtre continue
+      game.grande.lastBuyDolls = game.dollsPlaced;
+      expect(grandeReserve(game, 0, true)).toBe(true);
+      expect(grandeReserve(game, 1, true)).toBe(false); // lue : plus de réserve (la suivante n'est pas débloquée)
+    });
+
+    it('avec 1 pot, une poupée normale n’est pas peinte et la Grande l’est', () => {
+      const game = readingGame();
+      game.dollsPlaced = GRANDE.firstUnlockDolls;
+      game.paint.pots = 1;
+      const ctx: ToolContext = {
+        useTools: true,
+        paintRule: 'auto',
+        fullDolls: 0,
+        reserve: grandeReserve(game, 0, true),
+      };
+      expect(ctx.reserve).toBe(true);
+      expect(wantsPaint(game, heart, ctx)).toBe(false);
+      expect(wantsPaint(game, grandeSlot(game), ctx)).toBe(true);
+      // Sans la fenêtre, la poupée normale serait peinte ; avec 2 pots, aussi.
+      expect(wantsPaint(game, heart, { ...ctx, reserve: false })).toBe(true);
+      game.paint.pots = 2;
+      expect(wantsPaint(game, heart, ctx)).toBe(true);
+    });
+
+    it('avec 1 charge de loupe, une poupée normale n’est pas regardée et la Grande l’est', () => {
+      const game = readingGame();
+      game.dollsPlaced = GRANDE.firstUnlockDolls;
+      game.loupe.charges = 1;
+      const ctx: ToolContext = { useTools: true, paintRule: 'auto', fullDolls: 0, reserve: true };
+      expect(wantsPeek(game, normal, { ...ctx, reserve: false })).toBe(true);
+      expect(wantsPeek(game, normal, ctx)).toBe(false);
+      expect(wantsPeek(game, grandeSlot(game), ctx)).toBe(true);
+      game.loupe.charges = 2;
+      expect(wantsPeek(game, normal, ctx)).toBe(true);
+    });
   });
 });

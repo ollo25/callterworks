@@ -106,8 +106,12 @@ export const UI_FLOAT = {
   },
 } as const;
 
-/** Bulle « Dedans » après une vente : pixels par unité de hauteur de poupée (silhouette), largeur relative. */
-export const UI_BUBBLE = { pxPerUnit: 70, widthRatio: 0.76 } as const;
+/**
+ * Bulle « Dedans » après une vente : pixels par unité de hauteur de poupée (silhouette), largeur relative ; place :
+ * décalage (px) à droite du milieu de l'écran et hauteur (% de l'écran). Sous le socle, à gauche de la boutique : à 1280×800
+ * elle tient entre x 640 et 975 et y 464 et 583, sans toucher la carte Objectif ni les cartes de la boutique (x ≥ 996, y ≥ 415).
+ */
+export const UI_BUBBLE = { pxPerUnit: 70, widthRatio: 0.76, offsetX: 0, topPercent: 58 } as const;
 
 /**
  * Tampon « Livré » sur la carte de commande : il tombe (échelle de départ, inclinaison finale en degrés), dépasse

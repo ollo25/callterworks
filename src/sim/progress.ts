@@ -28,7 +28,15 @@ import {
   type Game,
   type Slot,
 } from '../core/game.ts';
-import { grandePrice } from '../core/doll.ts';
+import {
+  coinBounds,
+  contentOdds,
+  grandePrice,
+  scaleAmount,
+  scaledTrapFine,
+  treasureBounds,
+  type Content,
+} from '../core/doll.ts';
 import { num, type Num } from '../core/numbers.ts';
 import { createRng, deriveSeed } from '../core/rng.ts';
 import {
@@ -46,12 +54,26 @@ import { TICKS_PER_SECOND } from '../data/timing.ts';
 import type { Action } from '../core/game.ts';
 import {
   contentValue,
+  noteRuleTable,
   optimalTable,
   peekGain,
   peekGainTable,
   tableFor,
   type OptimalEntry,
 } from './strategies.ts';
+
+/** Une Grande lue : résultat net espéré et réel (mise déduite), outils posés dessus, fin de chaîne atteinte ou non. */
+export interface GrandeRecord {
+  /** Numéro de la Grande (1 = la première achetée). */
+  readonly n: number;
+  /** Net espéré : E − prix payé (§R3.2). */
+  readonly expected: Num;
+  /** Net réel à la fin de la chaîne ; pour une Grande non finie, ce qui est déjà compté (zéro en général). */
+  readonly real: Num;
+  readonly finished: boolean;
+  readonly painted: boolean;
+  readonly peeked: boolean;
+}
 
 export type ProfileName = keyof typeof PLAYER_PROFILES;
 
@@ -137,6 +159,13 @@ export interface ProgressReport {
   readonly paintFullTicks: number;
   readonly paintedGain: Num;
   readonly paintedOutcomes: Readonly<Record<string, number>>;
+  /**
+   * Pièces gagnées « espérées » (progression-15-min §R3.2) après chaque tick : comme `earned`, mais chaque Grande lue compte
+   * son résultat espéré (net de la mise) au lieu de son résultat réel. Sans Grande lue, identique à `earned`.
+   */
+  readonly expectedEarned: Float64Array;
+  /** Les Grandes lues sur le socle, dans l'ordre (finies ou non). */
+  readonly grandes: readonly GrandeRecord[];
   /** Commandes remplies / parties (total, par identifiant), dont dorées remplies. */
   readonly ordersFilled: number;
   readonly ordersLeft: number;
@@ -146,6 +175,11 @@ export interface ProgressReport {
 /** Pièces gagnées entre deux ticks. */
 export function earnedBetween(r: ProgressReport, from: number, to: number): number {
   return r.earned[Math.min(to, r.ticks)]! - r.earned[Math.min(from, r.ticks)]!;
+}
+
+/** Pièces gagnées « espérées » entre deux ticks (la Grande lue compte son résultat espéré, §R3.2). */
+export function expectedBetween(r: ProgressReport, from: number, to: number): number {
+  return r.expectedEarned[Math.min(to, r.ticks)]! - r.expectedEarned[Math.min(from, r.ticks)]!;
 }
 
 /** Part du temps où le socle est vide entre deux ticks. */
@@ -195,6 +229,17 @@ const bestOf = (entry: OptimalEntry, slot: Slot): Num => {
   return open.gt(sell) ? open : sell;
 };
 
+/** Table de la stratégie qui joue (R3.2) : belles+ non peinte = règle de note ; ouvrir = aveugle ; sinon table optimale. */
+const BELLES_TABLE = noteRuleTable(BELLES_NOTE);
+const BLIND_TABLE = noteRuleTable(NOTES.length + 1);
+const BLIND_TABLE_PAINTED = noteRuleTable(NOTES.length + 1, PAINT.factor);
+
+function strategyTable(game: Game, policy: Policy, slot: Slot): OptimalEntry[][] {
+  if (policy === 'ouvrir') return game.painted ? BLIND_TABLE_PAINTED : BLIND_TABLE;
+  if (policy === 'belles+') return game.painted ? tableFor(null, true) : BELLES_TABLE;
+  return currentTable(game, slot);
+}
+
 function decide(
   game: Game,
   policy: Policy,
@@ -222,6 +267,26 @@ function decide(
 }
 
 /**
+ * Valeur de la poupée dans l'état courant pour la stratégie qui la joue (progression-15-min §R3.2, `V_S`) : la valeur de
+ * l'action que `decide` choisit, la suite étant jouée par la même stratégie sans nouvel outil. Vendre : le prix (couche 1
+ * d'une Grande : le prix payé) ; ouvrir sans contenu vu : valeur d'ouverture de la table de la stratégie ; ouvrir avec
+ * contenu vu : la valeur de ce contenu. Tout × l'échelle de la Grande.
+ */
+export function valueNow(
+  game: Game,
+  policy: Policy,
+  slot: Slot,
+  seen: ReturnType<typeof peekedContent>,
+): Num {
+  const table = strategyTable(game, policy, slot);
+  const { layer, note } = slot.doll;
+  const entry = table[layer - 1]![note - 1]!;
+  if (decide(game, policy, slot, seen) === 'sell') return sellOf(entry, slot);
+  if (seen === null) return openOf(entry, slot);
+  return contentValue(table, layer, seen, game.painted ? PAINT.factor : 1, slot.scale);
+}
+
+/**
  * Gain de peindre cette poupée maintenant (fiche peinture-doree.md §4) : valeur de la chaîne peinte moins valeur de la
  * chaîne non peinte, avec la commande active des deux côtés et, si la poupée a été regardée, son contenu connu.
  */
@@ -238,6 +303,148 @@ function paintGain(game: Game, slot: Slot, seen: ReturnType<typeof peekedContent
   const a = sellOf(ep, slot).gt(valuePlain) ? sellOf(ep, slot) : valuePlain;
   const b = sellOf(eg, slot).gt(valueGilded) ? sellOf(eg, slot) : valueGilded;
   return b.sub(a);
+}
+
+/** Ce dont les politiques d'outil ont besoin en plus de l'état du jeu. */
+export interface ToolContext {
+  readonly useTools: boolean;
+  readonly paintRule: PaintRule;
+  /** Poupées de suite arrivées avec le pot plein. */
+  readonly fullDolls: number;
+  /** Fenêtre de réserve en cours (R3.3) : une poupée normale ne reçoit jamais la dernière charge ni le dernier pot. */
+  readonly reserve: boolean;
+}
+
+/**
+ * Fenêtre de réserve (progression-15-min §R3.3) : du déblocage de la prochaine Grande (ou de son achat) à la 1re lecture
+ * de sa couche 1 sur le socle. `enabled` est faux si la Grande ne s'achète jamais (article exclu, aucun achat).
+ */
+export function grandeReserve(game: Game, grandesRead: number, enabled: boolean): boolean {
+  return enabled && (game.grande.bought > grandesRead || grandeOffer(game).unlocked);
+}
+
+/**
+ * Faut-il regarder cette poupée ? Gain de la charge au-dessus du seuil (0 si la loupe est pleine, sinon celui de la
+ * fiche). Dans la fenêtre de réserve, une poupée normale ne reçoit la charge que s'il en reste une autre.
+ */
+export function wantsPeek(game: Game, slot: Slot, ctx: ToolContext): boolean {
+  if (!ctx.useTools || !owns(game, LOUPE_ID) || game.loupe.charges <= 0) return false;
+  if (ctx.reserve && !isGrande(slot) && game.loupe.charges < 2) return false;
+  const { layer, note } = slot.doll;
+  if (layer > LOUPE.lastPeekLayer) return false;
+  // Une Grande : gain calculé à l'échelle (seuils en pièces inchangés, sans mise à l'échelle).
+  const gain = isGrande(slot)
+    ? peekGain(
+        tableFor(null, game.painted),
+        layer,
+        note,
+        game.painted ? PAINT.factor : 1,
+        slot.scale,
+        slot.outerPrice !== undefined && layer === 1 ? slot.outerPrice : undefined,
+      )
+    : (game.painted ? GAINS_PAINTED : GAINS)[layer - 1]![note - 1]!;
+  const full = game.loupe.charges >= loupeMax(game);
+  return full ? gain.gt(0) : gain.gte(PEEK_THRESHOLD);
+}
+
+/**
+ * Faut-il peindre cette poupée ? Le gain de peindre atteint le seuil (fiche peinture-doree.md §5). Dans la fenêtre de
+ * réserve, une poupée normale ne reçoit le pot que s'il en reste un autre.
+ */
+export function wantsPaint(
+  game: Game,
+  slot: Slot,
+  ctx: ToolContext,
+  seen: Content | null = peekedContent(game),
+): boolean {
+  if (!ctx.useTools || !canPaint(game)) return false;
+  if (ctx.reserve && !isGrande(slot) && game.paint.pots < 2) return false;
+  const { layer } = slot.doll;
+  const gain = paintGain(game, slot, seen);
+  if (ctx.paintRule === 'coeur') return layer === 5 && gain.gte(SIM_PROGRESS.paintHeartThreshold);
+  if (ctx.paintRule === 'c4') return layer === 4 && gain.gte(SIM_PROGRESS.paintGainThreshold);
+  const golden = game.orders.active?.order.painted === true;
+  const threshold = golden
+    ? SIM_PROGRESS.paintGainThresholdGolden
+    : ctx.fullDolls >= SIM_PROGRESS.paintFullDolls
+      ? SIM_PROGRESS.paintGainThresholdFull
+      : SIM_PROGRESS.paintGainThreshold;
+  return gain.gte(threshold);
+}
+
+/** Contenus possibles d'une poupée (celle de la Grande : montants × échelle) avec leur probabilité exacte. */
+function possibleContents(slot: Slot): { content: Content; p: number }[] {
+  const { layer, note } = slot.doll;
+  const odds = contentOdds(layer);
+  const list: { content: Content; p: number }[] = [];
+  if (odds.doll > 0) {
+    NOTES.forEach((spec, k) =>
+      list.push({
+        content: {
+          kind: 'doll',
+          doll: { layer: layer + 1, note: k + 1, content: { kind: 'empty' } },
+        },
+        p: odds.doll * spec.weight,
+      }),
+    );
+  }
+  const uniform = (kind: 'coins' | 'treasure', min: Num, max: Num, share: number): void => {
+    if (share <= 0) return;
+    const count = max.sub(min).add(1).toNumber();
+    for (let x = min; x.lte(max); x = x.add(1)) {
+      list.push({ content: { kind, amount: scaleAmount(x, slot.scale) }, p: share / count });
+    }
+  };
+  const coins = coinBounds(layer);
+  uniform('coins', coins.min, coins.max, odds.coins);
+  const treasure = treasureBounds();
+  uniform('treasure', treasure.min, treasure.max, odds.treasure);
+  if (odds.trap > 0) {
+    list.push({
+      content: { kind: 'trap', amount: scaledTrapFine(layer, note, slot.scale) },
+      p: odds.trap,
+    });
+  }
+  if (odds.empty > 0) list.push({ content: { kind: 'empty' }, p: odds.empty });
+  return list;
+}
+
+/**
+ * Espérance, sur ce que la loupe peut montrer, de la valeur de la poupée une fois regardée (§R3.2) : pour chaque contenu
+ * possible, la valeur de la stratégie (peinture comprise si elle voudrait peindre en le voyant). Sert à compter l'effet
+ * d'une charge pour son gain espéré, sans la chance de ce qu'elle a montré.
+ */
+export function expectedValueAfterPeek(
+  game: Game,
+  policy: Policy,
+  slot: Slot,
+  ctx: ToolContext,
+): Num {
+  const wasPainted = game.painted;
+  let total: Num = num(0);
+  for (const { content, p } of possibleContents(slot)) {
+    const paintIt = wantsPaint(game, slot, ctx, content);
+    game.painted = wasPainted || paintIt;
+    try {
+      total = total.add(valueNow(game, policy, slot, content).mul(p));
+    } finally {
+      game.painted = wasPainted;
+    }
+  }
+  return total;
+}
+
+/** Suivi d'une Grande lue (§R3.2) : accumulateur E de sa valeur espérée, et ce qu'on a posé dessus. */
+interface GrandeTrack {
+  readonly n: number;
+  readonly price: Num;
+  /** Pièces gagnées (argent + dépenses) quand la Grande a été lue : mise comprise dans les dépenses. */
+  readonly startEarned: Num;
+  value: Num;
+  real: Num;
+  finished: boolean;
+  painted: boolean;
+  peeked: boolean;
 }
 
 export function runProgress(options: ProgressOptions): ProgressReport {
@@ -268,6 +475,7 @@ export function runProgress(options: ProgressOptions): ProgressReport {
   const paintRule = options.paintRule ?? 'auto';
 
   const earned = new Float64Array(total + 1);
+  const expectedEarned = new Float64Array(total + 1);
   const idle = new Uint32Array(total + 1);
   const buys: { id: string; tick: number; dolls: number }[] = [];
   const unlocks: Record<string, number> = {};
@@ -300,6 +508,14 @@ export function runProgress(options: ProgressOptions): ProgressReport {
   let paintStartEarned: Num = num(0);
   let fullDolls = 0;
   const paintedOutcomes: Record<string, number> = {};
+
+  /** Grandes lues sur le socle, par numéro d'index (-n) ; `active` = celle qui est sur le socle. */
+  const tracks = new Map<number, GrandeTrack>();
+  let active: GrandeTrack | null = null;
+  /** Σ (net espéré − net réel) des Grandes finies, en Decimal ; `adjustNumber` = même valeur pour la série par tick. */
+  let adjust: Num = num(0);
+  let adjustNumber = 0;
+  const reserveOn = !exclude.has('grande') && options.noBuy !== true;
 
   let lastKey = '';
   let decided = true;
@@ -356,42 +572,6 @@ export function runProgress(options: ProgressOptions): ProgressReport {
     }
   };
 
-  /** Faut-il regarder cette poupée ? Gain de la charge au-dessus du seuil (0 si la loupe est pleine, sinon celui de la fiche). */
-  const wantsPeek = (slot: Slot): boolean => {
-    if (!useTools || !owns(game, LOUPE_ID) || game.loupe.charges <= 0) return false;
-    const { layer, note } = slot.doll;
-    if (layer > LOUPE.lastPeekLayer) return false;
-    // Une Grande : gain calculé à l'échelle (seuils en pièces inchangés, sans mise à l'échelle).
-    const gain = isGrande(slot)
-      ? peekGain(
-          tableFor(null, game.painted),
-          layer,
-          note,
-          game.painted ? PAINT.factor : 1,
-          slot.scale,
-          slot.outerPrice !== undefined && layer === 1 ? slot.outerPrice : undefined,
-        )
-      : (game.painted ? GAINS_PAINTED : GAINS)[layer - 1]![note - 1]!;
-    const full = game.loupe.charges >= loupeMax(game);
-    return full ? gain.gt(0) : gain.gte(PEEK_THRESHOLD);
-  };
-
-  /** Faut-il peindre cette poupée ? Le gain de peindre atteint le seuil (fiche peinture-doree.md §5). */
-  const wantsPaint = (slot: Slot): boolean => {
-    if (!useTools || !canPaint(game)) return false;
-    const { layer } = slot.doll;
-    const gain = paintGain(game, slot, peekedContent(game));
-    if (paintRule === 'coeur') return layer === 5 && gain.gte(SIM_PROGRESS.paintHeartThreshold);
-    if (paintRule === 'c4') return layer === 4 && gain.gte(SIM_PROGRESS.paintGainThreshold);
-    const golden = game.orders.active?.order.painted === true;
-    const threshold = golden
-      ? SIM_PROGRESS.paintGainThresholdGolden
-      : fullDolls >= SIM_PROGRESS.paintFullDolls
-        ? SIM_PROGRESS.paintGainThresholdFull
-        : SIM_PROGRESS.paintGainThreshold;
-    return gain.gte(threshold);
-  };
-
   for (let t = 1; t <= total; t++) {
     const wasPainted = game.painted;
     const before = game.phase;
@@ -430,6 +610,31 @@ export function runProgress(options: ProgressOptions): ProgressReport {
       // Fin de la chaîne d'une Grande : sa mise est rendue (elle est comptée dans ce qu'elle rapporte).
       spent = spent.sub(grandePrice(-before.slot.index));
       spentNumber = spent.toNumber();
+      const track = tracks.get(before.slot.index);
+      if (track !== undefined) {
+        track.real = game.money.add(spent).sub(track.startEarned);
+        track.finished = true;
+        adjust = adjust.add(track.value.sub(track.price).sub(track.real));
+        adjustNumber = adjust.toNumber();
+        if (active === track) active = null;
+      }
+    }
+
+    // Première lecture d'une Grande (sa couche 1, sur le socle) : E = valeur de la stratégie sur sa chaîne (§R3.2).
+    const onSocle = game.phase.kind === 'idle' ? null : game.phase.slot;
+    if (onSocle !== null && isGrande(onSocle) && !tracks.has(onSocle.index)) {
+      const track: GrandeTrack = {
+        n: -onSocle.index,
+        price: grandePrice(-onSocle.index),
+        startEarned: game.money.add(spent),
+        value: valueNow(game, options.policy, onSocle, null),
+        real: num(0),
+        finished: false,
+        painted: false,
+        peeked: false,
+      };
+      tracks.set(onSocle.index, track);
+      active = track;
     }
 
     if (wasPainted && !game.painted) {
@@ -498,13 +703,41 @@ export function runProgress(options: ProgressOptions): ProgressReport {
         // Outils : dès que la poupée est lisible depuis le délai minimal ; lire le résultat prend du temps.
         if (!looked && age >= readTicks) {
           looked = true;
-          if (wantsPeek(slot) && peek(game)) {
+          const track = isGrande(slot) ? tracks.get(slot.index) : undefined;
+          const valueBefore =
+            track === undefined ? null : valueNow(game, options.policy, slot, peekedContent(game));
+          const ctx: ToolContext = {
+            useTools,
+            paintRule,
+            fullDolls,
+            reserve: grandeReserve(game, tracks.size, reserveOn),
+          };
+          let peeked = false;
+          if (wantsPeek(game, slot, ctx) && peek(game)) {
             extra += toolTicks;
             peeks++;
+            peeked = true;
+            if (track !== undefined && valueBefore !== null) {
+              // Seuls les outils changent E, jamais les révélations : une charge compte pour son gain espéré (moyenne
+              // sur ce qu'elle peut montrer), pas pour la valeur de ce qu'elle a montré.
+              track.peeked = true;
+              track.value = track.value.add(
+                expectedValueAfterPeek(game, options.policy, slot, ctx).sub(valueBefore),
+              );
+            }
           }
-          if (wantsPaint(slot) && paint(game)) {
+          if (wantsPaint(game, slot, ctx) && paint(game)) {
             extra += toolTicks;
             paintStartEarned = game.money.add(spent);
+            if (track !== undefined && valueBefore !== null) {
+              track.painted = true;
+              // Regardée avant : la peinture est déjà dans l'espérance ci-dessus. Sinon : sa valeur, sans hasard.
+              if (!peeked) {
+                track.value = track.value.add(
+                  valueNow(game, options.policy, slot, peekedContent(game)).sub(valueBefore),
+                );
+              }
+            }
           }
         }
         if (age >= decisionTicks + extra) {
@@ -523,6 +756,16 @@ export function runProgress(options: ProgressOptions): ProgressReport {
     }
 
     earned[t] = game.money.toNumber() + spentNumber;
+    // Grande lue et pas finie : son net espéré remplace ce qu'elle a déjà rapporté (zéro en général).
+    expectedEarned[t] =
+      earned[t]! +
+      adjustNumber +
+      (active === null
+        ? 0
+        : active.value
+            .sub(active.price)
+            .sub(game.money.add(spent).sub(active.startEarned))
+            .toNumber());
     idle[t] = idle[t - 1]! + (game.phase.kind === 'idle' ? 1 : 0);
   }
 
@@ -557,6 +800,15 @@ export function runProgress(options: ProgressOptions): ProgressReport {
     paintFullTicks,
     paintedGain,
     paintedOutcomes,
+    expectedEarned,
+    grandes: [...tracks.values()].map((track) => ({
+      n: track.n,
+      expected: track.value.sub(track.price),
+      real: track.finished ? track.real : game.money.add(spent).sub(track.startEarned),
+      finished: track.finished,
+      painted: track.painted,
+      peeked: track.peeked,
+    })),
     ordersFilled: game.orders.filled,
     ordersLeft: game.orders.left,
     ordersById: game.orders.stats,

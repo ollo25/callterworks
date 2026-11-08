@@ -172,3 +172,11 @@ Une information non vérifiée n'a rien à faire ici : elle va dans « À vérif
 ## Fichiers temporaires des agents (2026-11-08, règle de l'utilisateur)
 
 - Les dossiers `.sbx/` et `.playwright-mcp/` ont été supprimés par l'utilisateur (vérifié : absents de `ls -a` à la racine le 2026-11-08). Règle : les agents mettent leurs copies de travail et fichiers temporaires dans le dossier temporaire du système, jamais dans le projet. `.sbx/` est ajouté à `.gitignore` et aux `ignores` de `eslint.config.js` par sécurité.
+
+## Étape 5, révision 3 (2026-11-08, développeur)
+
+- `npm run sim` dure ≈ 42 s avec 20 séries (mesuré avec `time`) ; `npm test` : 328 tests, `npx tsc --noEmit` et `npm run lint` sans erreur.
+- Plusieurs agents écrivent en même temps dans le dépôt : **ne jamais lancer `git stash`** (vérifié le 2026-11-08 : le `git stash pop` a échoué parce qu'un autre agent avait modifié `docs/journal/etape-05.md` entre-temps ; les fichiers ont dû être restaurés à la main). Pour comparer à l'ancien code, utiliser `git worktree` ou lire `git show HEAD:chemin`.
+- Les ports 5199 et 5201 étaient déjà pris par d'autres agents (netstat) : prendre un port libre à soi (5230 ici) avec `--strictPort`, et ne fermer que son propre PID.
+- Bulle « Dedans » après une vente (src/ui/hud.css `.hud .bubble`) : mesurée à 1280×800 (`getBoundingClientRect`) : avant x 770–1105, y 368–487, elle recouvrait la carte Objectif (x 996–1266, y 415–499) ; après (réglage `UI_BUBBLE.offsetX/topPercent` dans src/data/ui.ts) x 640–975, y 464–583 pour la plus large (« Très belle (35) »), sans recouvrement des cartes de la boutique (x ≥ 996).
+- Le tirage d'une Grande vue à la loupe pèse trop dans « pièces espérées » si E suit la valeur de ce que la loupe a montré : voir docs/journal/etape-05.md (Révision 3, développeur).

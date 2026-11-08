@@ -38,8 +38,8 @@ export const CAMERA = {
  */
 export const GRANDE_VISUAL = {
   scale: 1.6,
-  pedestal: { x: 1.3, z: -3.4, scale: 1 },
-  trophy: { x: -1.9, z: 0.2, step: -0.8, scale: 0.55, tilt: -1.35, gap: 0.55 },
+  pedestal: { x: 1.05, z: -3.4, scale: 0.9 },
+  trophy: { x: -2.1, z: -1.5, step: -1.6, scale: 0.65, tilt: -1.35, gap: 0.55 },
 } as const;
 
 /**

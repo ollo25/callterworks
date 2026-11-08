@@ -591,6 +591,92 @@ export const CUES = {
       },
     ],
   },
+  grandeBuy: {
+    family: 'feedback',
+    role: 'Achat de la Grande : l’achat en plus grave et plus ample (note montante lente + bois lourd + pile de jetons)',
+    maxVoices: 2,
+    tiers: [
+      {
+        minValue: 0,
+        gainDb: -2.5,
+        layers: [
+          { files: ['confirmation_001.ogg'], gainDb: 0, rate: 0.8, pitchJitter: 0.02 },
+          { files: WOOD_HEAVY, gainDb: -4, delay: 0.03, rate: 0.85, pitchJitter: 0.03 },
+          {
+            files: ['impactTin_medium_003.ogg'],
+            gainDb: -7,
+            delay: 0.06,
+            rate: 0.8,
+            pitchJitter: 0.03,
+          },
+          {
+            files: CHIPS_STACK,
+            gainDb: -9,
+            delay: 0.12,
+            pitchJitter: 0.05,
+            repeat: { count: 3, interval: 0.06, stepDb: -2 },
+          },
+        ],
+      },
+    ],
+  },
+  grandeOpen: {
+    family: 'action',
+    role: 'Ouverture de la Grande : l’ouverture normale en plus grave et plus ample (deux coups de bois lourds ralentis + grand souffle de carton)',
+    maxVoices: 2,
+    tiers: [
+      {
+        minValue: 0,
+        gainDb: -1.5,
+        layers: [
+          { files: WOOD_HEAVY, gainDb: 0, rate: 0.7, pitchJitter: 0.03 },
+          { files: WOOD_MEDIUM, gainDb: -3, delay: 0.07, rate: 0.6, pitchJitter: 0.03 },
+          {
+            files: ['cards-pack-open-1.ogg', 'cards-pack-open-2.ogg'],
+            gainDb: -5,
+            delay: 0.05,
+            rate: 0.7,
+            pitchJitter: 0.03,
+          },
+          {
+            files: ['impactMetal_medium_001.ogg'],
+            gainDb: -10,
+            delay: 0.1,
+            rate: 0.55,
+            pitchJitter: 0.03,
+          },
+        ],
+      },
+    ],
+  },
+  grandeReveal: {
+    family: 'rare',
+    role: 'Révélation dans la Grande (poupée × 96) : note qui monte, plaque et verre ralentis, jamais la cloche du trésor',
+    maxVoices: 2,
+    tiers: [
+      {
+        minValue: 0,
+        gainDb: 3,
+        layers: [
+          { files: ['confirmation_004.ogg'], gainDb: 0, rate: 0.85, pitchJitter: 0.02 },
+          {
+            files: ['impactPlate_medium_003.ogg'],
+            gainDb: -3,
+            delay: 0.03,
+            rate: 0.7,
+            pitchJitter: 0.03,
+          },
+          {
+            files: ['impactGlass_heavy_001.ogg'],
+            gainDb: -8,
+            delay: 0.1,
+            rate: 0.8,
+            pitchJitter: 0.02,
+          },
+        ],
+      },
+    ],
+  },
 } as const satisfies Record<string, CueDef>;
 
 export type CueName = keyof typeof CUES;

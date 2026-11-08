@@ -30,11 +30,13 @@ import { TICKS_PER_SECOND } from '../data/timing.ts';
 import {
   buyTick,
   earnedBetween,
+  expectedBetween,
   idleShareBetween,
   runProgress,
   runSeeds,
   type ProfileName,
   type ProgressReport,
+  type GrandeRecord,
   type Policy,
 } from './progress.ts';
 import type { RunReport } from './run.ts';
@@ -116,6 +118,10 @@ export function runSuite(seed: number = SIM.seed): Suite {
     make('marteleur', 'marteleur', 'ouvrir'),
     make('pose belles+', 'pose', 'belles+'),
     make('presse belles+', 'presse', 'belles+'),
+    make('pose sans grande', 'pose', 'optimale+', { exclude: [GRANDE_BUY_ID] }),
+    make('pose belles+ sans grande', 'pose', 'belles+', { exclude: [GRANDE_BUY_ID] }),
+    make('presse sans grande', 'presse', 'optimale+', { exclude: [GRANDE_BUY_ID] }),
+    make('presse belles+ sans grande', 'presse', 'belles+', { exclude: [GRANDE_BUY_ID] }),
     make('pose sans loupe', 'pose', 'optimale+', { exclude: LOUPE_ITEMS }),
     make('presse instantané', 'presse', 'optimale+', { instantWhenEmpty: true }),
     make('presse belles+ instantané', 'presse', 'belles+', { instantWhenEmpty: true }),
@@ -179,18 +185,24 @@ export function pressureAfterTapis(report: ProgressReport): {
   return { idle, gameSeconds, floor, excess: idle - floor };
 }
 
-function earnedAtEnd(series: Series): number[] {
-  return series.reports.map((r) => earnedBetween(r, 0, r.ticks));
+/** Pièces `reel`les (celles que le joueur voit) ou `espere`es (la Grande lue compte son résultat espéré, §R3.2). */
+type Kind = 'reel' | 'espere';
+const between = (kind: Kind, r: ProgressReport, from: number, to: number): number =>
+  kind === 'reel' ? earnedBetween(r, from, to) : expectedBetween(r, from, to);
+
+function earnedAtEnd(series: Series, kind: Kind = 'reel'): number[] {
+  return series.reports.map((r) => between(kind, r, 0, r.ticks));
 }
 
 /** Somme sur les graines des pièces gagnées entre deux ticks. */
-function sumEarned(series: Series, from: number, to: number): number {
-  return series.reports.reduce((s, r) => s + earnedBetween(r, from, to), 0);
+function sumEarned(series: Series, from: number, to: number, kind: Kind = 'reel'): number {
+  return series.reports.reduce((s, r) => s + between(kind, r, from, to), 0);
 }
 
 /**
- * M1 « marteler ne paie pas » (fiche progression-15-min §R1.3) : `reflechie` ≥ 1,5 × `marteler` à 15:00 (M1a) et dans
- * chacune des minutes 1 à 5 (M1b), `lent` ≥ 1,25 × `marteler` (M1c). Sommes sur les 100 graines.
+ * M1 « marteler ne paie pas » (fiche progression-15-min §R1.3) : `reflechie` ≥ `m1TotalMin` × `marteler` à 15:00 (M1a) et
+ * dans chacune des minutes 1 à `m1Minutes` (M1b, `m1MinuteMin`), `lent` ≥ `m1LentMin` × `marteler` (M1c). Seuils lus dans
+ * PROGRESS_CRITERIA. Sommes sur les 100 graines.
  */
 export function checkM1(suite: Suite): ProgressCriterion[] {
   const P = PROGRESS_CRITERIA;
@@ -209,12 +221,15 @@ export function checkM1(suite: Suite): ProgressCriterion[] {
     return { minute: k + 1, reflechie: r, marteler: m, ratio: r / m };
   });
   const ratioC = totalL / totalM;
+  // Impression seulement (§R3.2) : les mêmes rapports en pièces espérées.
+  const expectedA = sumEarned(reflechie, 0, end, 'espere') / sumEarned(marteler, 0, end, 'espere');
+  const expectedC = sumEarned(lent, 0, end, 'espere') / sumEarned(marteler, 0, end, 'espere');
   return [
     {
       id: 'M1a',
       title: `Marteler ne paie pas : pièces gagnées à 15:00, réfléchie ≥ ${P.m1TotalMin} × marteler (somme sur ${seeds} graines)`,
       ok: ratioA >= P.m1TotalMin,
-      detail: `réfléchie ${fmt(totalR, 0)} / marteler ${fmt(totalM, 0)} = ${fmt(ratioA, 3)}`,
+      detail: `réfléchie ${fmt(totalR, 0)} / marteler ${fmt(totalM, 0)} = ${fmt(ratioA, 3)} (en pièces espérées, sans seuil : ${fmt(expectedA, 3)})`,
     },
     {
       id: 'M1b',
@@ -231,7 +246,7 @@ export function checkM1(suite: Suite): ProgressCriterion[] {
       id: 'M1c',
       title: `Lecteur lent (${frDecimal(PLAYER_PROFILES.lent.decisionSeconds)} s) : pièces gagnées à 15:00, lent + optimale+ ≥ ${P.m1LentMin} × marteler`,
       ok: ratioC >= P.m1LentMin,
-      detail: `lent ${fmt(totalL, 0)} / marteler ${fmt(totalM, 0)} = ${fmt(ratioC, 3)}`,
+      detail: `lent ${fmt(totalL, 0)} / marteler ${fmt(totalM, 0)} = ${fmt(ratioC, 3)} (en pièces espérées, sans seuil : ${fmt(expectedC, 3)})`,
     },
   ];
 }
@@ -373,15 +388,18 @@ export function checkProgressCriteria(
   });
 
   // P5 : lire sert sur 15 minutes.
-  const ratio = (a: Series, b: Series): number => median(earnedAtEnd(a)) / median(earnedAtEnd(b));
+  const ratio = (a: Series, b: Series, kind: Kind = 'espere'): number =>
+    median(earnedAtEnd(a, kind)) / median(earnedAtEnd(b, kind));
   const poseRatio = ratio(pose, suite['pose belles+']!);
   const presseRatio = ratio(presse, suite['presse belles+']!);
   const okP5 = poseRatio >= P.readingPaysMin && presseRatio >= P.readingPaysMin;
+  const p5Text = (a: Series, b: Series): string =>
+    `${fmt(median(earnedAtEnd(a, 'espere')), 0)} / ${fmt(median(earnedAtEnd(b, 'espere')), 0)} = ${fmt(ratio(a, b), 3)}`;
   out.push({
     id: 'P5',
-    title: `Lire sert sur 15 min : pièces à 15:00, optimale+ ≥ ${P.readingPaysMin} × belles+ (médiane), posé et pressé`,
+    title: `Lire sert sur 15 min : pièces espérées à 15:00, optimale+ ≥ ${P.readingPaysMin} × belles+ (médiane), posé et pressé`,
     ok: okP5,
-    detail: `posé ${fmt(median(earnedAtEnd(pose)), 0)} / ${fmt(median(earnedAtEnd(suite['pose belles+']!)), 0)} = ${fmt(poseRatio, 3)} ; pressé ${fmt(median(earnedAtEnd(presse)), 0)} / ${fmt(median(earnedAtEnd(suite['presse belles+']!)), 0)} = ${fmt(presseRatio, 3)}`,
+    detail: `posé ${p5Text(pose, suite['pose belles+']!)} ; pressé ${p5Text(presse, suite['presse belles+']!)} (en pièces réelles, sans seuil : posé ${fmt(ratio(pose, suite['pose belles+']!, 'reel'), 3)}, pressé ${fmt(ratio(presse, suite['presse belles+']!, 'reel'), 3)})`,
   });
 
   // P8 : l'argent sert. À 15:00, `pose` médiane : argent en banque < prix de la prochaine Grande non achetée.
@@ -427,54 +445,58 @@ export function checkProgressCriteria(
   const toolGain = (
     without: Series,
     id: string,
+    kind: Kind = 'espere',
   ): { gain: number; withAvg: number; withoutAvg: number } => {
     let withSum = 0;
     let withoutSum = 0;
     pose.reports.forEach((r, k) => {
       const from = buyTick(r, id) ?? r.ticks;
-      withSum += earnedBetween(r, from, r.ticks);
-      withoutSum += earnedBetween(without.reports[k]!, from, r.ticks);
+      withSum += between(kind, r, from, r.ticks);
+      withoutSum += between(kind, without.reports[k]!, from, r.ticks);
     });
     const n = pose.reports.length;
     return { gain: withSum / withoutSum - 1, withAvg: withSum / n, withoutAvg: withoutSum / n };
   };
+  const tool = (
+    name: string,
+    id: string,
+    min: number,
+    without: Series,
+  ): {
+    name: string;
+    id: string;
+    min: number;
+    real: number;
+    gain: number;
+    withAvg: number;
+    withoutAvg: number;
+  } => ({
+    name,
+    id,
+    min,
+    real: toolGain(without, id, 'reel').gain,
+    ...toolGain(without, id),
+  });
   const gains6 = [
-    {
-      name: 'loupe',
-      id: LOUPE_ID,
-      min: P.loupeGainMin,
-      ...toolGain(suite['pose sans loupe']!, LOUPE_ID),
-    },
-    {
-      name: 'commandes',
-      id: ORDERS_ID,
-      min: P.ordersGainMin,
-      ...toolGain(suite['pose sans commandes']!, ORDERS_ID),
-    },
-    {
-      name: 'peinture',
-      id: PAINT_ID,
-      min: P.paintGainMin,
-      ...toolGain(suite['pose sans peinture']!, PAINT_ID),
-    },
-    {
-      name: 'commandes dorées',
-      id: GOLDEN_ORDERS_ID,
-      min: P.goldenGainMin,
-      ...toolGain(suite['pose sans dorées']!, GOLDEN_ORDERS_ID),
-    },
+    tool('loupe', LOUPE_ID, P.loupeGainMin, suite['pose sans loupe']!),
+    tool('commandes', ORDERS_ID, P.ordersGainMin, suite['pose sans commandes']!),
+    tool('peinture', PAINT_ID, P.paintGainMin, suite['pose sans peinture']!),
+    tool('commandes dorées', GOLDEN_ORDERS_ID, P.goldenGainMin, suite['pose sans dorées']!),
   ];
   out.push({
     id: 'P6',
-    title: `Chaque outil rapporte (optimale+ posé, de l'achat à 15:00, contre la même partie sans l'outil) : ${gains6.map((g) => `${g.name} ≥ +${fmt(g.min * 100, 0)} %`).join(', ')}`,
+    title: `Chaque outil rapporte (optimale+ posé, pièces espérées de l'achat à 15:00, contre la même partie sans l'outil) : ${gains6.map((g) => `${g.name} ≥ +${fmt(g.min * 100, 0)} %`).join(', ')}`,
     ok: gains6.every((g) => g.gain >= g.min),
     detail: gains6
       .map(
         (g) =>
-          `${g.name} ${g.gain >= 0 ? '+' : ''}${fmt(g.gain * 100, 1)} % (${fmt(g.withAvg, 0)} contre ${fmt(g.withoutAvg, 0)}) ${g.gain >= g.min ? 'OK' : 'ÉCHEC'}`,
+          `${g.name} ${g.gain >= 0 ? '+' : ''}${fmt(g.gain * 100, 1)} % (${fmt(g.withAvg, 0)} contre ${fmt(g.withoutAvg, 0)} ; en pièces réelles ${g.real >= 0 ? '+' : ''}${fmt(g.real * 100, 1)} %) ${g.gain >= g.min ? 'OK' : 'ÉCHEC'}`,
       )
       .join(' ; '),
   });
+
+  // Contrôle de la mesure en pièces espérées (§R3.4) : réel − espéré a une moyenne nulle sur toutes les Grandes finies.
+  out.push(checkExpectedBias(suite));
 
   // P7 : choix réels. L1 : loupe ; C1, C2 : commandes ; D1 : peinture.
   const gains = peekGainTable(optimalTable());
@@ -510,6 +532,94 @@ export function checkProgressCriteria(
         : `D1 ${okD1 ? 'OK' : 'ÉCHEC'} : gain de la peinture par poupée — au cœur ${fmt(d1.heart, 2)}, à la couche 4 ${fmt(d1.c4, 2)} (écart ${pct(d1.gap)}, ${d1.dolls} poupées par partie, ${d1.seeds} partie(s) de ${SIM_PROGRESS.paintVariantMinutes} min, 1 pot) ; pots utilisés par partie : cœur ${fmt(d1.heartUses, 0)}, couche 4 ${fmt(d1.c4Uses, 0)}`),
   });
   return out;
+}
+
+/** Toutes les Grandes lues de toutes les parties de la suite. */
+function allGrandes(suite: Suite): GrandeRecord[] {
+  return Object.values(suite).flatMap((series) => series.reports.flatMap((r) => r.grandes));
+}
+
+/**
+ * Contrôle de la mesure en pièces espérées (progression-15-min §R3.2 et §R3.4) : sur toutes les Grandes finies, la moyenne
+ * de (réel − espéré) doit être nulle à 2 erreurs-types près, sinon la mesure est biaisée (retour aux pièces réelles).
+ */
+export function checkExpectedBias(suite: Suite): ProgressCriterion {
+  const diffs = allGrandes(suite)
+    .filter((g) => g.finished)
+    .map((g) => g.real.sub(g.expected).toNumber());
+  const n = diffs.length;
+  const mean = diffs.reduce((a, b) => a + b, 0) / n;
+  const std = Math.sqrt(diffs.reduce((a, b) => a + (b - mean) ** 2, 0) / Math.max(1, n - 1));
+  const limit = (2 * std) / Math.sqrt(n);
+  return {
+    id: 'Contrôle R3',
+    title:
+      'Mesure en pièces espérées sans biais : sur toutes les Grandes finies, |moyenne de (réel − espéré)| ≤ 2 × écart-type / √n',
+    ok: n > 1 && Math.abs(mean) <= limit,
+    detail: `n = ${n} Grandes finies, moyenne ${fmt(mean, 1)}, écart-type ${fmt(std, 1)}, limite ${fmt(limit, 1)}`,
+  };
+}
+
+/** Part des Grandes d'une série (lues) sur lesquelles on a posé l'outil demandé. */
+function grandeShare(series: Series, pick: (g: GrandeRecord) => boolean): string {
+  const grandes = series.reports.flatMap((r) => r.grandes);
+  return grandes.length === 0
+    ? '—'
+    : `${pct(grandes.filter(pick).length / grandes.length)} de ${grandes.length}`;
+}
+
+/**
+ * Impressions de la Révision 3 (§R3.4), sans seuil : poupées posées, pièces réelles par poupée normale, minutes de
+ * déblocage et d'achat des outils, P5 en pièces réelles et sans Grande ; P6 en pièces réelles et espérées, part des
+ * Grandes peintes et regardées avec et sans l'outil.
+ */
+export function impressionLines(suite: Suite): string[] {
+  const lines: string[] = [];
+  const tools = [LOUPE_ID, ORDERS_ID, PAINT_ID, GOLDEN_ORDERS_ID];
+  const minutesCell = (values: number[]): string => clock(median(values.map(seconds)));
+  lines.push(
+    'P5, déblocage / achat des outils (médiane), poupées posées, pièces réelles par poupée normale :',
+  );
+  for (const label of ['pose', 'pose belles+', 'presse', 'presse belles+']) {
+    const s = suite[label]!;
+    const dolls = s.reports.map((r) => r.dollsPlaced);
+    const perDoll = s.reports.map((r) => {
+      const grandeNet = r.grandes.reduce((a, g) => (g.finished ? a.add(g.real) : a), num(0));
+      return (
+        (earnedBetween(r, 0, r.ticks) - grandeNet.toNumber()) /
+        Math.max(1, r.dollsPlaced - r.grandes.length)
+      );
+    });
+    const cells = tools.map(
+      (id) =>
+        `${id} ${minutesCell(s.reports.map((r) => r.unlocks[id] ?? Infinity))} / ${minutesCell(s.reports.map((r) => buyTick(r, id) ?? Infinity))}`,
+    );
+    lines.push(
+      `  ${label} : ${fmt(median(dolls), 0)} poupées posées, ${fmt(median(perDoll), 2)} pièces par poupée normale ; ${cells.join(' · ')}`,
+    );
+  }
+  const real = (a: string, b: string): number =>
+    median(earnedAtEnd(suite[a]!, 'reel')) / median(earnedAtEnd(suite[b]!, 'reel'));
+  lines.push(
+    `P5 en pièces réelles : posé ${fmt(real('pose', 'pose belles+'), 3)}, pressé ${fmt(real('presse', 'presse belles+'), 3)} ; sans Grande (aucune Grande achetée) : posé ${fmt(real('pose sans grande', 'pose belles+ sans grande'), 3)}, pressé ${fmt(real('presse sans grande', 'presse belles+ sans grande'), 3)}`,
+  );
+  const pose = suite['pose']!;
+  const specs: [string, string][] = [
+    ['loupe', 'pose sans loupe'],
+    ['commandes', 'pose sans commandes'],
+    ['peinture', 'pose sans peinture'],
+    ['commandes dorées', 'pose sans dorées'],
+  ];
+  lines.push(
+    "P6, part des Grandes regardées (loupe) ou peintes, avec et sans l'outil (pose, optimale+) :",
+  );
+  for (const [name, withoutLabel] of specs) {
+    const without = suite[withoutLabel]!;
+    lines.push(
+      `  ${name} : regardées ${grandeShare(pose, (g) => g.peeked)} avec contre ${grandeShare(without, (g) => g.peeked)} sans ; peintes ${grandeShare(pose, (g) => g.painted)} avec contre ${grandeShare(without, (g) => g.painted)} sans`,
+    );
+  }
+  return lines;
 }
 
 /** Une case (commande, note) du choix « livrer ou continuer ». */

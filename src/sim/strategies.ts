@@ -48,13 +48,15 @@ export interface TableOptions {
 }
 
 /**
- * Politique optimale par récurrence arrière, depuis src/data/ :
- * W(d, n) = max(prix(d, n), ouvrir(d, n)) ;
+ * Récurrence arrière commune aux tables : W(d, n) = valeur de la décision `rule` ;
  * ouvrir(d, n) = P_poupée × moyenne pondérée_n' W(d+1, n') + P_pièces × moyenne des pièces + P_trésor × moyenne du trésor
  * − P_piège × amende(d, n) (le vide vaut 0). L'amende est le prix de la poupée ouverte : la valeur d'ouverture dépend
- * de la note. Renvoie la table [couche − 1][note − 1].
+ * de la note. `rule` dit si l'on ouvre (vendre sinon) d'après la valeur d'ouverture, la valeur de vente et la note.
  */
-export function optimalTable(options: TableOptions = {}): OptimalEntry[][] {
+function buildTable(
+  options: TableOptions,
+  rule: (openValue: Num, sellValue: Num, note: number) => boolean,
+): OptimalEntry[][] {
   const factor = options.factor ?? 1;
   const order = options.order ?? null;
   const table: OptimalEntry[][] = [];
@@ -78,7 +80,7 @@ export function optimalTable(options: TableOptions = {}): OptimalEntry[][] {
       const deliver = order !== null && layer === order.layer && note >= order.minNote;
       const delivered = deliver ? roundHalfUp(price.mul(order.mult)) : price;
       const sellValue = delivered.gt(price) ? delivered : price;
-      const open = openValue.gt(sellValue);
+      const open = rule(openValue, sellValue, note);
       weighted = weighted.add(num(noteSpec.weight).mul(open ? openValue : sellValue));
       row.push({
         layer,
@@ -95,6 +97,20 @@ export function optimalTable(options: TableOptions = {}): OptimalEntry[][] {
     table[layer - 1] = row;
   }
   return table;
+}
+
+/** Politique optimale par récurrence arrière, depuis src/data/ : on ouvre si l'ouverture vaut plus que la vente. Renvoie la table [couche − 1][note − 1]. */
+export function optimalTable(options: TableOptions = {}): OptimalEntry[][] {
+  return buildTable(options, (openValue, sellValue) => openValue.gt(sellValue));
+}
+
+/**
+ * Table d'une règle de note fixe (sans commande) : on vend si la note vaut au moins `minNote`, sinon on ouvre, à toute
+ * couche. Même récurrence que `optimalTable`. `minNote` = NOTES.length + 1 : toujours ouvrir (valeur = `blindOpenValue`) ;
+ * `minNote` = 1 : toujours vendre (valeur = prix de vente). `factor` = chaîne peinte.
+ */
+export function noteRuleTable(minNote: number, factor = 1): OptimalEntry[][] {
+  return buildTable({ factor }, (_open, _sell, note) => note < minNote);
 }
 
 /** Facteur de seuil d'une case : valeur d'ouverture / valeur de base (on ouvre si le facteur de la note est plus bas). */

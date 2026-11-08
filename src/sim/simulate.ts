@@ -5,6 +5,7 @@ import { MAX_LAYER, NOTES, SIM, SIM_DEMO, SIM_PROGRESS } from '../data/balance.t
 import { checkCriteria } from './criteria.ts';
 import {
   checkProgressCriteria,
+  impressionLines,
   infoLines,
   m1Lines,
   runPaintVariants,
@@ -145,6 +146,7 @@ for (const line of m1Lines(suite)) console.log(line);
 console.log('');
 console.log('Pour information (sans seuil) :');
 for (const line of infoLines(suite)) console.log(`  ${line}`);
+for (const line of impressionLines(suite)) console.log(`  ${line}`);
 console.log('');
 console.log('Critères de progression :');
 let progressFailures = 0;

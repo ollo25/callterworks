@@ -178,6 +178,8 @@ export function createHud(
     '--fs-forgone': `${UI_SIZES.forgoneFont}px`,
     '--fs-treasure': `${UI_SIZES.treasureFont}px`,
     '--fs-bubble': `${UI_SIZES.bubbleFont}px`,
+    '--bubble-x': `${UI_BUBBLE.offsetX}px`,
+    '--bubble-top': `${UI_BUBBLE.topPercent}%`,
     '--fs-wait': `${UI_SIZES.waitFont}px`,
     '--fs-shop-name': `${UI_SIZES.shopNameFont}px`,
     '--fs-shop-effect': `${UI_SIZES.shopEffectFont}px`,
