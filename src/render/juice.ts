@@ -494,16 +494,26 @@ export function createJuice(
         counterV -= buy.counterDip * intensity.shake;
         addShock(time, { shake: buy.shake, punch: 0, sag: 0 });
         addFlash(time, palette.gold, buy.flash);
-        sparklesAt(buy.sparkles, x, TOP + dollHeight(1) * GRANDE_VISUAL.scale * 0.5, z, time);
-        dustAt(buy.dust, x, TOP + 0.05, z, time + buy.hopSeconds);
-        addShock(time + buy.hopSeconds, { shake: buy.shake * 0.6, punch: 0, sag: 0 });
+        sparklesAt(
+          buy.sparkles,
+          x,
+          TOP + dollHeight(1) * GRANDE_VISUAL.scale * buy.sparkleHeight,
+          z,
+          time,
+        );
+        dustAt(buy.dust, x, TOP + GRANDE_FEEL.groundLift, z, time + buy.hopSeconds);
+        addShock(time + buy.hopSeconds, {
+          shake: buy.shake * buy.landShakeShare,
+          punch: 0,
+          sag: 0,
+        });
         break;
       }
       case 'grandeLand': {
         // La Grande se pose sur le socle de jeu : secousse lourde, poussière autour du socle.
         const land = GRANDE_FEEL.arrive;
         addShock(time, { shake: land.shake, punch: land.punch, sag: 0 });
-        dustAt(land.dust, BOARD.pedestal.x, TOP + 0.05, 0.2, time);
+        dustAt(land.dust, BOARD.pedestal.x, TOP + GRANDE_FEEL.groundLift, land.dustDepth, time);
         break;
       }
       case 'grandeTrophy': {
@@ -516,8 +526,8 @@ export function createJuice(
         const z = GRANDE_VISUAL.pedestal.z + GRANDE_VISUAL.trophy.z;
         const landing = time + trophy.seconds;
         addShock(landing, { shake: trophy.shake, punch: 0, sag: 0 });
-        dustAt(trophy.dust, x, TOP + 0.05, z, landing);
-        sparklesAt(trophy.sparkles, x, TOP + 0.4, z, landing);
+        dustAt(trophy.dust, x, TOP + GRANDE_FEEL.groundLift, z, landing);
+        sparklesAt(trophy.sparkles, x, TOP + trophy.sparkleLift, z, landing);
         break;
       }
       case 'coinHit': {

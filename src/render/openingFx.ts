@@ -314,9 +314,6 @@ export function paintLook(age: number): {
 // Étape 5 : fonctions pures de la sensation de la Grande (achat, arrivée sur le socle de jeu, trophée).
 // ---------------------------------------------------------------------------------------------------------------
 
-/** Un ressort amorti est considéré au repos quand exp(−SETTLED) < 1 % de son amplitude (aucun calcul avec l'infini). */
-const SETTLED = 5;
-
 /** Courbe lente au départ, rapide au milieu, freinée à l'arrivée (cubique). */
 export function easeInOut(u: number): number {
   const x = clamp01(u);
@@ -343,7 +340,7 @@ export function grandeArrivePose(p: number): { travel: number; arc: number; roll
 /** Tassement de la Grande posée (part de la hauteur, négatif = étirement), `age` secondes après l'atterrissage. */
 export function grandeLandSquash(age: number): number {
   const { landSquash, landDecay, landHz } = GRANDE_FEEL.arrive;
-  if (age < 0 || age > SETTLED / landDecay) return 0;
+  if (age < 0 || age > GRANDE_FEEL.settled / landDecay) return 0;
   return landSquash * spring(age, landDecay, landHz);
 }
 
@@ -364,7 +361,7 @@ export function trophyPose(age: number): {
     scale: lerp(t.startScale, 1, moved),
     open: moved,
     squash:
-      age > t.seconds && age - t.seconds < SETTLED / t.landDecay
+      age > t.seconds && age - t.seconds < GRANDE_FEEL.settled / t.landDecay
         ? t.landSquash * spring(age - t.seconds, t.landDecay, t.landHz)
         : 0,
   };

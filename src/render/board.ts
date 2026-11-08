@@ -26,6 +26,7 @@ import {
   ANTICIPATION,
   COIN_FLIGHT,
   DELIVERY_FX,
+  GRANDE_FEEL,
   PAINT_FX,
   PEEK_FX,
   TRAP_FX,
@@ -893,10 +894,10 @@ export function createBoard(
         size * (1 - pose.squash),
         size * (1 + pose.squash * ANTICIPATION.squashWidth),
       );
-      half.lowerGroup.position.x = -trophy.gap * 0.5 * pose.open;
+      half.lowerGroup.position.x = -trophy.gap * GRANDE_FEEL.trophy.lowerSlide * pose.open;
       half.upperPivot.position.set(
-        trophy.gap * 0.7 * pose.open,
-        DOLL_CUT * (1 - 0.7 * pose.open),
+        trophy.gap * GRANDE_FEEL.trophy.upperSlide * pose.open,
+        DOLL_CUT * (1 - GRANDE_FEEL.trophy.upperSlide * pose.open),
         0,
       );
       half.upperPivot.rotation.z = trophy.tilt * pose.open;

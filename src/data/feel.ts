@@ -529,6 +529,10 @@ export const PURCHASE_FX = {
 // ---------------------------------------------------------------------------------------------------------------
 
 export const GRANDE_FEEL = {
+  /** Hauteur au-dessus du socle (unités de la scène) d'où part la poussière. */
+  groundLift: 0.05,
+  /** Un ressort amorti est considéré au repos quand exp(−settled) < 1 % de son amplitude. */
+  settled: 5,
   /**
    * Achat : le compteur plonge, la Grande fait un saut sur son socle (hauteur en hauteurs de poupée, durée en s), un
    * nuage de poussière et des étincelles or partent du socle, légère secousse et éclair or.
@@ -539,6 +543,9 @@ export const GRANDE_FEEL = {
     flash: 0.05,
     hop: 0.16,
     hopSeconds: 0.4,
+    /** Part de `shake` à l'atterrissage du saut, hauteur des étincelles (en hauteurs de poupée de la Grande). */
+    landShakeShare: 0.6,
+    sparkleHeight: 0.5,
     dust: { count: 10, size: 0.3, speed: 0.8, rise: 0.4, gravity: -0.2, life: 0.9 },
     sparkles: { count: 18, size: 0.1 },
   },
@@ -553,6 +560,8 @@ export const GRANDE_FEEL = {
     landSquash: 0.2,
     landDecay: 7,
     landHz: 2.2,
+    /** Profondeur (z) de la poussière au contact du socle de jeu. */
+    dustDepth: 0.2,
     shake: 0.08,
     punch: 0.04,
     dust: { count: 14, size: 0.32, speed: 0.9, rise: 0.4, gravity: -0.2, life: 1 },
@@ -635,6 +644,10 @@ export const GRANDE_FEEL = {
     landSquash: 0.18,
     landDecay: 8,
     landHz: 2.4,
+    /** Hauteur des étincelles au contact ; moitiés qui se rouvrent : part de `GRANDE_VISUAL.trophy.gap` (basse, haute). */
+    sparkleLift: 0.4,
+    lowerSlide: 0.5,
+    upperSlide: 0.7,
     shake: 0.04,
     dust: { count: 8, size: 0.22, speed: 0.6, rise: 0.3, gravity: -0.2, life: 0.8 },
     sparkles: { count: 12, size: 0.06 },
