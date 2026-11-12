@@ -1,22 +1,30 @@
 // État de la partie et règles : tapis, socle, feutre, vendre / ouvrir, animations comptées en ticks.
 // Pur : aucune dépendance au rendu. L'état est un objet simple (sérialisable), modifié par `step` et `perform`.
-import { DELIVERY, LOUPE, ORDERS, PAINT } from '../data/balance.ts';
+import { DELIVERY, LOUPE, ORDERS, PAINT, SHAKE } from '../data/balance.ts';
 import { DURATIONS, INPUT } from '../data/feel.ts';
 import {
   GOLDEN_ORDERS_ID,
-  GRANDE,
+  GRANDE_ID,
   LOUPE_ID,
+  nodeById,
   ORDERS_ID,
   PAINT_ID,
   PATIENT_ORDERS_ID,
-  SHOP,
-  SHOP_VISIBLE,
-  type ShopItem,
-} from '../data/shop.ts';
+  SHAKE_ID,
+  TWO_HANDS_ID,
+  TREE,
+  TREE_LIST_SIZE,
+  type NodeEffect,
+  type ObjectiveEvent,
+  type TreeNode,
+} from '../data/tree.ts';
 import { TICKS_PER_SECOND } from '../data/timing.ts';
 import { GESTURES, PAD, SOCLE } from '../data/workbench.ts';
 import {
   clampToFelt,
+  guardIndexOf,
+  guardPoint,
+  guardSlotAt,
   inFelt,
   keyStep,
   snapToTargets,
@@ -41,23 +49,28 @@ import {
   type Order,
   type OrdersState,
 } from './orders.ts';
+import { canBuyNode, nodeState, offeredNodes, type NodeState } from './tree.ts';
 
 export type Action = 'sell' | 'open';
 
 /**
- * Toute commande du joueur. Un choix (vendre, ouvrir) ; la loupe, la peinture, l'achat de l'article n° 1 à 3 de la boutique
- * ou celui de la Grande ; les flèches (vendre / ouvrir, ou déplacer la poupée saisie) ; la sélection (Tab, LB / RB) ;
- * la saisie au clavier (Entrée) ou à la manette (gâchette) ; et les gestes de la souris, de la manette (`push`).
- * Un clavier, une souris et une manette donnent la même suite de commandes pour le même geste (règle d'or 8).
+ * Toute commande du joueur. Un choix (vendre, ouvrir) ; la loupe, la peinture, secouer, garder ; l'achat du nœud n° 1 à 3
+ * de la liste de l'arbre, d'un nœud précis (`buy`) ou de la Grande ; les flèches (vendre / ouvrir, ou déplacer la poupée
+ * saisie) ; la sélection (Tab, LB / RB) ; la saisie au clavier (Entrée) ou à la manette (gâchette) ; et les gestes de la
+ * souris, de la manette (`push`). Un clavier, une souris et une manette donnent la même suite de commandes pour le même
+ * geste (règle d'or 8).
  */
 export type Command =
   | Action
   | 'peek'
   | 'paint'
+  | 'shake'
+  | 'keep'
   | 'buy1'
   | 'buy2'
   | 'buy3'
   | 'buyGrande'
+  | { readonly kind: 'buy'; readonly id: string }
   | 'left'
   | 'right'
   | 'up'
@@ -93,8 +106,9 @@ export interface Slot {
 }
 
 /**
- * Ce que fait la main (une seule animation à la fois). Un nouvel objet est créé à chaque changement de phase ; `elapsed`
- * (ticks) avance dans le même objet. `x`, `z` : où la poupée s'anime (le socle, ou sa place sur le feutre, ou le comptoir).
+ * Ce que fait une main (une seule animation par main : une main, ou deux avec « Deux mains », voir `Game.phase2`). Un
+ * nouvel objet est créé à chaque changement de phase ; `elapsed` (ticks) avance dans le même objet. `x`, `z` : où la poupée
+ * s'anime (le socle, ou sa place sur le feutre, ou le comptoir).
  */
 export type Phase =
   | { kind: 'idle' }
@@ -141,7 +155,13 @@ export interface Placed {
   painted: boolean;
   peeked: boolean;
   emerging: boolean;
+  /** Secouer (nœud R3) : tick où le geste finit (absent ou 0 = pas de geste en cours), et ce qu'on a entendu une fois fini. */
+  shakeUntil?: number;
+  shaken?: ShakeResult;
 }
+
+/** Ce que dit une poupée secouée : `sound` « ça sonne » (il y a quelque chose), `silence` (vide). */
+export type ShakeResult = 'sound' | 'silence';
 
 /**
  * Une poupée sur le tapis. Elle part au tick `departTick`, met `duration` ticks à venir ; arrivée au bout, si le socle est
@@ -179,6 +199,11 @@ export interface Game {
   money: Num;
   /** Numéro de la prochaine poupée à livrer sur le tapis. */
   nextIndex: number;
+  /**
+   * Poupées à rejouer avant `nextIndex` (après un chargement : celles qui étaient en route), dans l'ordre. `counted` : leur
+   * pose a déjà été comptée (poupées déjà posées, ou la n° 0) : elle ne l'est pas une 2e fois. Vide dans une partie neuve.
+   */
+  replay: ReplayEntry[];
   /** Poupées fermées posées sur l'établi (socle et feutre), dans l'ordre d'arrivée. */
   table: Placed[];
   /** Numéro de la prochaine `Placed`. */
@@ -187,8 +212,10 @@ export interface Game {
   belt: BeltDoll[];
   /** Tick du dernier départ du tapis (négatif au début : la 1re poupée est comptée partie A secondes avant son arrivée). */
   lastDepartTick: number;
-  /** La main : vente ou ouverture en cours (une seule animation à la fois). */
+  /** La main : vente ou ouverture en cours (une seule animation par main). */
   phase: Phase;
+  /** La 2e main (nœud M3 « Deux mains ») : une 2e animation en même temps que `phase`. Toujours `idle` sans M3. */
+  phase2: Phase;
   /** Ticks de logique exécutés. */
   tick: number;
   /** Poupée sélectionnée (`Placed.id`) ; null = la poupée par défaut (voir `targetPlaced`). Revient à null à la fin de chaque chaîne. */
@@ -197,12 +224,16 @@ export interface Game {
   grab: Grab | null;
   /** Appui retenu pendant la fenêtre de lecture d'une poupée qui sort de sa chaîne, joué quand l'ouverture est finie. */
   pending: Action | null;
+  /** `Placed.id` de la poupée à laquelle l'appui retenu est destiné (null = la première qui sort de sa chaîne). */
+  pendingFor: number | null;
   /** Dernier ordre refusé (« une main à la fois ») : tick et poupée visée, ou null. */
   lastRefusal: { tick: number; id: number } | null;
-  /** A (ticks) : durée du trajet et écart minimal entre deux départs. Change avec « Tapis rapide ». */
+  /** A (ticks) : durée du trajet et écart minimal entre deux départs. */
   beltInterval: number;
-  /** Identifiants (data/shop.ts) des articles achetés, dans l'ordre d'achat. */
+  /** Identifiants (data/tree.ts) des nœuds de l'arbre achetés, dans l'ordre d'achat. */
   purchased: string[];
+  /** Événements comptés pour les objectifs de l'arbre (regards à la loupe, commandes livrées), depuis le début de la partie. */
+  events: Record<ObjectiveEvent, number>;
   /** Loupe : charges restantes et poupées posées depuis la dernière recharge (ne compte pas quand elle est pleine). */
   loupe: { charges: number; counter: number };
   /** Vrai dès qu'un piège a été ouvert (la bulle d'aide du premier piège ne se montre qu'une fois). */
@@ -211,12 +242,12 @@ export interface Game {
   paint: { pots: number; counter: number; uses: number };
   /** Carnet de commandes (fiche commandes.md). */
   orders: OrdersState;
-  /** Poupées posées sur le socle depuis le tapis (la Grande comprise) : verrous de la boutique et de la Grande. */
+  /** Poupées posées sur le socle depuis le tapis (la Grande comprise) : recharges de la loupe et des pots, commandes, statistiques. */
   dollsPlaced: number;
   /** Ouvertures commencées depuis le début (l'étiquette d'aide « Double-clic ou Espace : ouvrir » disparaît au bout de quelques-unes). */
   opens: number;
-  /** La Grande (fiche la-grande.md) : nombre achetées, et `dollsPlaced` à l'achat de la dernière. */
-  grande: { bought: number; lastBuyDolls: number };
+  /** La Grande (fiche la-grande.md) : nombre achetées, et nombre dont la chaîne est finie (vendue ou ouverte jusqu'au bout). */
+  grande: { bought: number; finished: number };
   /** La chaîne de la poupée visée (`targetPlaced`, ou la main si rien n'est visé) est peinte. Lu et écrit sur cette poupée. */
   painted: boolean;
   /** Clé de la poupée visée si elle a été regardée à la loupe, sinon null. */
@@ -255,6 +286,11 @@ export function openingTimeline(kind: Content['kind']): OpeningTimeline {
   return { shake, split, reveal, tail, total: shake + split + reveal + tail };
 }
 
+/**
+ * Crée une partie. `owned` : nœuds donnés au départ (mesures du simulateur, tests) ; l'effet de ceux de l'arbre est appliqué
+ * sans payer ni vérifier les parents. Un identifiant qui n'est pas (encore) dans l'arbre, comme le carrefour C3a des clients
+ * patients, est simplement possédé : le core le lit par `owns`.
+ */
 export function createGame(seed: number, options: { owned?: readonly string[] } = {}): Game {
   const interval = ticksFor(DELIVERY.intervalSeconds);
   const firstTrip = ticksFor(DURATIONS.startDeliver);
@@ -262,6 +298,7 @@ export function createGame(seed: number, options: { owned?: readonly string[] } 
     seed,
     money: num(0),
     nextIndex: 1,
+    replay: [],
     table: [],
     nextId: 1,
     // La 1re poupée arrive vite (DURATIONS.startDeliver) ; elle est comptée partie A avant son arrivée, donc la 2e peut
@@ -279,20 +316,23 @@ export function createGame(seed: number, options: { owned?: readonly string[] } 
     ],
     lastDepartTick: firstTrip - interval,
     phase: { kind: 'idle' },
+    phase2: { kind: 'idle' },
     tick: 0,
     selected: null,
     grab: null,
     pending: null,
+    pendingFor: null,
     lastRefusal: null,
     beltInterval: interval,
     purchased: [],
+    events: { peek: 0, deliver: 0 },
     loupe: { charges: LOUPE.startCharges, counter: 0 },
     seenTrap: false,
     paint: { pots: 0, counter: 0, uses: 0 },
     orders: createOrdersState(),
     dollsPlaced: 0,
     opens: 0,
-    grande: { bought: 0, lastBuyDolls: 0 },
+    grande: { bought: 0, finished: 0 },
     get painted(): boolean {
       return focusPainted(this);
     },
@@ -304,11 +344,16 @@ export function createGame(seed: number, options: { owned?: readonly string[] } 
       return target !== null && target.peeked ? slotKey(target.slot) : null;
     },
   };
-  // Articles donnés au départ (mesures du simulateur) : même effet qu'un achat, sans le prix.
-  const given = SHOP.filter((item) => (options.owned ?? []).includes(item.id));
-  for (const item of given) game.purchased.push(item.id);
-  for (const item of given) applyItem(game, item);
+  // Nœuds donnés au départ (mesures du simulateur) : même effet qu'un achat, sans le prix.
+  for (const id of options.owned ?? []) if (!game.purchased.includes(id)) game.purchased.push(id);
+  for (const node of TREE.filter((n) => game.purchased.includes(n.id))) applyNode(game, node, true);
   return game;
+}
+
+/** Une poupée à rejouer après un chargement (voir `Game.replay`). */
+export interface ReplayEntry {
+  readonly index: number;
+  readonly counted: boolean;
 }
 
 /** Clé d'une poupée posée : numéro de livraison et couche (une poupée intérieure est une autre poupée). */
@@ -340,9 +385,15 @@ export function selectables(game: Game): Placed[] {
     .sort((a, b) => Number(atSocle(b)) - Number(atSocle(a)) || a.id - b.id);
 }
 
+/** Vrai si la poupée posée en `p` est au centre d'un coin de garde ouvert : elle ne compte plus dans la règle d'arrivée. */
+export function isGuarded(game: Game, p: Point): boolean {
+  return guardIndexOf(p, guardSlots(game)) >= 0;
+}
+
 /**
  * La poupée visée par vendre / ouvrir / loupe / peinture : la poupée sélectionnée si elle est encore posée ; sinon la
- * poupée qui sort de la chaîne en cours, sinon celle du socle, sinon (main libre) la plus ancienne du feutre.
+ * poupée qui sort de la chaîne en cours, sinon celle du socle, sinon (une main libre) la plus ancienne du feutre qui n'est
+ * pas gardée au coin.
  */
 export function targetPlaced(game: Game): Placed | null {
   const chosen = placedById(game, game.selected);
@@ -351,8 +402,8 @@ export function targetPlaced(game: Game): Placed | null {
   if (emerging !== undefined) return emerging;
   const socle = game.table.find((p) => atSocle(p));
   if (socle !== undefined) return socle;
-  if (game.phase.kind !== 'idle') return null;
-  return game.table[0] ?? null;
+  if (!handFree(game)) return null;
+  return game.table.find((p) => !isGuarded(game, p)) ?? null;
 }
 
 /** La poupée lisible : celle dont l'étiquette est affichée et que visent la loupe et la peinture. null si rien n'est posé. */
@@ -366,127 +417,148 @@ export function readAge(game: Game): number {
   return target === null ? 0 : game.tick - target.readTick;
 }
 
+/** Les mains qui s'animent (la 1re, puis la 2e avec « Deux mains »). */
+export function activePhases(game: Game): Exclude<Phase, { kind: 'idle' }>[] {
+  const out: Exclude<Phase, { kind: 'idle' }>[] = [];
+  if (game.phase.kind !== 'idle') out.push(game.phase);
+  if (game.phase2.kind !== 'idle') out.push(game.phase2);
+  return out;
+}
+
+/** Vrai si une main est libre : la 1re, ou la 2e si « Deux mains » est acheté. */
+export function handFree(game: Game): boolean {
+  return game.phase.kind === 'idle' || (hasTwoHands(game) && game.phase2.kind === 'idle');
+}
+
 function focusPainted(game: Game): boolean {
   const target = targetPlaced(game);
   if (target !== null) return target.painted;
-  const phase = game.phase;
-  return phase.kind === 'idle' ? false : phase.painted;
+  return activePhases(game)[0]?.painted ?? false;
 }
 
 function setFocusPainted(game: Game, value: boolean): void {
   const target = targetPlaced(game);
   if (target !== null) target.painted = value;
-  else if (game.phase.kind !== 'idle') game.phase.painted = value;
+  else {
+    const phase = activePhases(game)[0];
+    if (phase !== undefined) phase.painted = value;
+  }
 }
 
 /** Ce que la compatibilité des anciens tests appelait la phase du socle : `idle`, `choice` (une poupée est lisible), `selling`, `opening`. */
 export function kindOf(game: Game): 'idle' | 'choice' | 'selling' | 'opening' {
   if (game.phase.kind !== 'idle') return game.phase.kind;
-  return targetPlaced(game) === null ? 'idle' : 'choice';
+  if (targetPlaced(game) !== null) return 'choice';
+  return game.phase2.kind;
 }
 
 // ---------------------------------------------------------------------------------------------------------------
-// Boutique et loupe (fiches progression-15-min.md §2 et loupe.md §2).
+// Arbre de compétences, loupe, Grande (fiches arbre-de-competences.md §3 et §4, loupe.md §2, la-grande.md §2).
 // ---------------------------------------------------------------------------------------------------------------
 
 export function owns(game: Game, id: string): boolean {
   return game.purchased.includes(id);
 }
 
-/** Charges maximales de la loupe : celles de base, ou celles d'un palier acheté (le plus grand). */
+/** Les effets de ce type des nœuds possédés. */
+function ownedChanges<T extends NodeEffect['type']>(
+  game: Game,
+  type: T,
+): Extract<NodeEffect, { type: T }>[] {
+  const out: Extract<NodeEffect, { type: T }>[] = [];
+  for (const node of TREE) {
+    if (node.change.type === type && owns(game, node.id)) {
+      out.push(node.change as Extract<NodeEffect, { type: T }>);
+    }
+  }
+  return out;
+}
+
+/** Charges maximales de la loupe : celles de base, ou celles d'un nœud acheté (le plus grand). */
 export function loupeMax(game: Game): number {
   let max: number = LOUPE.max;
-  for (const item of SHOP) {
-    if (item.change.type === 'loupeMax' && owns(game, item.id))
-      max = Math.max(max, item.change.max);
-  }
+  for (const change of ownedChanges(game, 'loupeSack')) max = Math.max(max, change.max);
   return max;
 }
 
-/** Poupées posées entre deux recharges : celles de base, ou celles d'un palier acheté (le plus petit). */
+/** Poupées posées entre deux recharges : celles de base, ou celles d'un nœud acheté (le plus petit). */
 export function loupeRechargeDolls(game: Game): number {
   let dolls: number = LOUPE.rechargeDolls;
-  for (const item of SHOP) {
-    if (item.change.type === 'loupeRecharge' && owns(game, item.id)) {
-      dolls = Math.min(dolls, item.change.dolls);
-    }
-  }
+  for (const change of ownedChanges(game, 'loupeSack'))
+    dolls = Math.min(dolls, change.rechargeDolls);
   return dolls;
 }
 
-/** Les articles non achetés montrés dans la boutique (les `SHOP_VISIBLE` premiers de la liste). */
-export function visibleShop(game: Game): ShopItem[] {
-  return SHOP.filter((item) => !owns(game, item.id)).slice(0, SHOP_VISIBLE);
+/** Places de garde ouvertes : 0 sans M1, 1 avec M1, 2 avec M2 (le plus grand nombre des nœuds possédés). */
+export function guardSlots(game: Game): number {
+  let slots = 0;
+  for (const change of ownedChanges(game, 'guard')) slots = Math.max(slots, change.slots);
+  return slots;
 }
 
-export function canAfford(game: Game, item: ShopItem): boolean {
-  return game.money.gte(item.price);
+/** Vrai si « Deux mains » (M3) est acheté : deux animations en même temps, deux poupées fermées devant soi. */
+export function hasTwoHands(game: Game): boolean {
+  return owns(game, TWO_HANDS_ID);
 }
 
-/** Part (0 à 1) du chemin vers un déblocage : le plus avancé des deux, poupées posées et temps de jeu. */
-export function unlockProgress(game: Game, item: ShopItem): number {
-  const byDolls = item.unlockDolls > 0 ? game.dollsPlaced / item.unlockDolls : 1;
-  const bySeconds = item.unlockSeconds > 0 ? game.tick / ticksFor(item.unlockSeconds) : 1;
-  return Math.min(1, Math.max(byDolls, bySeconds));
+/**
+ * Les nœuds montrés dans la liste minimale : ceux qui sont proposés (parents possédés), sauf la Grande qui a sa carte, les
+ * moins chers d'abord, `TREE_LIST_SIZE` au plus. Le vrai panneau de l'arbre (étape 8b) les montrera tous.
+ */
+export function listedNodes(game: Game): TreeNode[] {
+  return offeredNodes(game)
+    .filter((node) => node.id !== GRANDE_ID)
+    .sort((a, b) => a.price - b.price)
+    .slice(0, TREE_LIST_SIZE);
 }
 
-/** Vrai si l'article est débloqué : `unlockDolls` poupées posées, ou `unlockSeconds` de jeu, le premier des deux. */
-export function isUnlocked(game: Game, item: ShopItem): boolean {
-  return game.dollsPlaced >= item.unlockDolls || game.tick >= ticksFor(item.unlockSeconds);
+/** État d'un nœud dans cette partie (voir core/tree.ts). */
+export function stateOf(game: Game, node: TreeNode): NodeState {
+  return nodeState(game, node);
 }
 
-/** Vrai si l'article est débloqué ET payable. */
-export function canBuy(game: Game, item: ShopItem): boolean {
-  return isUnlocked(game, item) && canAfford(game, item);
-}
-
-/** Achète l'article visible n° `position` (0 à 2) : prix retiré, effet appliqué. Faux si rien à acheter, verrouillé ou trop cher. */
-export function buy(game: Game, position: number): boolean {
-  const item = visibleShop(game)[position];
-  if (item === undefined || !canBuy(game, item)) return false;
-  game.money = subFloorZero(game.money, num(item.price));
-  game.purchased.push(item.id);
-  applyItem(game, item);
+/**
+ * Achète le nœud `id` : prix retiré, effet appliqué. Faux si le nœud n'existe pas, est déjà acheté, grisé par un carrefour,
+ * si un parent manque, si son objectif n'est pas rempli ou s'il est trop cher.
+ */
+export function buyNode(game: Game, id: string): boolean {
+  const node = nodeById(id);
+  if (node === undefined || !canBuyNode(game, node)) return false;
+  game.money = subFloorZero(game.money, num(node.price));
+  game.purchased.push(node.id);
+  applyNode(game, node, false);
   return true;
 }
 
-/** L'offre de la Grande suivante (fiche la-grande.md §2) : numéro, prix, échelle, déblocage et avancement (0 à 1). */
+/** Achète le nœud n° `position` (0, 1, 2…) de la liste minimale (`listedNodes`). Faux si rien à acheter. */
+export function buy(game: Game, position: number): boolean {
+  const node = listedNodes(game)[position];
+  return node !== undefined && buyNode(game, node.id);
+}
+
+/** L'offre de la Grande suivante (fiche la-grande.md §2) : numéro, prix, échelle, et si on peut l'acheter (argent mis à part). */
 export interface GrandeOffer {
   readonly n: number;
   readonly price: Num;
   readonly scale: Num;
-  /** Poupées posées à partir desquelles elle est offerte (le temps ne vaut que pour la première). */
-  readonly unlockDolls: number;
+  /**
+   * La 1re (n = 1) : le nœud A3 est proposé (ses parents sont possédés). Les suivantes : la précédente est finie (vendue ou
+   * ouverte jusqu'au bout), aucun compteur de poupées ni de temps.
+   */
   readonly unlocked: boolean;
-  readonly progress: number;
 }
 
 export function grandeOffer(game: Game): GrandeOffer {
   const n = game.grande.bought + 1;
-  const first = n === 1;
-  const unlockDolls = first
-    ? GRANDE.firstUnlockDolls
-    : game.grande.lastBuyDolls + GRANDE.everyDolls;
-  const baseDolls = first ? 0 : game.grande.lastBuyDolls;
-  const unlockSeconds = first ? GRANDE.firstUnlockSeconds : 0;
-  const byTime = first && game.tick >= ticksFor(unlockSeconds);
-  const unlocked = game.dollsPlaced >= unlockDolls || byTime;
-  return {
-    n,
-    price: grandePrice(n),
-    scale: grandeScale(n),
-    unlockDolls,
-    unlocked,
-    progress: unlocked
-      ? 1
-      : Math.min(
-          1,
-          Math.max(
-            (game.dollsPlaced - baseDolls) / (unlockDolls - baseDolls),
-            first ? game.tick / ticksFor(unlockSeconds) : 0,
-          ),
-        ),
-  };
+  const node = nodeById(GRANDE_ID);
+  const first =
+    node !== undefined &&
+    (owns(game, GRANDE_ID) ||
+      nodeState(game, node) === 'poor' ||
+      nodeState(game, node) === 'available');
+  const unlocked =
+    n === 1 ? first : owns(game, GRANDE_ID) && game.grande.finished >= game.grande.bought;
+  return { n, price: grandePrice(n), scale: grandeScale(n), unlocked };
 }
 
 /** Vrai si la Grande offerte est débloquée et payable. */
@@ -497,22 +569,28 @@ export function canBuyGrande(game: Game): boolean {
 
 /**
  * Achète la Grande offerte : prix retiré, chaîne tirée à part, placée en TÊTE du tapis (la prochaine posée : elle glisse de
- * son socle au socle de jeu dès que celui-ci est libre). Faux si verrouillée ou trop chère.
+ * son socle au socle de jeu dès que celui-ci est libre). La 1re s'achète par le nœud A3 (même prix). Faux si verrouillée ou
+ * trop chère.
  */
 export function buyGrande(game: Game): boolean {
   if (!canBuyGrande(game)) return false;
   const offer = grandeOffer(game);
+  if (!owns(game, GRANDE_ID)) return buyNode(game, GRANDE_ID);
   game.money = subFloorZero(game.money, offer.price);
-  game.grande.bought = offer.n;
-  game.grande.lastBuyDolls = game.dollsPlaced;
-  // Devant les poupées du tapis, mais derrière une poupée qui est déjà en train de glisser sur le socle.
+  launchGrande(game, offer.n);
+  return true;
+}
+
+/** Pose la Grande n° `n` en tête du tapis, derrière une poupée qui est déjà en train de glisser sur le socle. */
+function launchGrande(game: Game, n: number): void {
+  game.grande.bought = n;
   const at = (game.belt[0]?.glide ?? 0) > 0 ? 1 : 0;
   game.belt.splice(at, 0, {
     slot: {
-      index: -offer.n,
-      doll: drawGrande(game.seed, offer.n),
-      scale: offer.scale,
-      outerPrice: offer.price,
+      index: -n,
+      doll: drawGrande(game.seed, n),
+      scale: grandeScale(n),
+      outerPrice: grandePrice(n),
     },
     duration: 0,
     ticks: 0,
@@ -520,7 +598,6 @@ export function buyGrande(game: Game): boolean {
     glide: 0,
     glideTotal: ticksFor(DURATIONS.deliver),
   });
-  return true;
 }
 
 /** Vrai si cette poupée est (une couche de) une Grande. */
@@ -535,11 +612,14 @@ export function innerSlot(slot: Slot, doll: Doll): Slot {
     : { index: slot.index, doll, scale: slot.scale };
 }
 
-/** Effet immédiat d'un article qui vient d'être ajouté à `purchased`. */
-function applyItem(game: Game, item: ShopItem): void {
-  const change = item.change;
-  if (change.type === 'beltInterval') {
-    game.beltInterval = Math.min(game.beltInterval, ticksFor(change.seconds));
+/**
+ * Effet immédiat d'un nœud qui vient d'être ajouté à `purchased`. `given` : donné au départ, sans payer (la première Grande
+ * n'est alors pas livrée).
+ */
+function applyNode(game: Game, node: TreeNode, given: boolean): void {
+  const change = node.change;
+  if (change.type === 'grande') {
+    if (!given) launchGrande(game, 1);
   } else if (change.type === 'tool' && change.tool === 'peinture') {
     game.paint.pots = Math.min(paintMax(game), Math.max(game.paint.pots, PAINT.startPots));
   } else if (change.type === 'tool' && change.tool === 'carnet') {
@@ -566,6 +646,7 @@ export function peek(game: Game): boolean {
   const target = targetPlaced(game)!;
   game.loupe.charges--;
   target.peeked = true;
+  game.events.peek++;
   return true;
 }
 
@@ -579,11 +660,79 @@ export function peekedContent(game: Game): Content | null {
 /** Pots de peinture au maximum : celui de base, ou celui d'un palier acheté (le plus grand). */
 export function paintMax(game: Game): number {
   let max: number = PAINT.max;
-  for (const item of SHOP) {
-    if (item.change.type === 'paintMax' && owns(game, item.id))
-      max = Math.max(max, item.change.max);
-  }
+  for (const change of ownedChanges(game, 'paintMax')) max = Math.max(max, change.max);
   return max;
+}
+
+/** Poupée en train d'être secouée (le geste dure `SHAKE.seconds`). */
+export function isShaking(game: Game, placed: Placed): boolean {
+  return placed.shakeUntil !== undefined && placed.shakeUntil > game.tick;
+}
+
+/**
+ * Vrai si secouer est possible maintenant (nœud R3) : une poupée visée, lisible depuis 0,25 s, couches 1 à 4 (le cœur ne se
+ * secoue pas), pas une Grande, pas déjà secouée ni en train de l'être.
+ */
+export function canShake(game: Game): boolean {
+  if (!owns(game, SHAKE_ID)) return false;
+  const target = targetPlaced(game);
+  if (target === null || isGrande(target.slot) || target.slot.doll.layer > LOUPE.lastPeekLayer) {
+    return false;
+  }
+  if (game.tick - target.readTick < ticksFor(INPUT.minReadSeconds)) return false;
+  return target.shaken === undefined && !isShaking(game, target);
+}
+
+/**
+ * Secoue la poupée visée : le geste dure `SHAKE.seconds` (elle ne se vend ni ne s'ouvre pendant ce temps), puis elle
+ * « sonne » ou fait « silence » (vide). Aucune phase ne change : on peut secouer pendant qu'une autre poupée s'anime.
+ */
+export function shake(game: Game): boolean {
+  if (!canShake(game)) return false;
+  const target = targetPlaced(game)!;
+  target.shakeUntil = game.tick + ticksFor(SHAKE.seconds);
+  return true;
+}
+
+/** Ce que la poupée visée a dit une fois secouée, ou null (pas secouée, ou geste en cours). */
+export function shakeResult(game: Game): ShakeResult | null {
+  return targetPlaced(game)?.shaken ?? null;
+}
+
+/** Les gestes finis disent leur résultat : « ça sonne » sauf si la poupée est vide. */
+function resolveShakes(game: Game): void {
+  for (const p of game.table) {
+    if (p.shakeUntil !== undefined && p.shaken === undefined && p.shakeUntil <= game.tick) {
+      p.shaken = p.slot.doll.content.kind === 'empty' ? 'silence' : 'sound';
+    }
+  }
+}
+
+/**
+ * Garde la poupée visée au coin de garde libre le plus proche (touche R, bouton Y ; nœud M1) : elle ne compte plus dans la
+ * règle d'arrivée, n'est plus visée par défaut, et se reprend en la sélectionnant. Faux sans coin libre.
+ */
+export function keep(game: Game): boolean {
+  const slots = guardSlots(game);
+  const target = targetPlaced(game);
+  if (slots === 0 || game.grab !== null || target === null || target.emerging) return false;
+  let best = -1;
+  let bestDistance = Infinity;
+  for (let i = 0; i < slots; i++) {
+    const centre = guardPoint(i);
+    if (game.table.some((p) => p !== target && p.x === centre.x && p.z === centre.z)) continue;
+    const distance = Math.hypot(target.x - centre.x, target.z - centre.z);
+    if (distance < bestDistance) {
+      best = i;
+      bestDistance = distance;
+    }
+  }
+  if (best < 0) return false;
+  const centre = guardPoint(best);
+  target.x = centre.x;
+  target.z = centre.z;
+  game.selected = null;
+  return true;
 }
 
 /** Tire la prochaine commande du carnet (numéro `orders.count`). */
@@ -603,6 +752,7 @@ function endOrder(game: Game, outcome: 'filled' | 'left'): void {
   const stats = (game.orders.stats[active.order.id] ??= { filled: 0, left: 0 });
   stats[outcome]++;
   game.orders[outcome]++;
+  if (outcome === 'filled') game.events.deliver++;
   game.orders.active = null;
   game.orders.gap = ORDERS.gap;
 }
@@ -771,9 +921,10 @@ function begin(game: Game, placed: Placed, action: Action): void {
   if (at >= 0) game.table.splice(at, 1);
   if (game.selected === placed.id) game.selected = null;
   const { slot, x, z, painted } = placed;
+  const hand = game.phase.kind === 'idle' ? 'phase' : 'phase2';
   if (action === 'sell') {
     const delivery = matchingOrderFor(game, slot, painted);
-    game.phase = {
+    game[hand] = {
       kind: 'selling',
       slot,
       x,
@@ -788,7 +939,7 @@ function begin(game: Game, placed: Placed, action: Action): void {
     if (delivery !== null) endOrder(game, 'filled');
   } else {
     game.opens++;
-    game.phase = {
+    game[hand] = {
       kind: 'opening',
       slot,
       x,
@@ -819,20 +970,22 @@ function refuse(game: Game, target: Placed): ActResult {
  */
 export function act(game: Game, action: Action): ActResult {
   if (game.grab !== null) return 'ignored'; // en mode saisie, les touches vendre / ouvrir ne font rien
-  const phase = game.phase;
   const target = targetPlaced(game);
   if (target !== null) {
     if (game.tick - target.readTick < ticksFor(INPUT.minReadSeconds)) return 'ignored';
+    if (isShaking(game, target)) return 'ignored'; // la poupée est dans les mains, on la secoue
     if (target.emerging) {
       game.pending = action;
+      game.pendingFor = target.id;
       return 'held';
     }
-    if (phase.kind !== 'idle') return refuse(game, target);
+    if (!handFree(game)) return refuse(game, target);
     begin(game, target, action);
     return 'executed';
   }
-  if (phase.kind !== 'idle' && isRushable(phase) && !phase.rushed) {
-    phase.rushed = true;
+  const rushable = activePhases(game).find((phase) => isRushable(phase) && !phase.rushed);
+  if (rushable !== undefined) {
+    rushable.rushed = true;
     return 'rushed';
   }
   return 'ignored';
@@ -887,7 +1040,7 @@ function aimGrab(game: Game, x: number, z: number): void {
   grab.rawX = x;
   grab.rawZ = z;
   grab.outside = !inFelt({ x, z });
-  const q = snapToTargets(clampToFelt({ x, z }));
+  const q = snapToTargets(clampToFelt({ x, z }), guardSlots(game));
   placed.x = q.x;
   placed.z = q.z;
 }
@@ -922,8 +1075,7 @@ export function cancelGrab(game: Game): boolean {
 /** Vrai si une autre poupée tient le socle (posée, en train de s'animer, ou en train d'y glisser). */
 function socleTaken(game: Game, except: Placed | null): boolean {
   if (game.table.some((p) => p !== except && atSocle(p))) return true;
-  const phase = game.phase;
-  if (phase.kind !== 'idle' && atSocle(phase)) return true;
+  if (activePhases(game).some((phase) => atSocle(phase))) return true;
   if (game.grab !== null && (except === null || game.grab.id !== except.id)) {
     if (atSocle({ x: game.grab.fromX, z: game.grab.fromZ })) return true;
   }
@@ -949,7 +1101,18 @@ export function dropGrab(game: Game): boolean {
     restore();
     return false;
   }
-  const spot = spotAt({ x: placed.x, z: placed.z });
+  const spot = spotAt({ x: placed.x, z: placed.z }, guardSlots(game));
+  if (spot === 'guard') {
+    const centre = guardPoint(guardSlotAt({ x: placed.x, z: placed.z }, guardSlots(game)));
+    if (game.table.some((p) => p !== placed && p.x === centre.x && p.z === centre.z)) {
+      restore(); // le coin est pris
+      return false;
+    }
+    placed.x = centre.x;
+    placed.z = centre.z;
+    game.selected = null; // gardée : la sélection revient à la poupée du socle
+    return true;
+  }
   if (spot === 'counter') {
     game.selected = placed.id;
     if (act(game, 'sell') === 'executed') return true;
@@ -1003,6 +1166,9 @@ export function perform(game: Game, command: Command): void {
           game.grab.vz = command.z;
         }
         return;
+      case 'buy':
+        buyNode(game, command.id);
+        return;
     }
   }
   switch (command) {
@@ -1049,6 +1215,12 @@ export function perform(game: Game, command: Command): void {
     case 'paint':
       paint(game);
       return;
+    case 'shake':
+      shake(game);
+      return;
+    case 'keep':
+      keep(game);
+      return;
     case 'buy1':
       buy(game, 0);
       return;
@@ -1088,22 +1260,38 @@ function emerge(game: Game, phase: Extract<Phase, { kind: 'opening' }>, content:
   });
 }
 
+/** Libère la main de cette phase (la 1re ou la 2e). */
+function release(game: Game, phase: Exclude<Phase, { kind: 'idle' }>): void {
+  if (game.phase === phase) game.phase = { kind: 'idle' };
+  else if (game.phase2 === phase) game.phase2 = { kind: 'idle' };
+}
+
+/** La chaîne d'une Grande est finie (vendue, ou ouverte sans poupée dedans) : la suivante peut être offerte. */
+function endGrandeChain(game: Game, slot: Slot): void {
+  if (isGrande(slot)) game.grande.finished++;
+}
+
 function finishPhase(game: Game, phase: Exclude<Phase, { kind: 'idle' }>): void {
   switch (phase.kind) {
     case 'selling':
       game.money = game.money.add(phase.gain);
       game.selected = null; // fin de chaîne : la sélection revient à la poupée du socle
-      game.phase = { kind: 'idle' };
+      release(game, phase);
+      endGrandeChain(game, phase.slot);
       return;
     case 'opening': {
       const content = phase.slot.doll.content;
       if (content.kind === 'doll') {
-        game.phase = { kind: 'idle' };
-        const inner = game.table.find((p) => p.emerging);
+        release(game, phase);
+        const inner = game.table.find((p) => p.emerging && p.slot.index === phase.slot.index);
         if (inner === undefined) return;
         inner.emerging = false;
-        const held = game.pending;
-        game.pending = null;
+        const mine = game.pendingFor === null || game.pendingFor === inner.id;
+        const held = mine ? game.pending : null;
+        if (held !== null) {
+          game.pending = null;
+          game.pendingFor = null;
+        }
         if (held !== null) begin(game, inner, held);
         return;
       }
@@ -1114,7 +1302,8 @@ function finishPhase(game: Game, phase: Exclude<Phase, { kind: 'idle' }>): void 
         game.seenTrap = true; // l'amende a déjà été retirée à la révélation
       }
       game.selected = null; // fin de chaîne
-      game.phase = { kind: 'idle' };
+      release(game, phase);
+      endGrandeChain(game, phase.slot);
       return;
     }
   }
@@ -1126,23 +1315,29 @@ function finishPhase(game: Game, phase: Exclude<Phase, { kind: 'idle' }>): void 
  */
 export function closedAhead(game: Game): number {
   let count = 0;
-  for (const p of game.table) if (!isGrande(p.slot)) count++;
+  for (const p of game.table) if (!isGrande(p.slot) && !isGuarded(game, p)) count++;
   for (const b of game.belt) if (!isGrande(b.slot)) count++;
-  const phase = game.phase;
-  if (
-    phase.kind === 'opening' &&
-    !isGrande(phase.slot) &&
-    phase.slot.doll.content.kind === 'doll' &&
-    phase.elapsed < revealStartTick()
-  ) {
-    count++;
+  for (const phase of activePhases(game)) {
+    if (
+      phase.kind === 'opening' &&
+      !isGrande(phase.slot) &&
+      phase.slot.doll.content.kind === 'doll' &&
+      phase.elapsed < revealStartTick()
+    ) {
+      count++;
+    }
   }
   return count;
 }
 
-/** Vrai quand l'établi est vide : la main est libre et il ne reste aucune poupée fermée devant soi (critère 7'). */
+/** Poupées fermées devant soi au plus quand la suivante part : 1, ou 2 avec « Deux mains » (fiche §2.4). */
+export function maxClosedAhead(game: Game): number {
+  return hasTwoHands(game) ? DELIVERY.twoHandsClosedAhead : DELIVERY.maxClosedAhead;
+}
+
+/** Vrai quand l'établi est vide : les mains sont libres et il ne reste aucune poupée fermée devant soi (critère 7'). */
 export function benchEmpty(game: Game): boolean {
-  return game.phase.kind === 'idle' && closedAhead(game) === 0;
+  return activePhases(game).length === 0 && closedAhead(game) === 0;
 }
 
 /** Ticks avant que l'écart minimal avec le départ précédent soit écoulé (0 = écoulé). */
@@ -1157,14 +1352,15 @@ export function departWait(game: Game): number {
 export function heldByFelt(game: Game): boolean {
   return (
     departWait(game) === 0 &&
-    closedAhead(game) > DELIVERY.maxClosedAhead &&
-    game.table.some((p) => !isGrande(p.slot) && !p.emerging && !atSocle(p))
+    closedAhead(game) > maxClosedAhead(game) &&
+    game.table.some((p) => !isGrande(p.slot) && !p.emerging && !atSocle(p) && !isGuarded(game, p))
   );
 }
 
 /** Une poupée normale part du début du tapis. */
 function depart(game: Game): void {
-  const index = game.nextIndex++;
+  const queued = game.replay.shift();
+  const index = queued === undefined ? game.nextIndex++ : queued.index;
   game.belt.push({
     slot: { index, doll: drawDoll(game.seed, index) },
     duration: game.beltInterval,
@@ -1172,6 +1368,7 @@ function depart(game: Game): void {
     waited: false,
     glide: 0,
     glideTotal: ticksFor(DELIVERY.glideSeconds),
+    ...(queued?.counted === true ? { uncounted: true } : {}),
   });
   game.lastDepartTick = game.tick;
 }
@@ -1208,31 +1405,35 @@ function advanceBelt(game: Game): void {
       } else head.waited = true;
     }
   }
-  if (departWait(game) === 0 && closedAhead(game) <= DELIVERY.maxClosedAhead) depart(game);
+  if (departWait(game) === 0 && closedAhead(game) <= maxClosedAhead(game)) depart(game);
 }
 
 /** Un tick de logique (1 / TICKS_PER_SECOND seconde). */
 export function step(game: Game): void {
   game.tick++;
-  const phase = game.phase;
-  if (phase.kind !== 'idle') {
-    const before = phase.elapsed;
-    phase.elapsed += phaseRate(phase);
-    // La poupée intérieure d'une ouverture devient lisible au début de la révélation.
-    const reveal = revealStartTick();
-    if (phase.kind === 'opening' && before < reveal && phase.elapsed >= reveal) {
-      const content = phase.slot.doll.content;
-      if (content.kind === 'doll') emerge(game, phase, content);
-      if (content.kind === 'trap') {
-        // Le core connaît la perte réelle à la révélation : on la retire et on la mémorise (l'interface l'affiche).
-        phase.loss = trapLoss(game.money, content.amount);
-        game.money = subFloorZero(game.money, phase.loss);
-      }
-    }
-    if (phase.elapsed >= phase.duration) finishPhase(game, phase);
-  }
+  for (const hand of ['phase', 'phase2'] as const) stepHand(game, game[hand]);
+  resolveShakes(game);
   advanceGrab(game);
   advanceBelt(game);
+}
+
+/** Avance d'un tick l'animation d'une main (si elle s'anime). */
+function stepHand(game: Game, phase: Phase): void {
+  if (phase.kind === 'idle') return;
+  const before = phase.elapsed;
+  phase.elapsed += phaseRate(phase);
+  // La poupée intérieure d'une ouverture devient lisible au début de la révélation.
+  const reveal = revealStartTick();
+  if (phase.kind === 'opening' && before < reveal && phase.elapsed >= reveal) {
+    const content = phase.slot.doll.content;
+    if (content.kind === 'doll') emerge(game, phase, content);
+    if (content.kind === 'trap') {
+      // Le core connaît la perte réelle à la révélation : on la retire et on la mémorise (l'interface l'affiche).
+      phase.loss = trapLoss(game.money, content.amount);
+      game.money = subFloorZero(game.money, phase.loss);
+    }
+  }
+  if (phase.elapsed >= phase.duration) finishPhase(game, phase);
 }
 
 /**

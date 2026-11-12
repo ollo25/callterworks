@@ -27,6 +27,20 @@ export const COUNTER = {
 } as const;
 
 /**
+ * Les coins de garde (nœuds M1 et M2) : zones au bord du feutre où l'on pose une poupée pour la garder. Une poupée posée
+ * dans le rayon de la zone s'y centre (aimant) et ne compte plus dans la règle d'arrivée. `slots` : centres, dans l'ordre
+ * d'ouverture (M1 ouvre le 1er, M2 le 2e).
+ */
+export const GUARD = {
+  radius: 0.55,
+  magnetRadius: 0.85,
+  slots: [
+    { x: -1.3, z: -1.45 },
+    { x: -1.3, z: 1.65 },
+  ],
+} as const;
+
+/**
  * Gestes (fiche §2.3). `dragThresholdPx` : un maintien suivi d'un déplacement de plus de ce nombre de pixels est un
  * déplacement, en dessous c'est un clic. `doubleClickMs` : écart maximal entre deux clics sur la même poupée pour
  * ouvrir. `keyStepDivisions` : une flèche en mode saisie déplace la poupée de 1 / ce nombre du feutre.
@@ -52,6 +66,10 @@ export const PAD = {
     peek: 12,
     paint: 13,
     grande: 15,
+    /** Bouton Y : garder la poupée visée au coin de garde libre le plus proche. */
+    keep: 3,
+    /** Gâchette gauche : secouer la poupée visée. */
+    shake: 6,
   },
   axes: { stickX: 0, stickY: 1 },
   /** Un bouton « analogique » (gâchette) compte comme appuyé au-delà de cette valeur. */

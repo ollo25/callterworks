@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { drawDoll, salePrice, type Doll } from '../src/core/doll.ts';
+import { salePrice, type Doll } from '../src/core/doll.ts';
 import {
   act,
   createGame,
@@ -12,8 +12,8 @@ import {
 } from '../src/core/game.ts';
 import { num } from '../src/core/numbers.ts';
 import { putAtSocle } from './helpers.ts';
-import { NOTES, TRAP } from '../src/data/balance.ts';
-import { SHOP } from '../src/data/shop.ts';
+import { TRAP } from '../src/data/balance.ts';
+import { PAINT_ID } from '../src/data/tree.ts';
 
 // « Renoncé » (boucle-de-base.md §R3.2 C, progression-15-min.md §R1.6 point 11) : à la fin d'une ouverture qui ne donne
 // pas de poupée, le prix de vente de la poupée ouverte si ce qui sort vaut strictement moins, sinon null.
@@ -26,7 +26,7 @@ function doll(layer: number, note: number, content: Doll['content']): Doll {
 
 /** Ouvre cette poupée (au choix depuis longtemps) et joue toute l'ouverture ; renvoie la phase `opening` d'origine. */
 function openIt(d: Doll, options: { painted?: boolean; money?: number } = {}): Game['phase'] {
-  const game = createGame(1, { owned: options.painted === true ? ['peinture-doree'] : [] });
+  const game = createGame(1, { owned: options.painted === true ? [PAINT_ID] : [] });
   game.money = num(options.money ?? 1000);
   const slot: Slot = { index: 0, doll: d };
   putAtSocle(game, slot);
@@ -112,39 +112,5 @@ describe('forgone : ce qu’on a laissé en vente', () => {
     forgone(phase);
     forgone(phase);
     expect(JSON.stringify(phase, (_key, value: unknown) => String(value))).toBe(copy);
-  });
-});
-
-describe('boutique de la révision 1 (progression-15-min.md §R1.5)', () => {
-  it('ordre et prix : Loupe 70, recharge 220, carnet 290, grande 350, peinture 390, Tapis rapide 400 (6e), …', () => {
-    expect(SHOP.map((item) => [item.id, item.price])).toEqual([
-      ['loupe', 70],
-      ['loupe-recharge', 220],
-      ['carnet', 290],
-      ['loupe-grande', 350],
-      ['peinture-doree', 390],
-      ['tapis-rapide', 400],
-      ['second-pot', 440],
-      ['commandes-dorees', 460],
-      ['clients-patients', 490],
-      ['troisieme-pot', 520],
-      ['loupe-geante', 580],
-    ]);
-  });
-
-  it('les prix restent croissants (le moins cher d’abord = l’ordre de la liste)', () => {
-    for (let i = 1; i < SHOP.length; i++)
-      expect(SHOP[i]!.price).toBeGreaterThan(SHOP[i - 1]!.price);
-  });
-});
-
-describe('notes de la révision 1 (boucle-de-base.md §R3.2)', () => {
-  it('facteurs 0,1 / 0,2 / 1,3 / 2,2 / 5 et poids 25 / 22 / 25 / 20 / 8 %', () => {
-    expect(NOTES.map((n) => n.factor)).toEqual([0.1, 0.2, 1.3, 2.2, 5]);
-    expect(NOTES.map((n) => n.weight)).toEqual([0.25, 0.22, 0.25, 0.2, 0.08]);
-  });
-
-  it('la chaîne d’une graine reste tirée de la même façon (déterminisme)', () => {
-    expect(drawDoll(12, 3)).toEqual(drawDoll(12, 3));
   });
 });

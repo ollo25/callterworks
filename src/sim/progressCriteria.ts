@@ -1,6 +1,7 @@
-// Critères P0 à P7 de la progression (fiche docs/mecaniques/progression-15-min.md §6.4) et suite de parties qui les mesure.
-// 4b : tous les critères sont évalués (loupe, carnet, peinture, commandes dorées). « non évalué » reste possible
-// pour D1 quand les parties de comparaison de la peinture ne sont pas fournies.
+// Critères de la progression (fiche docs/mecaniques/arbre-de-competences.md §10, étape 8) et suite de parties qui les mesure :
+// P1, P2' (écart entre nœuds façon de jouer), Ch1 (fenêtre de choix), P3, M1 (a à d), M2, A0 et A1 (règle d'arrivée), D2 (Deux
+// mains), S1 (secouer), G1 (la Grande), Contrôle R3, P7 (loupe, commandes, peinture). Les critères P5, P6, P8 et G2 de la boutique
+// sont supprimés (P6' et P8' arrivent à l'étape 9). « non évalué » reste possible pour D1 et D2 quand les parties de comparaison manquent.
 import { grandePrice, grandeScale } from '../core/doll.ts';
 import { num, roundHalfUp, type Num } from '../core/numbers.ts';
 import {
@@ -15,16 +16,7 @@ import {
   SIM_PROGRESS,
   type PlayerProfile,
 } from '../data/balance.ts';
-import {
-  GOLDEN_ORDERS_ID,
-  GRANDE,
-  LOUPE_ID,
-  ORDERS_ID,
-  PATIENT_ORDERS_ID,
-  PAINT_ID,
-  SECOND_POT_ID,
-  SHOP,
-} from '../data/shop.ts';
+import { GRANDE, GRANDE_ID, GUARD_ID, PAINT_ID, TREE, TWO_HANDS_ID } from '../data/tree.ts';
 import { frDecimal } from '../data/texts.ts';
 import { TICKS_PER_SECOND } from '../data/timing.ts';
 import {
@@ -38,6 +30,7 @@ import {
   type ProgressReport,
   type GrandeRecord,
   type Policy,
+  type BuyPolicy,
 } from './progress.ts';
 import type { RunReport } from './run.ts';
 import {
@@ -47,6 +40,7 @@ import {
   noteOnlyNames,
   optimalTable,
   peekGainTable,
+  shakeGainTable,
 } from './strategies.ts';
 
 export interface ProgressCriterion {
@@ -67,13 +61,14 @@ export interface Series {
 
 export type Suite = Record<string, Series>;
 
-/** Articles retirés ensemble pour la mesure « sans cet outil » (l'outil et ce qui n'a de sens qu'avec lui). */
-export const LOUPE_ITEMS = [LOUPE_ID, 'loupe-recharge', 'loupe-grande'] as const;
-export const ORDER_ITEMS = [ORDERS_ID, GOLDEN_ORDERS_ID, PATIENT_ORDERS_ID] as const;
-export const PAINT_ITEMS = [PAINT_ID, SECOND_POT_ID, GOLDEN_ORDERS_ID] as const;
-/** Identifiant de la Grande dans la liste des achats d'une partie (`ProgressReport.buys`). */
-export const GRANDE_BUY_ID = 'grande';
-export const NOVELTIES = [LOUPE_ID, ORDERS_ID, PAINT_ID, GOLDEN_ORDERS_ID, GRANDE_BUY_ID] as const;
+/** Identifiant de la 1re Grande dans la liste des achats d'une partie (`ProgressReport.buys`) : le nœud A3 ; les suivantes sont `grande`. */
+export const GRANDE_BUY_ID = GRANDE_ID;
+/** Identifiant des Grandes suivantes dans la liste des achats : une Grande offerte à la fin de la précédente, hors de l'arbre. */
+export const LATER_GRANDE_ID = 'grande';
+/** Les nœuds « façon de jouer » (tous sauf les chiffres N) : ils comptent pour P2'. */
+export const NOVELTIES: readonly string[] = TREE.filter((node) => node.nature !== 'N').map(
+  (node) => node.id,
+);
 
 const TICKS_MIN = TICKS_PER_SECOND * 60;
 
@@ -88,7 +83,8 @@ export function worst(values: number[]): number {
   return values.reduce((a, b) => (b > a ? b : a), -Infinity);
 }
 
-/** Série de l'impression A1 : le marteleur qui déplace chaque poupée sur le feutre avant de l'ouvrir. */
+/** Séries de l'impression A1 : le marteleur sans Deux mains, et le même qui déplace chaque poupée sur le feutre avant de l'ouvrir. */
+export const A1_BASE = 'marteleur sans deux mains';
 export const A1_MOVED = 'marteleur déplace';
 
 /** Étiquettes des séries de M1 (fiche §R1.3) : 100 graines chacune. */
@@ -97,14 +93,28 @@ export const M1_MARTELER = 'M1 marteler';
 export const M1_LENT = 'M1 lent';
 export const M1_BELLES = 'M1 réfléchie belles+';
 
-/** Lance toutes les séries utilisées par les critères (20 graines chacune, 100 pour M1). */
-export function runSuite(seed: number = SIM.seed): Suite {
+/** Étiquettes des séries « branche d'abord » (information, sans seuil). */
+export const BRANCH_SERIES = ['regard', 'mains', 'clients', 'audace'] as const;
+export const branchLabel = (branch: (typeof BRANCH_SERIES)[number]): string =>
+  `pose, ${branch} d'abord`;
+
+/**
+ * Lance les séries utilisées par les critères (20 graines chacune, 100 pour M1). `only` : ne lance que ces séries (option
+ * `--only` du simulateur).
+ */
+export function runSuite(seed: number = SIM.seed, only?: readonly string[]): Suite {
   const make = (
     label: string,
     profile: ProfileName,
     policy: Policy,
-    extra: { exclude?: readonly string[]; moveAll?: boolean; seeds?: number } = {},
-  ): Series => {
+    extra: {
+      exclude?: readonly string[];
+      moveAll?: boolean;
+      seeds?: number;
+      buyPolicy?: BuyPolicy;
+    } = {},
+  ): Series | null => {
+    if (only !== undefined && !only.includes(label)) return null;
     const { seeds, ...options } = extra;
     return {
       label,
@@ -114,28 +124,47 @@ export function runSuite(seed: number = SIM.seed): Suite {
     };
   };
   const m1 = { seeds: SIM_PROGRESS.m1Seeds };
-  const series: Series[] = [
+  const noHands = { exclude: [TWO_HANDS_ID] };
+  const series = [
     make('pose', 'pose', 'optimale+'),
     make('lent', 'lent', 'optimale+'),
     make('presse', 'presse', 'optimale+'),
     make('marteleur', 'marteleur', 'ouvrir'),
-    make('pose belles+', 'pose', 'belles+'),
-    make('presse belles+', 'presse', 'belles+'),
-    make('pose sans grande', 'pose', 'optimale+', { exclude: [GRANDE_BUY_ID] }),
-    make('pose belles+ sans grande', 'pose', 'belles+', { exclude: [GRANDE_BUY_ID] }),
-    make('presse sans grande', 'presse', 'optimale+', { exclude: [GRANDE_BUY_ID] }),
-    make('presse belles+ sans grande', 'presse', 'belles+', { exclude: [GRANDE_BUY_ID] }),
-    make('pose sans loupe', 'pose', 'optimale+', { exclude: LOUPE_ITEMS }),
-    make(A1_MOVED, 'marteleur', 'ouvrir', { moveAll: true }),
-    make('pose sans commandes', 'pose', 'optimale+', { exclude: ORDER_ITEMS }),
-    make('pose sans peinture', 'pose', 'optimale+', { exclude: PAINT_ITEMS }),
-    make('pose sans dorées', 'pose', 'optimale+', { exclude: [GOLDEN_ORDERS_ID] }),
+    make(A1_BASE, 'marteleur', 'ouvrir', noHands),
+    make(A1_MOVED, 'marteleur', 'ouvrir', { ...noHands, moveAll: true }),
+    ...BRANCH_SERIES.map((branche) =>
+      make(branchLabel(branche), 'pose', 'optimale+', { buyPolicy: { branche } }),
+    ),
     make(M1_REFLECHIE, 'reflechie', 'optimale+', m1),
     make(M1_MARTELER, 'marteleur', 'ouvrir', m1),
     make(M1_LENT, 'lent', 'optimale+', m1),
     make(M1_BELLES, 'reflechie', 'belles+', m1),
-  ];
+  ].filter((s): s is Series => s !== null);
   return Object.fromEntries(series.map((s) => [s.label, s]));
+}
+
+/** Parties de D2 (Deux mains) : le même joueur avec et sans le nœud M3, aucun achat, pour mesurer sa cadence. */
+export interface TwoHandsRuns {
+  readonly reflechie: { readonly without: ProgressReport[]; readonly with: ProgressReport[] };
+  readonly marteleur: { readonly without: ProgressReport[]; readonly with: ProgressReport[] };
+}
+
+export function runTwoHands(seed: number = SIM.seed): TwoHandsRuns {
+  const { minutes, seeds } = SIM_PROGRESS.d2;
+  const each = (profile: ProfileName, policy: Policy, owned: readonly string[]): ProgressReport[] =>
+    Array.from({ length: seeds }, (_, k) =>
+      runProgress({ seed: seed + k, profile, policy, minutes, noBuy: true, owned }),
+    );
+  return {
+    reflechie: {
+      without: each('reflechie', 'optimale+', [GUARD_ID]),
+      with: each('reflechie', 'optimale+', [GUARD_ID, TWO_HANDS_ID]),
+    },
+    marteleur: {
+      without: each('marteleur', 'ouvrir', [GUARD_ID]),
+      with: each('marteleur', 'ouvrir', [GUARD_ID, TWO_HANDS_ID]),
+    },
+  };
 }
 
 /**
@@ -145,7 +174,7 @@ export function runSuite(seed: number = SIM.seed): Suite {
 export function buyGaps(report: ProgressReport, withGrande = false): number[] {
   const ticks = [
     0,
-    ...report.buys.filter((b) => withGrande || b.id !== GRANDE_BUY_ID).map((b) => b.tick),
+    ...report.buys.filter((b) => withGrande || b.id !== LATER_GRANDE_ID).map((b) => b.tick),
   ];
   const gaps: number[] = [];
   for (let i = 1; i < ticks.length; i++) gaps.push(ticks[i]! - ticks[i - 1]!);
@@ -162,10 +191,6 @@ const clock = (s: number): string =>
 type Kind = 'reel' | 'espere';
 const between = (kind: Kind, r: ProgressReport, from: number, to: number): number =>
   kind === 'reel' ? earnedBetween(r, from, to) : expectedBetween(r, from, to);
-
-function earnedAtEnd(series: Series, kind: Kind = 'reel'): number[] {
-  return series.reports.map((r) => between(kind, r, 0, r.ticks));
-}
 
 /** Somme sur les graines des pièces gagnées entre deux ticks. */
 function sumEarned(series: Series, from: number, to: number, kind: Kind = 'reel'): number {
@@ -194,13 +219,19 @@ export function checkM1(suite: Suite): ProgressCriterion[] {
     return { minute: k + 1, reflechie: r, marteler: m, ratio: r / m };
   });
   const ratioC = totalL / totalM;
+  const sliceTicks = P.m1SliceMinutes * TICKS_MIN;
+  const slices = Array.from({ length: Math.floor(end / sliceTicks) }, (_, k) => {
+    const r = sumEarned(reflechie, k * sliceTicks, (k + 1) * sliceTicks);
+    const m = sumEarned(marteler, k * sliceTicks, (k + 1) * sliceTicks);
+    return { from: k * P.m1SliceMinutes, reflechie: r, marteler: m, ratio: r / m };
+  });
   // Impression seulement (§R3.2) : les mêmes rapports en pièces espérées.
   const expectedA = sumEarned(reflechie, 0, end, 'espere') / sumEarned(marteler, 0, end, 'espere');
   const expectedC = sumEarned(lent, 0, end, 'espere') / sumEarned(marteler, 0, end, 'espere');
   return [
     {
       id: 'M1a',
-      title: `Marteler ne paie pas : pièces gagnées à 15:00, réfléchie ≥ ${P.m1TotalMin} × marteler (somme sur ${seeds} graines)`,
+      title: `Marteler ne paie pas : pièces gagnées à ${SIM_PROGRESS.minutes}:00, réfléchie ≥ ${P.m1TotalMin} × marteler (somme sur ${seeds} graines)`,
       ok: ratioA >= P.m1TotalMin,
       detail: `réfléchie ${fmt(totalR, 0)} / marteler ${fmt(totalM, 0)} = ${fmt(ratioA, 3)} (en pièces espérées, sans seuil : ${fmt(expectedA, 3)})`,
     },
@@ -216,8 +247,19 @@ export function checkM1(suite: Suite): ProgressCriterion[] {
         .join(' ; '),
     },
     {
+      id: 'M1d',
+      title: `Marteler ne paie pas, tranche par tranche : de 0 à ${SIM_PROGRESS.minutes}:00, dans chaque tranche de ${P.m1SliceMinutes} min, réfléchie ≥ ${P.m1MinuteMin} × marteler (même politique d'achat)`,
+      ok: slices.every((s) => s.ratio >= P.m1MinuteMin),
+      detail: slices
+        .map(
+          (s) =>
+            `min ${s.from}–${s.from + P.m1SliceMinutes} : ${fmt(s.reflechie, 0)} / ${fmt(s.marteler, 0)} = ${fmt(s.ratio, 3)} ${s.ratio >= P.m1MinuteMin ? 'OK' : 'ÉCHEC'}`,
+        )
+        .join(' ; '),
+    },
+    {
       id: 'M1c',
-      title: `Lecteur lent (${frDecimal(PLAYER_PROFILES.lent.decisionSeconds)} s) : pièces gagnées à 15:00, lent + optimale+ ≥ ${P.m1LentMin} × marteler`,
+      title: `Lecteur lent (${frDecimal(PLAYER_PROFILES.lent.decisionSeconds)} s) : pièces gagnées à ${SIM_PROGRESS.minutes}:00, lent + optimale+ ≥ ${P.m1LentMin} × marteler`,
       ok: ratioC >= P.m1LentMin,
       detail: `lent ${fmt(totalL, 0)} / marteler ${fmt(totalM, 0)} = ${fmt(ratioC, 3)} (en pièces espérées, sans seuil : ${fmt(expectedC, 3)})`,
     },
@@ -262,14 +304,16 @@ export function checkProgressCriteria(
   suite: Suite,
   variants?: PaintVariants,
   baseReports?: Record<string, RunReport>,
+  hands?: TwoHandsRuns,
 ): ProgressCriterion[] {
-  const out: ProgressCriterion[] = [...checkM1(suite)];
+  const out: ProgressCriterion[] = suite[M1_REFLECHIE] === undefined ? [] : [...checkM1(suite)];
   if (baseReports !== undefined) out.push(checkM2(baseReports));
   const P = PROGRESS_CRITERIA;
   const pose = suite['pose']!;
   const lent = suite['lent']!;
   const presse = suite['presse']!;
   const marteleur = suite['marteleur']!;
+  const end = `${SIM_PROGRESS.minutes}:00`;
 
   // P1 : premier achat.
   const first = (s: Series): number[] => s.reports.map((r) => seconds(r.buys[0]?.tick ?? Infinity));
@@ -286,17 +330,8 @@ export function checkProgressCriteria(
     detail: `posé : médiane ${fmt(median(poseFirst))} s, pire ${fmt(worst(poseFirst))} s ; lent : médiane ${fmt(median(lentFirst))} s, pire ${fmt(worst(lentFirst))} s`,
   });
 
-  // P2 : nouveautés (instants 0, Loupe, Carnet, Peinture, Commandes dorées, 1re Grande, fin) : chaque écart, pire graine.
-  // Une nouveauté non achetée avant 15:00 est sautée.
-  const noveltyGaps = (s: Series): number[] =>
-    s.reports.map((r) => {
-      const bought = NOVELTIES.map((id) => buyTick(r, id)).filter((t): t is number => t !== null);
-      const instants = [0, ...bought.sort((a, b) => a - b), r.ticks];
-      let gap = 0;
-      for (let i = 1; i < instants.length; i++)
-        gap = Math.max(gap, instants[i]! - instants[i - 1]!);
-      return seconds(gap);
-    });
+  // P2' : écart entre deux nœuds « façon de jouer » (tous sauf les chiffres N), de 0 à la fin de la partie simulée.
+  const noveltyGaps = (s: Series): number[] => s.reports.map((r) => seconds(noveltyGap(r)));
   const poseGaps = noveltyGaps(pose);
   const lentGaps = noveltyGaps(lent);
   const noveltyCell = (s: Series): string =>
@@ -304,12 +339,26 @@ export function checkProgressCriteria(
       const values = s.reports.map((r) => seconds(buyTick(r, id) ?? Infinity));
       return `${id} ${clock(median(values))}/${clock(worst(values))}`;
     }).join(' · ');
-  const okP2 = worst(poseGaps) <= P.noveltyGapSeconds && worst(lentGaps) <= P.noveltyGapSeconds;
+  const sameNature = sameNatureInARow();
+  const okP2 =
+    worst(poseGaps) <= P.noveltyGapSeconds &&
+    worst(lentGaps) <= P.noveltyGapSeconds &&
+    sameNature.length === 0;
   out.push({
-    id: 'P2',
-    title: `Nouveautés : écart ≤ ${clock(P.noveltyGapSeconds)} entre 0, Loupe, Carnet, Peinture, Commandes dorées, 1re Grande, 15:00 (pire graine, posé et lent ; une nouveauté non achetée avant 15:00 est sautée)`,
+    id: "P2'",
+    title: `Nouveautés : écart ≤ ${clock(P.noveltyGapSeconds)} entre 0 et chaque nœud façon de jouer (tous sauf N), puis jusqu'à ${end} tant qu'il en reste un à acheter (pire graine, posé et lent) ; jamais deux nœuds de même nature à la suite sur le chemin « moins cher d'abord » (contrôle des données)`,
     ok: okP2,
-    detail: `plus grand écart : posé ${clock(worst(poseGaps))} (médiane ${clock(median(poseGaps))}), lent ${clock(worst(lentGaps))} (médiane ${clock(median(lentGaps))}) ; achats médiane/pire — posé : ${noveltyCell(pose)} ; lent : ${noveltyCell(lent)}`,
+    detail: `plus grand écart : posé ${clock(worst(poseGaps))} (médiane ${clock(median(poseGaps))}), lent ${clock(worst(lentGaps))} (médiane ${clock(median(lentGaps))}) ; même nature à la suite : ${sameNature.length === 0 ? 'aucune' : sameNature.join(', ')} ; achats médiane/pire — posé : ${noveltyCell(pose)} ; lent : ${noveltyCell(lent)}`,
+  });
+
+  // Ch1 : fenêtre de choix.
+  const shares = pose.reports.map((r) => choiceShare(r));
+  const okCh1 = median(shares) >= P.choiceShareMin;
+  out.push({
+    id: 'Ch1',
+    title: `Fenêtre de choix : ≥ ${SIM_PROGRESS.ch1.minNodes} nœuds achetables dans les ${SIM_PROGRESS.ch1.windowMinutes} min de revenu suivantes, dans ≥ ${SIM_PROGRESS.ch1.minBranches} branches, ≥ ${pct(P.choiceShareMin)} du temps (posé, médiane des graines ; hors des instants où il reste moins de ${SIM_PROGRESS.ch1.minNodes} nœuds à posséder)`,
+    ok: okCh1,
+    detail: `posé : médiane ${pct(median(shares))}, pire graine ${pct(Math.min(...shares))} ; lent : médiane ${pct(median(lent.reports.map(choiceShare)))}`,
   });
 
   // P3 : attente sans choix.
@@ -323,45 +372,21 @@ export function checkProgressCriteria(
   const poseGap = median(pose.reports.map((r) => seconds(worst(buyGaps(r)))));
   const lentGap = worst(lent.reports.map((r) => seconds(worst(buyGaps(r)))));
   const okB = poseGap <= P.buyGapPoseSeconds && lentGap <= P.buyGapLentSeconds;
-  // Pour information : en comptant aussi les Grandes comme des achats.
-  const poseGapG = median(pose.reports.map((r) => seconds(worst(buyGaps(r, true)))));
-  const lentGapG = worst(lent.reports.map((r) => seconds(worst(buyGaps(r, true)))));
   out.push({
     id: 'P3',
-    title: `Attente sans choix : (a) plus longue attente continue socle vide ≤ ${fmt(interval + P.idleMarginSeconds)} s, tous profils ; (b) écart entre deux achats ≤ ${clock(P.buyGapPoseSeconds)} (posé, médiane) et ≤ ${clock(P.buyGapLentSeconds)} (lent, pire)`,
+    title: `Attente sans choix : (a) plus longue attente continue établi vide ≤ ${fmt(interval + P.idleMarginSeconds)} s, tous profils ; (b) écart entre deux achats (tout nœud, la 1re Grande comprise) ≤ ${clock(P.buyGapPoseSeconds)} (posé, médiane) et ≤ ${clock(P.buyGapLentSeconds)} (lent, pire)`,
     ok: okA && okB,
-    detail: `(a) ${longest.map((l) => `${l.label} ${fmt(l.seconds)} s`).join(', ')} ${okA ? 'OK' : 'ÉCHEC'} ; (b) posé ${clock(poseGap)}, lent ${clock(lentGap)} ${okB ? 'OK' : 'ÉCHEC'} (achats de la boutique ; avec les Grandes : posé ${clock(poseGapG)}, lent ${clock(lentGapG)})`,
+    detail: `(a) ${longest.map((l) => `${l.label} ${fmt(l.seconds)} s`).join(', ')} ${okA ? 'OK' : 'ÉCHEC'} ; (b) posé ${clock(poseGap)}, lent ${clock(lentGap)} ${okB ? 'OK' : 'ÉCHEC'}`,
   });
 
   // A0 et A1 : règle d'arrivée (fiche arbre-de-competences.md §2.4), voir `arrivalLines` et `checkA1`.
   out.push(checkA1(suite));
 
-  // P5 : lire sert sur 15 minutes.
-  const ratio = (a: Series, b: Series, kind: Kind = 'espere'): number =>
-    median(earnedAtEnd(a, kind)) / median(earnedAtEnd(b, kind));
-  const poseRatio = ratio(pose, suite['pose belles+']!);
-  const presseRatio = ratio(presse, suite['presse belles+']!);
-  const okP5 = poseRatio >= P.readingPaysMin && presseRatio >= P.readingPaysMin;
-  const p5Text = (a: Series, b: Series): string =>
-    `${fmt(median(earnedAtEnd(a, 'espere')), 0)} / ${fmt(median(earnedAtEnd(b, 'espere')), 0)} = ${fmt(ratio(a, b), 3)}`;
-  out.push({
-    id: 'P5',
-    title: `Lire sert sur 15 min : pièces espérées à 15:00, optimale+ ≥ ${P.readingPaysMin} × belles+ (médiane), posé et pressé`,
-    ok: okP5,
-    detail: `posé ${p5Text(pose, suite['pose belles+']!)} ; pressé ${p5Text(presse, suite['presse belles+']!)} (en pièces réelles, sans seuil : posé ${fmt(ratio(pose, suite['pose belles+']!, 'reel'), 3)}, pressé ${fmt(ratio(presse, suite['presse belles+']!, 'reel'), 3)})`,
-  });
+  // D2 : Deux mains.
+  if (hands !== undefined) out.push(checkTwoHands(hands));
 
-  // P8 : l'argent sert. À 15:00, `pose` médiane : argent en banque < prix de la prochaine Grande non achetée.
-  const moneyRatio = pose.reports.map((r) => r.finalMoney.div(r.nextGrandePrice).toNumber());
-  const unspent = (s: Series): string =>
-    `${s.label} ${fmt(median(s.reports.map((r) => r.finalMoney.toNumber())), 0)}`;
-  out.push({
-    id: 'P8',
-    title:
-      "L'argent sert : à 15:00, `pose` médiane, argent en banque < prix de la prochaine Grande non achetée",
-    ok: median(moneyRatio) < 1,
-    detail: `posé : médiane ${fmt(median(pose.reports.map((r) => r.finalMoney.toNumber())), 0)} en banque contre ${fmt(median(pose.reports.map((r) => r.nextGrandePrice.toNumber())), 0)} (rapport médian ${fmt(median(moneyRatio), 2)}, pire graine ${fmt(worst(moneyRatio), 2)}) ; argent non dépensé à 15:00 (médiane) : ${[pose, lent, presse, marteleur, suite[M1_REFLECHIE]!].map(unspent).join(', ')}`,
-  });
+  // S1 : secouer (calcul statique).
+  out.push(checkShake());
 
   // G1 (statique) : la Grande ouverte, jouée au mieux, vaut un peu plus que son prix ; ouverte à l'aveugle, bien moins.
   const grandeEntry = optimalTable()[0]![GRANDE.outerNote - 1]!;
@@ -377,71 +402,6 @@ export function checkProgressCriteria(
     title: `La Grande est un pari : optimale / prix payé dans [${fmt(P.grandeEvMin, 2)} ; ${fmt(P.grandeEvMax, 2)}], aveugle / prix payé ≤ ${fmt(P.grandeBlindMax, 2)} (calcul statique)`,
     ok: okG1,
     detail: `optimale ${fmt(evRatio, 3)} (${fmt(grandeEntry.openValue.toNumber(), 2)} par poupée normale, échelle ${fmt(grandeScale(1).toNumber(), 2)}), aveugle ${fmt(blindRatio, 3)} (${fmt(blindOpenValue(1, GRANDE.outerNote).toNumber(), 2)} par poupée normale)`,
-  });
-
-  // G2 : la 1re Grande est achetée à temps par `pose`, pire graine.
-  const grandeFirst = pose.reports.map((r) => seconds(buyTick(r, GRANDE_BUY_ID) ?? Infinity));
-  const grandeCount = (s: Series): string =>
-    `${s.label} ${fmt(median(s.reports.map((r) => r.grandeBought)), 0)} achetée(s) (vendue ${fmt(median(s.reports.map((r) => r.grandeSold)), 0)}, ouverte ${fmt(median(s.reports.map((r) => r.grandeOpened)), 0)}, médiane)`;
-  out.push({
-    id: 'G2',
-    title: `La Grande arrive à temps : 1re Grande achetée avant ${clock(P.grandeFirstBuyPoseSeconds)} (posé, pire graine)`,
-    ok: worst(grandeFirst) <= P.grandeFirstBuyPoseSeconds,
-    detail: `posé : médiane ${clock(median(grandeFirst))}, pire ${clock(worst(grandeFirst))} ; ${[pose, lent, presse, marteleur].map(grandeCount).join(' ; ')}`,
-  });
-
-  // P6 : chaque outil rapporte (pièces gagnées de l'achat à 15:00, contre la même partie sans l'outil).
-  const toolGain = (
-    without: Series,
-    id: string,
-    kind: Kind = 'espere',
-  ): { gain: number; withAvg: number; withoutAvg: number } => {
-    let withSum = 0;
-    let withoutSum = 0;
-    pose.reports.forEach((r, k) => {
-      const from = buyTick(r, id) ?? r.ticks;
-      withSum += between(kind, r, from, r.ticks);
-      withoutSum += between(kind, without.reports[k]!, from, r.ticks);
-    });
-    const n = pose.reports.length;
-    return { gain: withSum / withoutSum - 1, withAvg: withSum / n, withoutAvg: withoutSum / n };
-  };
-  const tool = (
-    name: string,
-    id: string,
-    min: number,
-    without: Series,
-  ): {
-    name: string;
-    id: string;
-    min: number;
-    real: number;
-    gain: number;
-    withAvg: number;
-    withoutAvg: number;
-  } => ({
-    name,
-    id,
-    min,
-    real: toolGain(without, id, 'reel').gain,
-    ...toolGain(without, id),
-  });
-  const gains6 = [
-    tool('loupe', LOUPE_ID, P.loupeGainMin, suite['pose sans loupe']!),
-    tool('commandes', ORDERS_ID, P.ordersGainMin, suite['pose sans commandes']!),
-    tool('peinture', PAINT_ID, P.paintGainMin, suite['pose sans peinture']!),
-    tool('commandes dorées', GOLDEN_ORDERS_ID, P.goldenGainMin, suite['pose sans dorées']!),
-  ];
-  out.push({
-    id: 'P6',
-    title: `Chaque outil rapporte (optimale+ posé, pièces espérées de l'achat à 15:00, contre la même partie sans l'outil) : ${gains6.map((g) => `${g.name} ≥ +${fmt(g.min * 100, 0)} %`).join(', ')}`,
-    ok: gains6.every((g) => g.gain >= g.min),
-    detail: gains6
-      .map(
-        (g) =>
-          `${g.name} ${g.gain >= 0 ? '+' : ''}${fmt(g.gain * 100, 1)} % (${fmt(g.withAvg, 0)} contre ${fmt(g.withoutAvg, 0)} ; en pièces réelles ${g.real >= 0 ? '+' : ''}${fmt(g.real * 100, 1)} %) ${g.gain >= g.min ? 'OK' : 'ÉCHEC'}`,
-      )
-      .join(' ; '),
   });
 
   // Contrôle de la mesure en pièces espérées (§R3.4) : réel − espéré a une moyenne nulle sur toutes les Grandes finies.
@@ -483,6 +443,86 @@ export function checkProgressCriteria(
   return out;
 }
 
+/**
+ * Plus grand écart (ticks) entre deux nœuds « façon de jouer » achetés, en partant de 0. Le temps qui reste jusqu'à la fin de
+ * la partie ne compte que s'il reste un tel nœud à acheter (une fois l'arbre fini, il n'y a plus de nouveauté à attendre).
+ */
+export function noveltyGap(report: ProgressReport): number {
+  const bought = NOVELTIES.map((id) => buyTick(report, id))
+    .filter((t): t is number => t !== null)
+    .sort((a, b) => a - b);
+  const left = bought.length < NOVELTIES.length;
+  const instants = [0, ...bought, ...(left ? [report.ticks] : [])];
+  let gap = 0;
+  for (let i = 1; i < instants.length; i++) gap = Math.max(gap, instants[i]! - instants[i - 1]!);
+  return gap;
+}
+
+/** Part du temps où le choix existe (relevés Ch1 à 1 ou 0 ; ceux à 2 sont sans objet). */
+export function choiceShare(report: ProgressReport): number {
+  let good = 0;
+  let counted = 0;
+  for (const sample of report.choice) {
+    if (sample === 2) continue;
+    counted++;
+    if (sample === 1) good++;
+  }
+  return counted === 0 ? 1 : good / counted;
+}
+
+/** Contrôle statique de P2' : les nœuds « façon de jouer » dans l'ordre des prix ne répètent jamais une nature à la suite. */
+export function sameNatureInARow(): string[] {
+  const path = TREE.filter((node) => node.nature !== 'N').sort((a, b) => a.price - b.price);
+  const bad: string[] = [];
+  for (let i = 1; i < path.length; i++) {
+    if (path[i]!.nature === path[i - 1]!.nature) bad.push(`${path[i - 1]!.id}, ${path[i]!.id}`);
+  }
+  return bad;
+}
+
+/**
+ * D2 (Deux mains, arbre §10) : avec M3, `reflechie` pose au moins `twoHandsReflechieMin` de poupées en plus par minute
+ * (poupées posées sur le socle), `marteleur` au plus `twoHandsMarteleurMax` (somme sur les graines, mêmes graines avec et sans).
+ */
+export function checkTwoHands(hands: TwoHandsRuns): ProgressCriterion {
+  const P = PROGRESS_CRITERIA;
+  const dolls = (list: ProgressReport[]): number => list.reduce((s, r) => s + r.dollsPlaced, 0);
+  const gain = (pair: { without: ProgressReport[]; with: ProgressReport[] }): number =>
+    dolls(pair.with) / dolls(pair.without) - 1;
+  const r = gain(hands.reflechie);
+  const m = gain(hands.marteleur);
+  const moves = hands.reflechie.with.reduce((s, x) => s + x.moves, 0) / hands.reflechie.with.length;
+  const ok = r >= P.twoHandsReflechieMin && m <= P.twoHandsMarteleurMax;
+  return {
+    id: 'D2',
+    title: `Deux mains : poupées par minute avec M3, réfléchie ≥ + ${pct(P.twoHandsReflechieMin)}, marteleur ≤ + ${pct(P.twoHandsMarteleurMax)} (${SIM_PROGRESS.d2.seeds} graines de ${SIM_PROGRESS.d2.minutes} min, sans achat)`,
+    ok,
+    detail: `réfléchie ${dolls(hands.reflechie.without)} → ${dolls(hands.reflechie.with)} poupées posées (${r >= 0 ? '+' : ''}${pct(r)}, ${fmt(moves, 1)} poupées posées sur le feutre par partie) ; marteleur ${dolls(hands.marteleur.without)} → ${dolls(hands.marteleur.with)} (${m >= 0 ? '+' : ''}${pct(m)})`,
+  };
+}
+
+/**
+ * S1 (secouer, arbre §10, calcul statique) : sur les cases (couche, note) des couches 1 à 4, au moins `shakeCellsYesMin`
+ * où secouer rapporte plus que son temps (`SIM_PROGRESS.shakeGainThreshold`) et au moins `shakeCellsNoMin` où il rapporte moins.
+ */
+export function checkShake(): ProgressCriterion {
+  const P = PROGRESS_CRITERIA;
+  const threshold = SIM_PROGRESS.shakeGainThreshold;
+  const cells = shakeGainTable(optimalTable()).flatMap((row, l) =>
+    row.map((g, n) => ({ layer: l + 1, note: n + 1, gain: g.toNumber() })),
+  );
+  const yes = cells.filter((c) => c.gain >= threshold);
+  const no = cells.filter((c) => c.gain < threshold);
+  const text = (c: { layer: number; note: number; gain: number }): string =>
+    `c${c.layer} ${NOTES[c.note - 1]!.name} ${fmt(c.gain)}`;
+  return {
+    id: 'S1',
+    title: `Secouer est un choix : sur les ${cells.length} cases (couche, note) des couches 1 à ${LOUPE.lastPeekLayer}, ≥ ${P.shakeCellsYesMin} où le gain atteint ${fmt(threshold)} pièces (le temps du geste) et ≥ ${P.shakeCellsNoMin} où il reste en dessous (calcul statique)`,
+    ok: yes.length >= P.shakeCellsYesMin && no.length >= P.shakeCellsNoMin,
+    detail: `${yes.length} cases où secouer paie : ${yes.map(text).join(', ') || 'aucune'} ; ${no.length} où il ne paie pas`,
+  };
+}
+
 /** Toutes les Grandes lues de toutes les parties de la suite. */
 function allGrandes(suite: Suite): GrandeRecord[] {
   return Object.values(suite).flatMap((series) => series.reports.flatMap((r) => r.grandes));
@@ -509,27 +549,17 @@ export function checkExpectedBias(suite: Suite): ProgressCriterion {
   };
 }
 
-/** Part des Grandes d'une série (lues) sur lesquelles on a posé l'outil demandé. */
-function grandeShare(series: Series, pick: (g: GrandeRecord) => boolean): string {
-  const grandes = series.reports.flatMap((r) => r.grandes);
-  return grandes.length === 0
-    ? '—'
-    : `${pct(grandes.filter(pick).length / grandes.length)} de ${grandes.length}`;
-}
-
 /**
- * Impressions de la Révision 3 (§R3.4), sans seuil : poupées posées, pièces réelles par poupée normale, minutes de
- * déblocage et d'achat des outils, P5 en pièces réelles et sans Grande ; P6 en pièces réelles et espérées, part des
- * Grandes peintes et regardées avec et sans l'outil.
+ * Impressions (sans seuil) : poupées posées, pièces réelles par poupée normale, minute où chaque nœud est proposé puis
+ * acheté (médiane), et ce que font les gestes (secousses, poupées posées sur le feutre pour la 2e main).
  */
 export function impressionLines(suite: Suite): string[] {
   const lines: string[] = [];
-  const tools = [LOUPE_ID, ORDERS_ID, PAINT_ID, GOLDEN_ORDERS_ID];
   const minutesCell = (values: number[]): string => clock(median(values.map(seconds)));
   lines.push(
-    'P5, déblocage / achat des outils (médiane), poupées posées, pièces réelles par poupée normale :',
+    'Déblocage / achat des nœuds (médiane), poupées posées, pièces réelles par poupée normale :',
   );
-  for (const label of ['pose', 'pose belles+', 'presse', 'presse belles+']) {
+  for (const label of ['pose', 'lent', 'presse']) {
     const s = suite[label]!;
     const dolls = s.reports.map((r) => r.dollsPlaced);
     const perDoll = s.reports.map((r) => {
@@ -539,33 +569,24 @@ export function impressionLines(suite: Suite): string[] {
         Math.max(1, r.dollsPlaced - r.grandes.length)
       );
     });
-    const cells = tools.map(
-      (id) =>
-        `${id} ${minutesCell(s.reports.map((r) => r.unlocks[id] ?? Infinity))} / ${minutesCell(s.reports.map((r) => buyTick(r, id) ?? Infinity))}`,
+    const cells = TREE.map(
+      (node) =>
+        `${node.id} ${minutesCell(s.reports.map((r) => r.unlocks[node.id] ?? Infinity))} / ${minutesCell(s.reports.map((r) => buyTick(r, node.id) ?? Infinity))}`,
     );
     lines.push(
-      `  ${label} : ${fmt(median(dolls), 0)} poupées posées, ${fmt(median(perDoll), 2)} pièces par poupée normale ; ${cells.join(' · ')}`,
+      `  ${label} : ${fmt(median(dolls), 0)} poupées posées, ${fmt(median(perDoll), 2)} pièces par poupée normale, ${fmt(median(s.reports.map((r) => r.shakes)), 0)} secousses et ${fmt(median(s.reports.map((r) => r.moves)), 0)} poupées déplacées par partie ; ${cells.join(' · ')}`,
     );
   }
-  const real = (a: string, b: string): number =>
-    median(earnedAtEnd(suite[a]!, 'reel')) / median(earnedAtEnd(suite[b]!, 'reel'));
   lines.push(
-    `P5 en pièces réelles : posé ${fmt(real('pose', 'pose belles+'), 3)}, pressé ${fmt(real('presse', 'presse belles+'), 3)} ; sans Grande (aucune Grande achetée) : posé ${fmt(real('pose sans grande', 'pose belles+ sans grande'), 3)}, pressé ${fmt(real('presse sans grande', 'presse belles+ sans grande'), 3)}`,
+    "Politique « branche d'abord » (achats médiane/pire, plus grand écart entre deux nœuds façon de jouer) :",
   );
-  const pose = suite['pose']!;
-  const specs: [string, string][] = [
-    ['loupe', 'pose sans loupe'],
-    ['commandes', 'pose sans commandes'],
-    ['peinture', 'pose sans peinture'],
-    ['commandes dorées', 'pose sans dorées'],
-  ];
-  lines.push(
-    "P6, part des Grandes regardées (loupe) ou peintes, avec et sans l'outil (pose, optimale+) :",
-  );
-  for (const [name, withoutLabel] of specs) {
-    const without = suite[withoutLabel]!;
+  for (const branch of BRANCH_SERIES) {
+    const s = suite[branchLabel(branch)];
+    if (s === undefined) continue;
+    const gaps = s.reports.map((r) => seconds(noveltyGap(r)));
+    const order = s.reports[0]!.buys.map((b) => `${b.id} ${clock(seconds(b.tick))}`).join(' ');
     lines.push(
-      `  ${name} : regardées ${grandeShare(pose, (g) => g.peeked)} avec contre ${grandeShare(without, (g) => g.peeked)} sans ; peintes ${grandeShare(pose, (g) => g.painted)} avec contre ${grandeShare(without, (g) => g.painted)} sans`,
+      `  ${branch} d'abord : plus grand écart ${clock(median(gaps))} (pire ${clock(worst(gaps))}) ; 1re graine : ${order}`,
     );
   }
   return lines;
@@ -668,12 +689,12 @@ export function paintVariantGap(v: PaintVariants): {
 export function checkA1(suite: Suite): ProgressCriterion {
   const dolls = (s: Series): number => median(s.reports.map((r) => r.dollsPlaced));
   const moved = suite[A1_MOVED]!;
-  const base = suite['marteleur']!;
+  const base = suite[A1_BASE]!;
   const ratio = dolls(moved) / dolls(base);
   const ok = Math.abs(ratio - 1) <= PROGRESS_CRITERIA.a1Gap;
   return {
     id: 'A1',
-    title: `Déplacer ne donne pas de cadence : marteleur qui déplace tout / marteleur au socle = 1 ± ${fmt(PROGRESS_CRITERIA.a1Gap * 100, 0)} % (poupées posées en 15 min, médiane)`,
+    title: `Déplacer ne donne pas de cadence : marteleur qui déplace tout / marteleur au socle = 1 ± ${fmt(PROGRESS_CRITERIA.a1Gap * 100, 0)} % (poupées posées en ${SIM_PROGRESS.minutes} min, médiane, sans Deux mains)`,
     ok,
     detail: `${fmt(dolls(moved), 1)} / ${fmt(dolls(base), 1)} = ${fmt(ratio, 3)} (geste de déplacement instantané : le cas le plus favorable au déplacement)`,
   };
@@ -685,25 +706,15 @@ export function checkA1(suite: Suite): ProgressCriterion {
  * poupée qui attend derrière le socle (médiane des graines).
  */
 export function arrivalLines(suite: Suite): string[] {
-  const labels = ['pose', 'lent', 'presse', 'marteleur', A1_MOVED, M1_REFLECHIE];
+  const labels = ['pose', 'lent', 'presse', 'marteleur', A1_BASE, A1_MOVED, M1_REFLECHIE];
   return labels.map((label) => {
     const s = suite[label]!;
     const maxClosed = Math.max(...s.reports.map((r) => r.maxClosedAhead));
     const minGap = Math.min(...s.reports.map((r) => r.minDepartGap));
     const early = s.reports.reduce((sum, r) => sum + r.earlyDeparts, 0);
     const behind = median(s.reports.map((r) => r.behindTicks / r.ticks));
-    return `A0 ${label.padEnd(16)} : poupées fermées devant soi avant un départ (max) ${maxClosed} ; écart minimal entre deux départs ${fmt(seconds(minGap), 2)} s (A = ${DELIVERY.intervalSeconds} s, plus bas après Tapis rapide), départs avant A : ${early} ; poupée derrière le socle ${pct(behind)} du temps`;
+    return `A0 ${label.padEnd(16)} : poupées fermées devant soi avant un départ (max) ${maxClosed} ; écart minimal entre deux départs ${fmt(seconds(minGap), 2)} s (A = ${DELIVERY.intervalSeconds} s), départs avant A : ${early} ; poupée derrière le socle ${pct(behind)} du temps`;
   });
-}
-
-/** Ligne d'information sans seuil : rapport belles/optimale par minute du joueur pressé. */
-export function infoLines(suite: Suite): string[] {
-  const rate = (s: Series): number => median(earnedAtEnd(s)) / SIM_PROGRESS.minutes;
-  const presse = suite['presse']!;
-  const belles = suite['presse belles+']!;
-  return [
-    `pièces/min à 15:00 (médiane, pressé) : optimale+ ${fmt(rate(presse), 0)}, belles+ ${fmt(rate(belles), 0)} (belles+/optimale+ = ${fmt(rate(belles) / rate(presse), 3)})`,
-  ];
 }
 
 /** Le profil en une expression courte (« 0,8 s », « lecture tirée 0,8–1,5 s », « appuie toutes les 0,15 s »). */
@@ -784,7 +795,7 @@ export function m1Lines(suite: Suite): string[] {
 /** Tableau d'une série : minutes des achats, gains cumulés, rythme, attente, usage de la loupe (médiane / pire graine). */
 export function seriesLines(series: Series): string[] {
   const r = series.reports;
-  const ids = [...SHOP.map((item) => item.id), GRANDE_BUY_ID];
+  const ids = [...TREE.map((node) => node.id), 'grande'];
   const buyCell = (id: string): string => {
     const values = r.map((x) => seconds(buyTick(x, id) ?? Infinity));
     return `${id} ${clock(median(values))}/${clock(worst(values))}`;
@@ -797,7 +808,7 @@ export function seriesLines(series: Series): string[] {
   lines.push(
     `${series.label} (${profileText(PLAYER_PROFILES[series.profile])}, ${series.policy}, ${series.reports.length} graines) :`,
   );
-  lines.push(`  déblocages médiane/pire : ${ids.map(unlockCell).join(' · ')}`);
+  lines.push(`  proposés médiane/pire : ${ids.slice(0, -1).map(unlockCell).join(' · ')}`);
   lines.push(`  achats médiane/pire : ${ids.map(buyCell).join(' · ')}`);
   lines.push(
     `  argent non dépensé à 15:00 : médiane ${fmt(median(r.map((x) => x.finalMoney.toNumber())), 0)}, pire ${fmt(worst(r.map((x) => x.finalMoney.toNumber())), 0)} ; Grandes achetées (médiane) ${fmt(median(r.map((x) => x.grandeBought)), 0)}, poupées posées (médiane) ${fmt(median(r.map((x) => x.dollsPlaced)), 0)}`,

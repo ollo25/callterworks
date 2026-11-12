@@ -1,13 +1,13 @@
 // Géométrie de l'établi (pure) : socle, feutre, comptoir, aimant. Les valeurs viennent de data/workbench.ts.
-import { COUNTER, FELT, GESTURES, SOCLE } from '../data/workbench.ts';
+import { COUNTER, FELT, GESTURES, GUARD, SOCLE } from '../data/workbench.ts';
 
 export interface Point {
   x: number;
   z: number;
 }
 
-/** Cible sous un point : le comptoir (vendre), le socle, un point libre du feutre, ou rien (hors de l'établi). */
-export type Spot = 'counter' | 'socle' | 'felt' | 'outside';
+/** Cible sous un point : le comptoir (vendre), un coin de garde (garder), le socle, un point libre du feutre, ou rien (hors de l'établi). */
+export type Spot = 'counter' | 'guard' | 'socle' | 'felt' | 'outside';
 
 const dist = (a: Point, b: Point): number => Math.hypot(a.x - b.x, a.z - b.z);
 
@@ -30,14 +30,46 @@ export function inSocle(p: Point): boolean {
   return dist(p, SOCLE) <= SOCLE.radius;
 }
 
-/** Aimant doux : près du comptoir, le point est attiré vers son centre ; ailleurs, aucun aimant. */
-export function snapToTargets(p: Point): Point {
-  return dist(p, COUNTER) <= COUNTER.magnetRadius ? { x: COUNTER.x, z: COUNTER.z } : p;
+/** Centre du coin de garde n° `index` (0 = le premier). */
+export function guardPoint(index: number): Point {
+  const slot = GUARD.slots[index];
+  if (slot === undefined) throw new Error(`Coin de garde inconnu : ${index}`);
+  return { x: slot.x, z: slot.z };
 }
 
-/** Ce que désigne un point lâché (le comptoir d'abord, puis le socle, puis le feutre). */
-export function spotAt(p: Point): Spot {
+/** Numéro du coin de garde ouvert (parmi les `guardSlots` premiers) dont la zone contient le point, ou -1. */
+export function guardSlotAt(p: Point, guardSlots: number): number {
+  for (let i = 0; i < Math.min(guardSlots, GUARD.slots.length); i++) {
+    if (dist(p, guardPoint(i)) <= GUARD.radius) return i;
+  }
+  return -1;
+}
+
+/** Numéro du coin de garde ouvert dont le centre est exactement le point (une poupée gardée y est posée), ou -1. */
+export function guardIndexOf(p: Point, guardSlots: number): number {
+  for (let i = 0; i < Math.min(guardSlots, GUARD.slots.length); i++) {
+    const c = guardPoint(i);
+    if (p.x === c.x && p.z === c.z) return i;
+  }
+  return -1;
+}
+
+/**
+ * Aimant doux : près du comptoir ou d'un coin de garde ouvert, le point est attiré vers son centre ; ailleurs, aucun
+ * aimant. `guardSlots` : nombre de coins de garde ouverts (0 sans le nœud M1).
+ */
+export function snapToTargets(p: Point, guardSlots = 0): Point {
+  if (dist(p, COUNTER) <= COUNTER.magnetRadius) return { x: COUNTER.x, z: COUNTER.z };
+  for (let i = 0; i < Math.min(guardSlots, GUARD.slots.length); i++) {
+    if (dist(p, guardPoint(i)) <= GUARD.magnetRadius) return guardPoint(i);
+  }
+  return p;
+}
+
+/** Ce que désigne un point lâché (le comptoir d'abord, puis un coin de garde ouvert, le socle, le feutre). */
+export function spotAt(p: Point, guardSlots = 0): Spot {
   if (inCounter(p)) return 'counter';
+  if (guardSlotAt(p, guardSlots) >= 0) return 'guard';
   if (inSocle(p)) return 'socle';
   return inFelt(p) ? 'felt' : 'outside';
 }

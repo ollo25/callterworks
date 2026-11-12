@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { trapFine, type Doll } from '../src/core/doll.ts';
 import {
   act,
-  buy,
+  buyNode,
   canPaint,
   createGame,
   kindOf,
@@ -20,7 +20,7 @@ import {
 } from '../src/core/game.ts';
 import { num } from '../src/core/numbers.ts';
 import { PAINT } from '../src/data/balance.ts';
-import { PAINT_ID, SHOP } from '../src/data/shop.ts';
+import { nodeById, PAINT_ID, SECOND_POT_ID } from '../src/data/tree.ts';
 import { DURATIONS, INPUT } from '../src/data/feel.ts';
 import { createFeelEvents } from '../src/render/feelEvents.ts';
 import { clearBench, deliverNext, putAtSocle, run, setReadAge } from './helpers.ts';
@@ -32,7 +32,7 @@ function doll(layer: number, content: Doll['content'], note = 3): Doll {
 }
 
 /** Partie avec la peinture (1 pot), une poupée au choix depuis assez longtemps. */
-function withChoice(d: Doll, owned: string[] = ['peinture-doree'], money = 0): Game {
+function withChoice(d: Doll, owned: string[] = [PAINT_ID], money = 0): Game {
   const game = createGame(1, { owned });
   game.money = num(money);
   const slot: Slot = { index: 0, doll: d };
@@ -58,15 +58,12 @@ describe('peinture dorée : règle du core (fiche peinture-doree.md §2)', () =>
     expect(canPaint(game)).toBe(true);
   });
 
-  it('l’achat en boutique donne le pot et retire le prix', () => {
-    const game = createGame(1, {
-      owned: ['loupe', 'tapis-rapide', 'loupe-recharge', 'carnet', 'loupe-grande'],
-    });
-    const price = SHOP.find((i) => i.id === PAINT_ID)!.price;
+  it('l’achat du nœud A1 donne le pot et retire le prix', () => {
+    const game = createGame(1);
+    const price = nodeById(PAINT_ID)!.price;
     game.money = num(price + 50);
-    game.dollsPlaced = SHOP.find((i) => i.id === PAINT_ID)!.unlockDolls;
-    expect(buy(game, 0)).toBe(true);
-    expect(game.purchased).toContain('peinture-doree');
+    expect(buyNode(game, PAINT_ID)).toBe(true);
+    expect(game.purchased).toContain(PAINT_ID);
     expect(game.paint.pots).toBe(1);
     expect(game.money.toNumber()).toBe(50);
   });
@@ -83,7 +80,7 @@ describe('peinture dorée : règle du core (fiche peinture-doree.md §2)', () =>
   });
 
   it('pas de double peinture ; sans pot, sans effet', () => {
-    const game = withChoice(doll(5, coins(10)), ['peinture-doree', 'second-pot']);
+    const game = withChoice(doll(5, coins(10)), [PAINT_ID, SECOND_POT_ID]);
     game.paint.pots = 2;
     expect(paint(game)).toBe(true);
     expect(paint(game)).toBe(false); // déjà peinte, même avec un pot en réserve
@@ -100,7 +97,7 @@ describe('peinture dorée : règle du core (fiche peinture-doree.md §2)', () =>
     expect(paint(game)).toBe(false);
     setReadAge(game, ticksFor(INPUT.minReadSeconds));
     expect(paint(game)).toBe(true);
-    const idle = createGame(1, { owned: ['peinture-doree'] });
+    const idle = createGame(1, { owned: [PAINT_ID] });
     idle.phase = { kind: 'idle' };
     expect(readableSlot(idle)).toBeNull();
     expect(paint(idle)).toBe(false);
@@ -175,7 +172,7 @@ describe('peinture dorée : règle du core (fiche peinture-doree.md §2)', () =>
 
   it('amende du piège inchangée (la peinture ne la réveille pas)', () => {
     const fine = trapFine(2, 3);
-    const game = withChoice(doll(2, { kind: 'trap', amount: fine }), ['peinture-doree'], 100);
+    const game = withChoice(doll(2, { kind: 'trap', amount: fine }), [PAINT_ID], 100);
     paint(game);
     act(game, 'open');
     run(game, openingTimeline('trap').total);
@@ -208,7 +205,7 @@ describe('peinture dorée : règle du core (fiche peinture-doree.md §2)', () =>
   });
 
   it('Second pot : 2 pots au maximum', () => {
-    const game = createGame(1, { owned: ['peinture-doree', 'second-pot'] });
+    const game = createGame(1, { owned: [PAINT_ID, SECOND_POT_ID] });
     expect(paintMax(game)).toBe(2);
     expect(game.paint.pots).toBe(1);
     for (let k = 0; k < PAINT.rechargeDolls; k++) place(game);

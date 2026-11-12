@@ -9,7 +9,7 @@ import {
   TREASURE_RANGE,
 } from '../data/balance.ts';
 import { DOLL_HEIGHT } from '../data/feel.ts';
-import { GRANDE } from '../data/shop.ts';
+import { GRANDE } from '../data/tree.ts';
 import { num, roundHalfUp, type Num } from './numbers.ts';
 import { createRng, deriveSeed, type Rng } from './rng.ts';
 

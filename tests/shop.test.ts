@@ -4,6 +4,7 @@ import { salePrice, type Doll } from '../src/core/doll.ts';
 import {
   act,
   buy,
+  buyNode,
   canPeek,
   createGame,
   kindOf,
@@ -16,26 +17,18 @@ import {
   step,
   ticksFor,
   trapLoss,
-  visibleShop,
   type Game,
   type Slot,
 } from '../src/core/game.ts';
 import { clearBench, putAtSocle, run, setReadAge } from './helpers.ts';
 import { num } from '../src/core/numbers.ts';
-import { DELIVERY, LOUPE, ORDERS, PAINT } from '../src/data/balance.ts';
+import { LOUPE, ORDERS, PAINT } from '../src/data/balance.ts';
 import { DURATIONS, INPUT } from '../src/data/feel.ts';
-import { PAINT_ID, SHOP, SHOP_VISIBLE } from '../src/data/shop.ts';
+import { GOLDEN_ORDERS_ID, LOUPE_ID, LOUPE_SACK_ID, nodeById, PAINT_ID } from '../src/data/tree.ts';
 import { frDecimal, TEXTS } from '../src/data/texts.ts';
 
-/** Prix de la Loupe, premier article de la boutique (data/shop.ts) : les tests en dérivent leurs sommes. */
-const LOUPE_PRICE = SHOP[0]!.price;
-/** Tapis rapide est le 6e article (fiche progression-15-min §R1.5) : les cinq premiers le précèdent. */
-const BEFORE_TAPIS = SHOP.slice(
-  0,
-  SHOP.findIndex((item) => item.id === 'tapis-rapide'),
-).map((item) => item.id);
-const TAPIS_PRICE = SHOP.find((item) => item.id === 'tapis-rapide')!.price;
-const TAPIS_UNLOCK_DOLLS = SHOP.find((item) => item.id === 'tapis-rapide')!.unlockDolls;
+/** Prix de la Loupe, premier nœud de la liste (data/tree.ts) : les tests en dérivent leurs sommes. */
+const LOUPE_PRICE = nodeById(LOUPE_ID)!.price;
 
 function doll(layer: number, content: Doll['content'], note = 3): Doll {
   return { layer, note, content };
@@ -119,71 +112,6 @@ describe('piège : règle du core', () => {
     run(game, ticksFor(DURATIONS.sell));
     expect(game.money.toNumber()).toBe(50 + salePrice(2, 3).toNumber());
     expect(game.seenTrap).toBe(false);
-  });
-});
-
-describe('boutique', () => {
-  it('montre les 3 premiers articles non achetés ; acheter fait remonter la liste', () => {
-    const game = createGame(1);
-    expect(visibleShop(game).map((i) => i.id)).toEqual(
-      SHOP.slice(0, SHOP_VISIBLE).map((i) => i.id),
-    );
-    game.money = num(100);
-    expect(buy(game, 0)).toBe(true);
-    expect(game.purchased).toEqual(['loupe']);
-    expect(visibleShop(game).map((i) => i.id)).toEqual(
-      SHOP.slice(1, 1 + SHOP_VISIBLE).map((i) => i.id),
-    );
-  });
-
-  it('achat refusé si trop cher : l’argent ne bouge pas ; prix croissants dans la liste', () => {
-    const game = createGame(1);
-    game.money = num(LOUPE_PRICE - 1);
-    expect(buy(game, 0)).toBe(false);
-    expect(game.money.toNumber()).toBe(LOUPE_PRICE - 1);
-    expect(game.purchased).toEqual([]);
-    const prices = SHOP.map((i) => i.price);
-    expect([...prices].sort((a, b) => a - b)).toEqual(prices);
-  });
-
-  it('achat possible à tout moment, même pendant une animation, sans toucher au socle', () => {
-    const game = withChoice(TRAP2, LOUPE_PRICE + 200);
-    act(game, 'open');
-    run(game, 3);
-    const phase = game.phase;
-    perform(game, 'buy1');
-    expect(game.phase).toBe(phase);
-    expect(game.purchased).toEqual(['loupe']);
-    expect(game.money.toNumber()).toBe(200);
-  });
-
-  it('perform : buy1..3 achètent l’article visible correspondant', () => {
-    const game = createGame(1);
-    game.money = num(SHOP[0]!.price + SHOP[1]!.price + SHOP[2]!.price);
-    game.dollsPlaced = SHOP[2]!.unlockDolls;
-    perform(game, 'buy3');
-    expect(game.purchased).toEqual([SHOP[2]!.id]);
-    expect(game.money.toNumber()).toBe(SHOP[0]!.price + SHOP[1]!.price);
-  });
-
-  it('Tapis rapide : A 4,0 s -> 3,3 s, lu par les départs du tapis', () => {
-    const game = createGame(1, { owned: BEFORE_TAPIS });
-    expect(game.beltInterval).toBe(ticksFor(DELIVERY.intervalSeconds));
-    game.money = num(TAPIS_PRICE);
-    game.dollsPlaced = TAPIS_UNLOCK_DOLLS;
-    buy(game, 0); // Tapis rapide (6e de la liste) est le 1er visible
-    expect(game.purchased).toEqual([...BEFORE_TAPIS, 'tapis-rapide']);
-    expect(game.beltInterval).toBe(ticksFor(3.3));
-    expect(ticksFor(3.3)).toBeLessThan(ticksFor(DELIVERY.intervalSeconds));
-    // Une poupée qui part ensuite met A = 3,3 s à venir.
-    const g = createGame(2, { owned: BEFORE_TAPIS });
-    g.money = num(TAPIS_PRICE);
-    g.dollsPlaced = TAPIS_UNLOCK_DOLLS;
-    buy(g, 0);
-    const next = g.nextIndex;
-    for (let i = 0; i < 400 && g.nextIndex === next; i++) step(g);
-    expect(g.nextIndex).toBe(next + 1);
-    expect(g.belt[g.belt.length - 1]!.duration).toBe(ticksFor(3.3));
   });
 });
 
@@ -271,21 +199,13 @@ describe('loupe', () => {
     expect(game.loupe.counter).toBe(0);
   });
 
-  it('paliers : recharge toutes les 5 poupées, grande loupe à 4 charges', () => {
+  it('la sacoche (R2) : recharge toutes les 5 poupées, 4 charges au maximum', () => {
     const game = owned();
     game.money = num(5000);
-    game.dollsPlaced = 1000;
     expect(loupeRechargeDolls(game)).toBe(8);
     expect(loupeMax(game)).toBe(3);
-    for (const id of ['loupe-recharge', 'loupe-grande']) {
-      expect(
-        buy(
-          game,
-          visibleShop(game).findIndex((item) => item.id === id),
-        ),
-      ).toBe(true);
-    }
-    expect(game.purchased).toEqual(['loupe', 'loupe-recharge', 'loupe-grande']);
+    expect(buyNode(game, LOUPE_SACK_ID)).toBe(true);
+    expect(game.purchased).toEqual([LOUPE_ID, LOUPE_SACK_ID]);
     expect(loupeRechargeDolls(game)).toBe(5);
     expect(loupeMax(game)).toBe(4);
     game.loupe.charges = 3;
@@ -302,7 +222,7 @@ describe('loupe', () => {
     expect(json).toEqual({
       loupe: { charges: 2, counter: 0 },
       peekedKey: '0:3',
-      purchased: ['loupe'],
+      purchased: [LOUPE_ID],
     });
   });
 });
@@ -323,14 +243,14 @@ describe('textes dérivés des réglages', () => {
   it('le badge et les textes de la peinture écrivent PAINT.factor (« × 3,5 »), jamais un 3 en dur', () => {
     const factor = frDecimal(PAINT.factor);
     expect(TEXTS.paintBadge).toBe(`× ${factor}`);
-    const paint = SHOP.find((item) => item.id === PAINT_ID)!;
+    const paint = nodeById(PAINT_ID)!;
     expect(paint.effect).toContain(`× ${factor}`);
     expect(paint.tip).toContain(`× ${factor}`);
     expect(factor).toBe(String(PAINT.factor).replace('.', ','));
   });
 
   it('les commandes dorées écrivent le multiplicateur du tableau', () => {
-    const golden = SHOP.find((item) => item.id === 'commandes-dorees')!;
+    const golden = nodeById(GOLDEN_ORDERS_ID)!;
     expect(golden.effect).toContain(frDecimal(ORDERS.golden[0].mult));
     expect(golden.tip).toContain(frDecimal(ORDERS.golden[0].mult));
   });

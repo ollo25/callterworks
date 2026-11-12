@@ -21,6 +21,8 @@ export const PAD_PRESS: ReadonlyMap<number, Command> = new Map<number, Command>(
   [PAD.buttons.selectNext, 'selectNext'],
   [PAD.buttons.peek, 'peek'],
   [PAD.buttons.paint, 'paint'],
+  [PAD.buttons.keep, 'keep'],
+  [PAD.buttons.shake, 'shake'],
   [PAD.buttons.grande, 'buyGrande'],
 ]);
 

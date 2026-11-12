@@ -36,7 +36,7 @@ import {
 } from '../core/game.ts';
 import { num, type Num } from '../core/numbers.ts';
 import { EMPTY_FX, TRAP_FX } from '../data/feel.ts';
-import { SHOP } from '../data/shop.ts';
+import { nodeById } from '../data/tree.ts';
 import { TICKS_PER_SECOND } from '../data/timing.ts';
 import { intensityOf, stake, visibleCoins } from './grade.ts';
 import { coinTimes, trapDiscTimes } from './openingFx.ts';
@@ -329,8 +329,8 @@ export function createFeelEvents(): FeelEvents {
       seenLanded = landedIndex;
       while (game.purchased.length > seenPurchases) {
         const id = game.purchased[seenPurchases++]!;
-        const item = SHOP.find((candidate) => candidate.id === id);
-        out.push({ type: 'purchase', id, price: num(item === undefined ? 0 : item.price) });
+        const node = nodeById(id);
+        out.push({ type: 'purchase', id, price: num(node === undefined ? 0 : node.price) });
       }
       if (game.grande.bought > seenGrande) {
         seenGrande = game.grande.bought;

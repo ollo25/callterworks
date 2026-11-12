@@ -318,6 +318,29 @@ export function peekGain(
 }
 
 /**
+ * Gain de secouer (nœud R3) la poupée de cette case : on apprend seulement si elle est vide. « Silence » : on vend
+ * (ouvrir ne vaut rien) ; « ça sonne » : on ouvre si la valeur d'ouverture sachant qu'elle n'est pas vide dépasse le prix.
+ * Gain = valeur avec le geste − valeur sans le geste = max(0, P(vide) × prix + max((1 − P(vide)) × prix, ouvrir) − max(prix, ouvrir)).
+ */
+export function shakeGain(entry: OptimalEntry, layer: number): Num {
+  const empty = contentOdds(layer).empty;
+  const sell = entry.sellValue;
+  const open = entry.openValue;
+  const keepSell = sell.mul(1 - empty);
+  const withShake = sell.mul(empty).add(open.gt(keepSell) ? open : keepSell);
+  return withShake.sub(open.gt(sell) ? open : sell);
+}
+
+/** Gain de secouer pour chaque case (couche, note) des couches 1 à LOUPE.lastPeekLayer (le cœur ne se secoue pas). */
+export function shakeGainTable(table: OptimalEntry[][]): Num[][] {
+  const gains: Num[][] = [];
+  for (let layer = 1; layer <= LOUPE.lastPeekLayer; layer++) {
+    gains.push(table[layer - 1]!.map((entry) => shakeGain(entry, layer)));
+  }
+  return gains;
+}
+
+/**
  * Valeur d'une poupée de cette couche et de cette note que l'on ouvre toujours, sans regarder (stratégie « ouvrir ») :
  * P_poupée × moyenne des notes de la suivante + P_pièces × moyenne des pièces + P_trésor × moyenne du trésor − P_piège × amende.
  * Sert au critère G1 (la Grande : aveugle / prix).

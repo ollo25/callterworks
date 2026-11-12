@@ -25,3 +25,9 @@
 - paintGainThresholdGolden : sweep {40..250} ; 150 et 250 quasi ex aequo (11886 vs 11873 en moyenne depuis l'achat) : trancher sur 60 graines (SIM_PROGRESS.seeds 20 -> 60 temporaire, ~90 s/run) ; la médiane des totaux est trop bruitée, utiliser la moyenne "avec" du détail P6. 150 : dorées +4,1 % ; 250 : P5 pressé passe mais ce n'est pas le critère de choix.
 - Tapis rapide 3,3 est déjà le bas de [3,3 ; 3,45] ; P5 posé 0,933 (3,3) / 0,900 (3,45) : le tapis ne suffit pas, P5 posé est structurel (verrous vs belles+).
 - Balayage : sed sur balance.ts + npm run sim (28 s) dans une boucle bash timeout 600000 ; toujours restaurer la valeur et vérifier git diff.
+
+## Etape 8a P3b (2026-11-12)
+- P3b (écart entre achats) = prix / revenu du moment : le revenu pose vaut ≈ 780/min à 11:00, donc un nœud > ~1 700 casse le lent pire graine (3:30). A3 2500 -> 1500 et M2 2700 -> 1500 : posé 2:16 / lent 3:03. G1 ne dépend pas du prix de la Grande (échelle = prix/26).
+- Baisser A3 seul fait empirer le lent (M2 devient le plus long écart après la Grande) : baisser les deux. Le lent pire graine reste fragile sur d'autres graines de base (3:22 à 3:38, écart M3 sur une graine pauvre).
+- Outil : scripts scratch dans $TEMP/eq (setp.mjs patche les prix par id depuis une copie .orig ; rob.ts sur 4 graines). ERREUR : sed "s/price: X/.../" de restauration a écrasé un autre nœud au même prix : toujours patcher par id depuis la copie.
+- Node sous Git bash : imports absolus = file:///C:/... ; les \s \d d'un heredoc sont mangés : utiliser [^] et [0-9].

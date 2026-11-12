@@ -2,21 +2,20 @@ import { describe, expect, it } from 'vitest';
 import { drawDoll, salePrice, type Doll } from '../src/core/doll.ts';
 import {
   act,
-  buy,
+  buyNode,
   createGame,
   matchingOrder,
   readableSlot,
   sellGain,
   step,
   ticksFor,
-  visibleShop,
   type Game,
   type Slot,
 } from '../src/core/game.ts';
 import { num } from '../src/core/numbers.ts';
 import { drawOrder, fillsOrder, orderDelay, type Order } from '../src/core/orders.ts';
 import { ORDERS } from '../src/data/balance.ts';
-import { ORDERS_ID, SHOP } from '../src/data/shop.ts';
+import { LOUPE_ID, nodeById, ORDERS_ID, PATIENT_ORDERS_ID } from '../src/data/tree.ts';
 import { DURATIONS } from '../src/data/feel.ts';
 import { createFeelEvents, type FeelEvent } from '../src/render/feelEvents.ts';
 import { clearBench, deliverNext, putAtSocle } from './helpers.ts';
@@ -42,7 +41,7 @@ function order(id: string): Order {
 
 /** Partie avec le carnet, une commande choisie et une poupée lisible depuis assez longtemps. */
 function withOrder(id: string, d: Doll, remaining = 10): Game {
-  const game = createGame(1, { owned: ['carnet'] });
+  const game = createGame(1, { owned: [ORDERS_ID] });
   game.orders.active = { order: order(id), remaining };
   const slot: Slot = { index: 0, doll: d };
   putAtSocle(game, slot);
@@ -119,12 +118,10 @@ describe('tirage des commandes (fiche commandes.md §2)', () => {
 
 describe('carnet de commandes : règle du core', () => {
   it('acheter le carnet tire tout de suite une commande ; les poupées de la graine ne changent pas', () => {
-    const game = createGame(1, { owned: ['loupe', 'tapis-rapide', 'loupe-recharge'] });
-    game.money = num(SHOP.find((i) => i.id === ORDERS_ID)!.price);
-    game.dollsPlaced = SHOP.find((i) => i.id === ORDERS_ID)!.unlockDolls;
-    expect(visibleShop(game)[0]!.id).toBe('carnet');
+    const game = createGame(1, { owned: [LOUPE_ID] });
+    game.money = num(nodeById(ORDERS_ID)!.price);
     expect(game.orders.active).toBeNull();
-    expect(buy(game, 0)).toBe(true);
+    expect(buyNode(game, ORDERS_ID)).toBe(true);
     expect(game.orders.active).not.toBeNull();
     expect(game.orders.count).toBe(1);
     expect(game.money.toNumber()).toBe(0);
@@ -229,7 +226,7 @@ describe('carnet de commandes : règle du core', () => {
 
   it('même graine, mêmes commandes tirées dans le même ordre', () => {
     const sequence = (seed: number): string[] => {
-      const game = createGame(seed, { owned: ['carnet'] });
+      const game = createGame(seed, { owned: [ORDERS_ID] });
       const ids: string[] = [game.orders.active!.order.id];
       for (let k = 0; k < 40; k++) {
         place(game);
@@ -245,14 +242,14 @@ describe('carnet de commandes : règle du core', () => {
   });
 
   it('Clients patients : la commande tirée après l’achat a un délai × 1,5', () => {
-    const game = createGame(2, { owned: ['carnet', 'clients-patients'] });
+    const game = createGame(2, { owned: [ORDERS_ID, PATIENT_ORDERS_ID] });
     const o = game.orders.active!.order;
     const spec = [...ORDERS.table].find((s) => s.id === o.id)!;
     expect(o.delay).toBe(Math.ceil(spec.delay * 1.5));
   });
 
   it('état sérialisable (objets simples, nombres, chaînes)', () => {
-    const game = createGame(3, { owned: ['carnet'] });
+    const game = createGame(3, { owned: [ORDERS_ID] });
     const copy = JSON.parse(JSON.stringify(game.orders)) as typeof game.orders;
     expect(copy).toEqual(game.orders);
   });

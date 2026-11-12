@@ -1,4 +1,4 @@
-// La Grande (fiche docs/mecaniques/la-grande.md §2 et §7) et les verrous de la boutique (progression-15-min §R2.2).
+// La Grande (fiche docs/mecaniques/la-grande.md §2 et §7) : le nœud A3 de l'arbre, puis une Grande à la fin de la précédente.
 import { describe, expect, it } from 'vitest';
 import {
   drawDoll,
@@ -13,14 +13,12 @@ import {
 } from '../src/core/doll.ts';
 import {
   act,
-  buy,
   buyGrande,
   canBuyGrande,
   createGame,
   forgone,
   grandeOffer,
   isGrande,
-  isUnlocked,
   kindOf,
   matchingOrder,
   perform,
@@ -28,13 +26,11 @@ import {
   slotPrice,
   step,
   ticksFor,
-  unlockProgress,
-  visibleShop,
   type Game,
   type Slot,
 } from '../src/core/game.ts';
 import { num, roundHalfUp } from '../src/core/numbers.ts';
-import { GRANDE, SHOP } from '../src/data/shop.ts';
+import { GRANDE, GRANDE_ID, nodeById, PAINT_ID } from '../src/data/tree.ts';
 import { GUARD, run } from './helpers.ts';
 
 const kind = kindOf;
@@ -46,74 +42,14 @@ function runUntil(game: Game, wanted: ReturnType<typeof kindOf>): void {
   if (wanted === 'choice') run(game, GUARD); // la poupée est lisible depuis assez longtemps
 }
 
-/** Partie dont la Grande n° 1 est offerte et payable. */
+/** Partie dont la Grande n° 1 est offerte (la Peinture, parent de A3, est possédée) et payable. */
 function rich(seed = 1): Game {
-  const game = createGame(seed);
-  game.dollsPlaced = GRANDE.firstUnlockDolls;
+  const game = createGame(seed, { owned: [PAINT_ID] });
   game.money = num(GRANDE.firstPrice);
   return game;
 }
 
-describe('verrous de la boutique (poupées posées ou temps)', () => {
-  const item = SHOP.find((i) => i.id === 'loupe-recharge')!;
-
-  it('données : D croissants le long de la liste, écart ≤ 50 poupées et ≤ 4:00 entre deux articles', () => {
-    for (let i = 1; i < SHOP.length; i++) {
-      const a = SHOP[i - 1]!;
-      const b = SHOP[i]!;
-      expect(b.unlockDolls).toBeGreaterThanOrEqual(a.unlockDolls);
-      expect(b.unlockSeconds).toBeGreaterThanOrEqual(a.unlockSeconds);
-      expect(b.unlockDolls - a.unlockDolls).toBeLessThanOrEqual(50);
-      expect(b.unlockSeconds - a.unlockSeconds).toBeLessThanOrEqual(240);
-    }
-    expect(SHOP[0]!.unlockDolls).toBe(0);
-    expect(SHOP[0]!.unlockSeconds).toBe(0);
-  });
-
-  it('achat refusé avant D poupées et avant T secondes, argent intact', () => {
-    const game = createGame(1, { owned: ['loupe'] });
-    game.money = num(1000);
-    game.dollsPlaced = item.unlockDolls - 1;
-    game.tick = ticksFor(item.unlockSeconds) - 1;
-    expect(isUnlocked(game, item)).toBe(false);
-    expect(visibleShop(game)[0]!.id).toBe(item.id);
-    expect(buy(game, 0)).toBe(false);
-    perform(game, 'buy1');
-    expect(game.purchased).toEqual(['loupe']);
-    expect(game.money.toNumber()).toBe(1000);
-  });
-
-  it('permis dès D poupées posées, ou dès T secondes (le premier des deux)', () => {
-    const byDolls = createGame(1, { owned: ['loupe'] });
-    byDolls.money = num(1000);
-    byDolls.dollsPlaced = item.unlockDolls;
-    expect(isUnlocked(byDolls, item)).toBe(true);
-    expect(buy(byDolls, 0)).toBe(true);
-    expect(byDolls.money.toNumber()).toBe(1000 - item.price);
-
-    const byTime = createGame(1, { owned: ['loupe'] });
-    byTime.money = num(1000);
-    byTime.tick = ticksFor(item.unlockSeconds);
-    expect(byTime.dollsPlaced).toBe(0);
-    expect(isUnlocked(byTime, item)).toBe(true);
-    expect(buy(byTime, 0)).toBe(true);
-  });
-
-  it('la Loupe (D = 0, T = 0) est achetable dès le départ ; l’avancement vaut max(poupées / D, temps / T)', () => {
-    const game = createGame(1);
-    game.money = num(100);
-    expect(isUnlocked(game, SHOP[0]!)).toBe(true);
-    expect(buy(game, 0)).toBe(true);
-    const other = createGame(1);
-    expect(unlockProgress(other, item)).toBe(0);
-    other.dollsPlaced = item.unlockDolls / 2;
-    expect(unlockProgress(other, item)).toBeCloseTo(0.5, 10);
-    other.tick = ticksFor(item.unlockSeconds * 0.75);
-    expect(unlockProgress(other, item)).toBeCloseTo(0.75, 10);
-    other.dollsPlaced = 999;
-    expect(unlockProgress(other, item)).toBe(1);
-  });
-
+describe('poupées posées', () => {
   it('dollsPlaced : + 1 par poupée posée sur le socle (la première livrée au départ ne compte pas)', () => {
     const game = createGame(1);
     expect(game.dollsPlaced).toBe(0);
@@ -132,29 +68,32 @@ describe('verrous de la boutique (poupées posées ou temps)', () => {
   });
 });
 
-describe('la Grande : prix et verrou', () => {
-  it('prix 2 500, 5 000, 10 000 ; échelle = prix / 26', () => {
-    expect([1, 2, 3].map((n) => grandePrice(n).toNumber())).toEqual([2500, 5000, 10000]);
-    expect(grandeScale(1).toNumber()).toBeCloseTo(2500 / GRANDE.innerDivisor, 10);
-    expect(grandeScale(2).toNumber()).toBeCloseTo(5000 / GRANDE.innerDivisor, 10);
+describe('la Grande : prix et déblocage', () => {
+  it('prix = premier prix × croissance^(n−1) (data/tree.ts) ; échelle = prix / diviseur', () => {
+    const price = (n: number): number => GRANDE.firstPrice * GRANDE.priceGrowth ** (n - 1);
+    expect([1, 2, 3].map((n) => grandePrice(n).toNumber())).toEqual([1, 2, 3].map(price));
+    expect(grandeScale(1).toNumber()).toBeCloseTo(price(1) / GRANDE.innerDivisor, 10);
+    expect(grandeScale(2).toNumber()).toBeCloseTo(price(2) / GRANDE.innerDivisor, 10);
   });
 
-  it('1re offre : verrouillée avant 185 poupées et avant 13:30, offerte à l’un ou l’autre', () => {
+  it('la 1re est le nœud A3 : proposée quand la Peinture (A1) est possédée, ni les poupées posées ni le temps n’y changent rien', () => {
     const game = createGame(1);
     game.money = num(99999);
-    game.dollsPlaced = GRANDE.firstUnlockDolls - 1;
-    game.tick = ticksFor(GRANDE.firstUnlockSeconds) - 1;
-    expect(grandeOffer(game).unlocked).toBe(false);
-    expect(grandeOffer(game).progress).toBeLessThan(1);
+    game.dollsPlaced = 100000;
+    game.tick = ticksFor(100000);
+    expect(grandeOffer(game).unlocked).toBe(false); // le parent A1 manque
+    expect(canBuyGrande(game)).toBe(false);
     expect(buyGrande(game)).toBe(false);
     expect(game.money.toNumber()).toBe(99999);
-    game.dollsPlaced++;
-    expect(grandeOffer(game).unlocked).toBe(true);
-    const timed = createGame(1);
-    timed.money = num(99999);
-    timed.tick = ticksFor(GRANDE.firstUnlockSeconds);
-    expect(grandeOffer(timed).unlocked).toBe(true);
-    expect(canBuyGrande(timed)).toBe(true);
+    const ready = createGame(1, { owned: [PAINT_ID] });
+    ready.money = num(99999);
+    expect(grandeOffer(ready).unlocked).toBe(true);
+    expect(canBuyGrande(ready)).toBe(true);
+    expect(buyGrande(ready)).toBe(true);
+    expect(ready.purchased).toEqual([PAINT_ID, GRANDE_ID]);
+    expect(ready.money.toNumber()).toBe(99999 - GRANDE.firstPrice);
+    expect(ready.grande.bought).toBe(1);
+    expect(nodeById(GRANDE_ID)!.price).toBe(GRANDE.firstPrice);
   });
 
   it('refusée si trop chère : l’argent ne bouge pas', () => {
@@ -163,29 +102,47 @@ describe('la Grande : prix et verrou', () => {
     expect(canBuyGrande(game)).toBe(false);
     expect(buyGrande(game)).toBe(false);
     perform(game, 'buyGrande');
+    perform(game, { kind: 'buy', id: GRANDE_ID });
     expect(game.money.toNumber()).toBe(GRANDE.firstPrice - 1);
     expect(game.grande.bought).toBe(0);
   });
 
-  it('la 2e : 5 000, offerte 40 poupées après l’achat de la 1re ; le temps ne vaut que pour la 1re', () => {
+  it('la 2e : prix × croissance, offerte dès que la 1re est finie (vendue ou ouverte), jamais avant, quel que soit le temps', () => {
     const game = rich();
     expect(buyGrande(game)).toBe(true);
     expect(game.money.toNumber()).toBe(0);
-    game.money = num(5000);
+    game.money = num(GRANDE.firstPrice * GRANDE.priceGrowth);
     const offer = grandeOffer(game);
     expect(offer.n).toBe(2);
-    expect(offer.price.toNumber()).toBe(5000);
-    expect(offer.unlockDolls).toBe(GRANDE.firstUnlockDolls + GRANDE.everyDolls);
-    game.tick = ticksFor(GRANDE.firstUnlockSeconds * 3);
+    expect(offer.price.toNumber()).toBe(GRANDE.firstPrice * GRANDE.priceGrowth);
     expect(offer.unlocked).toBe(false);
+    game.tick = ticksFor(100000);
+    game.dollsPlaced = 100000;
     expect(grandeOffer(game).unlocked).toBe(false);
-    game.dollsPlaced += GRANDE.everyDolls - 1;
-    expect(grandeOffer(game).unlocked).toBe(false);
-    game.dollsPlaced++;
+    expect(buyGrande(game)).toBe(false);
+    // On vend la couche 1 de la 1re : la chaîne est finie, la suivante est offerte tout de suite.
+    runUntil(game, 'choice');
+    act(game, 'sell');
+    run(game, 20);
+    expect(game.grande.finished).toBe(1);
+    expect(grandeOffer(game).unlocked).toBe(true);
     expect(canBuyGrande(game)).toBe(true);
     expect(buyGrande(game)).toBe(true);
     expect(game.grande.bought).toBe(2);
-    expect(grandeOffer(game).price.toNumber()).toBe(10000);
+    expect(grandeOffer(game).price.toNumber()).toBe(GRANDE.firstPrice * GRANDE.priceGrowth ** 2);
+  });
+
+  it('une Grande ouverte jusqu’au bout (sans poupée dedans) finit aussi la chaîne', () => {
+    const game = rich();
+    buyGrande(game);
+    game.belt[0] = {
+      ...game.belt[0]!,
+      slot: { ...game.belt[0]!.slot, doll: { layer: 1, note: 3, content: { kind: 'empty' } } },
+    };
+    runUntil(game, 'choice');
+    act(game, 'open');
+    run(game, 400);
+    expect(game.grande.finished).toBe(1);
   });
 });
 

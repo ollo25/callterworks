@@ -113,7 +113,7 @@ describe('piège : disques, compteur, boing', () => {
 describe('loupe : événement, translucidité, lentille', () => {
   it('peek est annoncé une fois, avec le contenu regardé, et pas avant l’appui', () => {
     const game = createGame(1);
-    game.purchased.push('loupe');
+    game.purchased.push('R1');
     putAtSocle(game, { index: 0, doll: { layer: 3, note: 2, content: coins(24) } });
     const detector = createFeelEvents();
     expect(detector.update(game, 0)).toEqual([]);

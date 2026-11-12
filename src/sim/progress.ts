@@ -3,22 +3,24 @@
 // N'importe jamais render/ ni ui/.
 import {
   act,
+  activePhases,
   atSocle,
   benchEmpty,
-  buy,
   buyGrande,
-  canBuy,
+  buyNode,
   canBuyGrande,
   canPaint,
+  canShake,
   closedAhead,
   createGame,
   dropGrab,
   forgone,
   grabPlaced,
   grandeOffer,
+  hasTwoHands,
   isGrande,
   isRushable,
-  isUnlocked,
+  isShaking,
   loupeMax,
   moveGrab,
   owns,
@@ -28,14 +30,17 @@ import {
   peekedContent,
   readAge,
   readableSlot,
+  shake,
+  shakeResult,
   slotKey,
   step,
   targetPlaced,
   ticksFor,
-  visibleShop,
   type Game,
+  type ShakeResult,
   type Slot,
 } from '../core/game.ts';
+import { isOffered, nodeState, offeredNodes } from '../core/tree.ts';
 import {
   coinBounds,
   contentOdds,
@@ -52,11 +57,20 @@ import {
   NOTES,
   PAINT,
   PLAYER_PROFILES,
+  SHAKE,
   SIM_PROGRESS,
   type PlayerProfile,
 } from '../data/balance.ts';
 import { INPUT } from '../data/feel.ts';
-import { GRANDE, LOUPE_ID, PAINT_ID, SHOP, type ShopItem } from '../data/shop.ts';
+import {
+  GRANDE,
+  GRANDE_ID,
+  LOUPE_ID,
+  PAINT_ID,
+  TREE,
+  type Branch,
+  type TreeNode,
+} from '../data/tree.ts';
 import { TICKS_PER_SECOND } from '../data/timing.ts';
 import type { Action } from '../core/game.ts';
 import {
@@ -65,6 +79,7 @@ import {
   optimalTable,
   peekGain,
   peekGainTable,
+  shakeGain,
   tableFor,
   type OptimalEntry,
 } from './strategies.ts';
@@ -96,22 +111,51 @@ export type Policy = 'optimale+' | 'belles+' | 'ouvrir';
  */
 export type PaintRule = 'auto' | 'coeur' | 'c4';
 
+/**
+ * Politique d'achat dans l'arbre (fiche arbre-de-competences.md §10) : `moins-cher` = toujours le nœud achetable le moins
+ * cher (on attend d'avoir de quoi le payer) ; `{ branche }` = d'abord les nœuds de cette branche (le moins cher d'abord),
+ * puis les autres. Un nœud dont l'objectif n'est pas rempli n'est pas achetable : on ne l'attend pas.
+ */
+export type BuyPolicy = 'moins-cher' | { readonly branche: Branch };
+
+/** Le nœud à acheter ensuite parmi les nœuds achetables (parents et objectif en règle), ou null s'il n'y en a aucun. */
+export function pickNode(
+  candidates: readonly TreeNode[],
+  policy: BuyPolicy = 'moins-cher',
+): TreeNode | null {
+  let best: TreeNode | null = null;
+  const rank = (node: TreeNode): number =>
+    policy !== 'moins-cher' && node.branch === policy.branche ? 0 : 1;
+  for (const node of candidates) {
+    if (
+      best === null ||
+      rank(node) < rank(best) ||
+      (rank(node) === rank(best) && node.price < best.price)
+    ) {
+      best = node;
+    }
+  }
+  return best;
+}
+
 export interface ProgressOptions {
   readonly seed: number;
   readonly profile: ProfileName;
   readonly policy: Policy;
   /** Durée (min) ; défaut SIM_PROGRESS.minutes. */
   readonly minutes?: number;
-  /** Articles jamais achetés (mesure « sans cet outil » du critère P6). */
+  /** Nœuds jamais achetés (et donc leurs enfants). */
   readonly exclude?: readonly string[];
+  /** Politique d'achat dans l'arbre ; défaut `moins-cher`. */
+  readonly buyPolicy?: BuyPolicy;
   /**
    * Critère A1 : chaque poupée qui arrive au socle est déplacée sur le feutre (geste instantané : le cas le plus favorable à
    * ce déplacement) avant d'être jouée là. Ne change ni la règle d'arrivée ni les décisions.
    */
   readonly moveAll?: boolean;
-  /** Articles possédés dès le départ (critère D1 : la peinture sans passer par la boutique). */
+  /** Nœuds possédés dès le départ (critères D1 et D2). */
   readonly owned?: readonly string[];
-  /** Aucun achat en boutique (critère D1). */
+  /** Aucun achat dans l'arbre (critères D1 et D2). */
   readonly noBuy?: boolean;
   readonly paintRule?: PaintRule;
 }
@@ -127,8 +171,16 @@ export interface ProgressReport {
     readonly tick: number;
     readonly dolls: number;
   }[];
-  /** Tick du déblocage de chaque article (`grande` : la 1re) ; absent s'il n'a pas eu lieu avant la fin. */
+  /** Tick où chaque nœud est devenu proposé (ses parents sont possédés) ; absent s'il ne l'a pas été avant la fin. */
   readonly unlocks: Readonly<Record<string, number>>;
+  /**
+   * Critère Ch1, un relevé par seconde de jeu : 1 = au moins `minNodes` nœuds achetables dans les `windowMinutes` minutes de
+   * revenu suivantes, dans au moins `minBranches` branches ; 0 = non ; 2 = sans objet (moins de `minNodes` nœuds non possédés).
+   */
+  readonly choice: Uint8Array;
+  /** Gestes : secousses, poupées déplacées sur le feutre pour la 2e main. */
+  readonly shakes: number;
+  readonly moves: number;
   /** Poupées posées sur le socle pendant la partie, argent en banque à la fin, et prix de la prochaine Grande non achetée. */
   readonly dollsPlaced: number;
   readonly finalMoney: Num;
@@ -265,11 +317,18 @@ function decide(
   policy: Policy,
   slot: Slot,
   seen: ReturnType<typeof peekedContent>,
+  shaken: ShakeResult | null = null,
 ): Action {
   if (policy === 'ouvrir') return 'open';
   const { layer, note } = slot.doll;
   const table = currentTable(game, slot);
   const entry = table[layer - 1]![note - 1]!;
+  if (seen === null && shaken !== null && policy === 'optimale+' && !isGrande(slot)) {
+    // Secouée : « silence » = vide, on vend ; « ça sonne » = pas vide, on ouvre si c'est plus que le prix.
+    if (shaken === 'silence') return 'sell';
+    const empty = contentOdds(layer).empty;
+    return entry.openValue.div(1 - empty).gt(entry.sellValue) ? 'open' : 'sell';
+  }
   if (seen !== null) {
     // Contenu connu : ouvrir seulement si sa valeur dépasse ce que rapporte la vente (livraison comprise).
     const factor = game.painted ? PAINT.factor : 1;
@@ -333,6 +392,8 @@ export interface ToolContext {
   readonly fullDolls: number;
   /** Fenêtre de réserve en cours (R3.3) : une poupée normale ne reçoit jamais la dernière charge ni le dernier pot. */
   readonly reserve: boolean;
+  /** Le joueur secoue quand le gain dépasse le temps du geste (politique `optimale+` seulement). */
+  readonly useShake?: boolean;
 }
 
 /**
@@ -340,7 +401,21 @@ export interface ToolContext {
  * de sa couche 1 sur le socle. `enabled` est faux si la Grande ne s'achète jamais (article exclu, aucun achat).
  */
 export function grandeReserve(game: Game, grandesRead: number, enabled: boolean): boolean {
-  return enabled && (game.grande.bought > grandesRead || grandeOffer(game).unlocked);
+  if (!enabled) return false;
+  if (game.grande.bought > grandesRead) return true;
+  const offer = grandeOffer(game);
+  return offer.unlocked && game.money.gte(offer.price.mul(SIM_PROGRESS.grandeReserveShare));
+}
+
+/**
+ * Faut-il secouer cette poupée (nœud R3) ? Le gain de savoir si elle est vide atteint le temps du geste
+ * (`SIM_PROGRESS.shakeGainThreshold`, fiche arbre-de-competences.md §4.1), et elle n'a pas été regardée à la loupe.
+ */
+export function wantsShake(game: Game, slot: Slot, ctx: ToolContext): boolean {
+  if (ctx.useShake !== true || !canShake(game) || game.peekedKey !== null) return false;
+  const { layer, note } = slot.doll;
+  const entry = currentTable(game, slot)[layer - 1]![note - 1]!;
+  return shakeGain(entry, layer).gte(SIM_PROGRESS.shakeGainThreshold);
 }
 
 /**
@@ -500,9 +575,13 @@ export function runProgress(options: ProgressOptions): ProgressReport {
   const idle = new Uint32Array(total + 1);
   const buys: { id: string; tick: number; dolls: number }[] = [];
   const unlocks: Record<string, number> = {};
-  const locked: ShopItem[] = [...SHOP];
-  let lastPlaced = -1;
-  let grandeUnlockSeen = false;
+  const choice = new Uint8Array(Math.floor(total / TICKS_PER_SECOND) + 1);
+  const choiceTicks = ticksFor(SIM_PROGRESS.ch1.windowMinutes * 60);
+  const countedChains = new Set<string>();
+  const moveTicks = ticksFor(SIM_PROGRESS.moveSeconds);
+  const shakeTicks = ticksFor(SHAKE.seconds);
+  let shakes = 0;
+  let moves = 0;
   let spent: Num = num(0);
   /** `spent` en nombre, tenu à jour aux achats : la série `earned` (un point par tick) reste en nombres. */
   let spentNumber = 0;
@@ -543,33 +622,53 @@ export function runProgress(options: ProgressOptions): ProgressReport {
   /** Σ (net espéré − net réel) des Grandes finies, en Decimal ; `adjustNumber` = même valeur pour la série par tick. */
   let adjust: Num = num(0);
   let adjustNumber = 0;
-  const reserveOn = !exclude.has('grande') && options.noBuy !== true;
+  const reserveOn = !exclude.has(GRANDE_ID) && options.noBuy !== true;
 
   let lastKey = '';
   let decided = true;
   let looked = false;
   let extra = 0;
 
+  /** Prix du moins cher des nœuds pas encore possédés (borne basse : inutile de chercher à acheter avec moins). */
+  const cheapestLeft = (): Num => {
+    let min = Infinity;
+    for (const node of TREE) {
+      if (!owns(game, node.id) && !exclude.has(node.id)) min = Math.min(min, node.price);
+    }
+    return num(min);
+  };
+  let cheapest = cheapestLeft();
+
   /**
-   * Achète le premier article débloqué et payable parmi les visibles (hors exclus), tant qu'il y en a ; puis la Grande
-   * offerte dès qu'elle est débloquée et payable (tous les profils).
+   * Achète le nœud choisi par la politique d'achat parmi les nœuds achetables (parents et objectif en règle, pas exclus)
+   * dès qu'on peut le payer ; sinon on attend de l'avoir (le joueur qui économise). Puis la Grande offerte dès qu'elle est
+   * débloquée et payable (tous les profils).
    */
   const buyAll = (): void => {
     if (options.noBuy === true) return;
+    if (game.money.lt(cheapest)) return;
     for (;;) {
-      const shown = visibleShop(game);
-      const position = shown.findIndex((item) => !exclude.has(item.id) && canBuy(game, item));
-      if (position < 0) break;
-      const item = shown[position]!;
-      if (!buy(game, position)) return;
-      spent = spent.add(item.price);
+      const candidates = offeredNodes(game).filter(
+        (node) => !exclude.has(node.id) && nodeState(game, node) !== 'objective',
+      );
+      const node = pickNode(candidates, options.buyPolicy);
+      if (node === null || !game.money.gte(node.price)) break;
+      if (!buyNode(game, node.id)) return;
+      // Le prix de la 1re Grande (nœud A3) est une mise, comme les suivantes (voir ci-dessous).
+      spent = spent.add(node.price);
       spentNumber = spent.toNumber();
-      buys.push({ id: item.id, tick: game.tick, dolls: game.dollsPlaced });
+      buys.push({ id: node.id, tick: game.tick, dolls: game.dollsPlaced });
+      cheapest = cheapestLeft();
     }
     // Filtre peu coûteux avant le calcul de l'offre : aucune Grande ne coûte moins que la première.
-    if (!exclude.has('grande') && game.money.gte(GRANDE.firstPrice) && canBuyGrande(game)) {
+    if (
+      !exclude.has(GRANDE_ID) &&
+      owns(game, GRANDE_ID) &&
+      game.money.gte(GRANDE.firstPrice) &&
+      canBuyGrande(game)
+    ) {
       // Le prix de la Grande est une mise : il entre dans `spent` à l'achat (les pièces gagnées ne bougent pas) et en sort à
-      // la fin de sa chaîne, qui rapporte alors son résultat net (une Grande en cours à 15:00 compte pour zéro).
+      // la fin de sa chaîne, qui rapporte alors son résultat net (une Grande en cours à la fin compte pour zéro).
       const price = grandeOffer(game).price;
       if (buyGrande(game)) {
         spent = spent.add(price);
@@ -579,25 +678,40 @@ export function runProgress(options: ProgressOptions): ProgressReport {
     }
   };
 
-  /** Note les déblocages (articles : par poupées ou par temps ; la 1re Grande) au tick où ils ont lieu. */
+  /** Note le tick où chaque nœud devient proposé (ses parents sont possédés), au moment où il change. */
+  let unlockSignature = '';
   const trackUnlocks = (): void => {
-    for (let i = locked.length - 1; i >= 0; i--) {
-      const item = locked[i]!;
-      if (isUnlocked(game, item)) {
-        unlocks[item.id] = game.tick;
-        locked.splice(i, 1);
+    const signature = `${game.purchased.length}`;
+    if (signature === unlockSignature) return;
+    unlockSignature = signature;
+    for (const node of TREE) {
+      if (unlocks[node.id] === undefined && (owns(game, node.id) || isOffered(game, node))) {
+        unlocks[node.id] = game.tick;
       }
     }
-    if (
-      !grandeUnlockSeen &&
-      (game.dollsPlaced !== lastPlaced || game.tick === ticksFor(GRANDE.firstUnlockSeconds))
-    ) {
-      lastPlaced = game.dollsPlaced;
-      if (grandeOffer(game).unlocked) {
-        grandeUnlockSeen = true;
-        unlocks['grande'] = game.tick;
-      }
-    }
+  };
+  trackUnlocks();
+
+  /**
+   * Relevé de Ch1 au tick `t` : les nœuds proposés dont l'objectif est rempli et dont le prix tient dans l'argent en banque
+   * plus `windowMinutes` minutes de revenu (le revenu des `windowMinutes` dernières minutes), dans au moins `minBranches`
+   * branches ; sans objet s'il reste moins de `minNodes` nœuds à posséder.
+   */
+  const choiceSample = (t: number): number => {
+    const left = TREE.filter((node) => !owns(game, node.id) && !exclude.has(node.id));
+    if (left.length < SIM_PROGRESS.ch1.minNodes) return 2;
+    const from = Math.max(0, t - choiceTicks);
+    const rate = (earned[t]! - earned[from]!) / Math.max(1, t - from);
+    const reach = game.money.toNumber() + rate * choiceTicks;
+    const reachable = offeredNodes(game).filter(
+      (node) =>
+        !exclude.has(node.id) && nodeState(game, node) !== 'objective' && node.price <= reach,
+    );
+    const branches = new Set(reachable.map((node) => node.branch));
+    return reachable.length >= SIM_PROGRESS.ch1.minNodes &&
+      branches.size >= SIM_PROGRESS.ch1.minBranches
+      ? 1
+      : 0;
   };
 
   for (let t = 1; t <= total; t++) {
@@ -745,7 +859,8 @@ export function runProgress(options: ProgressOptions): ProgressReport {
           );
           readDraws.push(decisionTicks);
         }
-        if (slot.doll.layer === 1) {
+        if (slot.doll.layer === 1 && !countedChains.has(key)) {
+          countedChains.add(key);
           chains++;
           fullDolls = owns(game, PAINT_ID) && game.paint.pots >= paintMax(game) ? fullDolls + 1 : 0;
         }
@@ -763,6 +878,7 @@ export function runProgress(options: ProgressOptions): ProgressReport {
             paintRule,
             fullDolls,
             reserve: grandeReserve(game, tracks.size, reserveOn),
+            useShake: options.policy === 'optimale+',
           };
           let peeked = false;
           if (wantsPeek(game, slot, ctx) && peek(game)) {
@@ -778,6 +894,11 @@ export function runProgress(options: ProgressOptions): ProgressReport {
               );
             }
           }
+          // Secouer (nœud R3) : le geste prend du temps, sauf si une autre main s'anime déjà (Deux mains).
+          if (wantsShake(game, slot, ctx) && shake(game)) {
+            if (activePhases(game).length === 0) extra += shakeTicks;
+            shakes++;
+          }
           if (wantsPaint(game, slot, ctx) && paint(game)) {
             extra += toolTicks;
             paintStartEarned = game.money.add(spent);
@@ -792,17 +913,36 @@ export function runProgress(options: ProgressOptions): ProgressReport {
             }
           }
         }
-        if (age >= decisionTicks + extra) {
-          decided = true;
+        const readable = targetPlaced(game)!;
+        // Un geste de secousse en cours finit avant la décision ; le temps est gratuit si une main s'anime déjà (Deux mains).
+        if (age >= decisionTicks + extra && !isShaking(game, readable)) {
           const seen = peekedContent(game);
-          const action = decide(game, options.policy, slot, seen);
-          if (slot.outerPrice !== undefined && slot.doll.layer === 1) {
-            if (action === 'sell') grandeSold++;
-            else grandeOpened++;
+          const action = decide(game, options.policy, slot, seen, shakeResult(game));
+          // Deux mains : la poupée à ouvrir est posée sur le feutre (un geste de `moveSeconds`) pour libérer le socle.
+          const toSecondHand =
+            pressTicks === 0 &&
+            action === 'open' &&
+            hasTwoHands(game) &&
+            atSocle(readable) &&
+            !readable.emerging &&
+            !isGrande(slot);
+          if (!toSecondHand || age >= decisionTicks + extra + moveTicks) {
+            if (toSecondHand && grabPlaced(game, readable.id)) {
+              moveGrab(game, SIM_PROGRESS.moveAllSpot.x, SIM_PROGRESS.moveAllSpot.z);
+              dropGrab(game);
+              moves++;
+            }
+            if (act(game, action) !== 'busy') {
+              // Les deux mains sont prises : on réessaie au tick suivant, sans compter deux fois la décision.
+              decided = true;
+              if (slot.outerPrice !== undefined && slot.doll.layer === 1) {
+                if (action === 'sell') grandeSold++;
+                else grandeOpened++;
+              }
+              if (slot.doll.content.kind === 'trap' && action === 'sell' && seen !== null)
+                trapsAvoided++;
+            }
           }
-          if (slot.doll.content.kind === 'trap' && action === 'sell' && seen !== null)
-            trapsAvoided++;
-          act(game, action);
         }
       }
     }
@@ -819,12 +959,16 @@ export function runProgress(options: ProgressOptions): ProgressReport {
             .sub(game.money.add(spent).sub(active.startEarned))
             .toNumber());
     idle[t] = idle[t - 1]! + (benchEmpty(game) ? 1 : 0);
+    if (t % TICKS_PER_SECOND === 0) choice[t / TICKS_PER_SECOND] = choiceSample(t);
   }
 
   return {
     ticks: total,
     buys,
     unlocks,
+    choice,
+    shakes,
+    moves,
     dollsPlaced: game.dollsPlaced,
     finalMoney: game.money,
     nextGrandePrice: grandeOffer(game).price,

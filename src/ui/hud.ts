@@ -14,7 +14,6 @@ import {
 } from '../core/doll.ts';
 import {
   atSocle,
-  canAfford,
   closedAhead,
   heldByFelt,
   canPaint,
@@ -22,7 +21,7 @@ import {
   forgone,
   grandeOffer,
   isGrande,
-  isUnlocked,
+  listedNodes,
   loupeMax,
   loupeRechargeDolls,
   matchingOrder,
@@ -33,14 +32,14 @@ import {
   peekedContent,
   readableSlot,
   slotKey,
+  stateOf,
   ticksFor,
-  unlockProgress,
-  visibleShop,
   type Command,
   type Game,
   type Slot,
 } from '../core/game.ts';
 import { formatNum, num, roundHalfUp } from '../core/numbers.ts';
+import { objectiveProgress } from '../core/tree.ts';
 import { LOUPE, MAX_LAYER, NOTES, PAINT } from '../data/balance.ts';
 import {
   DELIVERY_FX,
@@ -52,7 +51,7 @@ import {
   NUMBER_POP,
   TRAP_FX,
 } from '../data/feel.ts';
-import { GRANDE, LOUPE_ID, ORDERS_ID, PAINT_ID, SHOP, SHOP_VISIBLE } from '../data/shop.ts';
+import { GRANDE, LOUPE_ID, nodeById, ORDERS_ID, PAINT_ID, TREE_LIST_SIZE } from '../data/tree.ts';
 import type { StyleSpec } from '../data/styles/types.ts';
 import { TEXTS } from '../data/texts.ts';
 import { TICKS_PER_SECOND } from '../data/timing.ts';
@@ -298,12 +297,15 @@ export function createHud(
   grandeCard.addEventListener('click', () => onAction('buyGrande'));
   shop.append(grandeCard);
   const shopCards: HTMLButtonElement[] = [];
-  for (let i = 0; i < SHOP_VISIBLE; i++) {
+  for (let i = 0; i < TREE_LIST_SIZE; i++) {
     const card = el('button', 'card');
     card.type = 'button';
     card.tabIndex = -1;
     card.addEventListener('mousedown', (e) => e.preventDefault());
-    card.addEventListener('click', () => onAction(`buy${i + 1}` as Command));
+    card.addEventListener('click', () => {
+      const id = shownShopIds[i];
+      if (id !== undefined) onAction({ kind: 'buy', id });
+    });
     shopCards.push(card);
     shop.append(card);
   }
@@ -700,27 +702,37 @@ export function createHud(
     }
   }
 
-  /** Carte verrouillée : « arrive bientôt » et une barre remplie à `percent` % (contour pointillé, jamais la couleur seule). */
-  function lockedLines(percent: number): HTMLElement[] {
+  /**
+   * Carte verrouillée : l'objectif écrit (ou « arrive bientôt ») et une barre remplie à `percent` % (contour pointillé,
+   * jamais la couleur seule).
+   */
+  function lockedLines(percent: number, goalText = ''): HTMLElement[] {
     const bar = el('span', 'lock-bar');
     const fillBar = el('span', 'lock-fill');
     fillBar.style.width = `${percent}%`;
     bar.append(fillBar);
-    return [el('span', 'price', TEXTS.shopSoon), bar];
+    return [el('span', 'price', goalText === '' ? TEXTS.shopSoon : goalText), bar];
   }
 
   /**
-   * Boutique : les articles montrés, « Acheter N » (contour plein), « encore N » (contour fin) ou « arrive bientôt » + barre
-   * (verrouillé, contour pointillé), mis à jour si ça change.
+   * Liste minimale des nœuds de l'arbre proposés (le vrai panneau de l'arbre vient à l'étape 8b) : « Acheter N » (contour
+   * plein), « encore N » (contour fin) ou l'objectif écrit + barre (objectif à remplir, contour pointillé), mis à jour si
+   * ça change.
    */
   function updateShop(game: Game): void {
-    const items = visibleShop(game);
+    const items = listedNodes(game);
     const states = items.map((item) => {
-      const unlocked = isUnlocked(game, item);
-      const affordable = unlocked && canAfford(game, item);
-      const missing = unlocked && !affordable ? formatNum(num(item.price).sub(game.money)) : '';
-      const progress = unlocked ? 100 : Math.floor(unlockProgress(game, item) * 100);
-      return { item, unlocked, affordable, missing, progress };
+      const state = stateOf(game, item);
+      const unlocked = state !== 'objective';
+      const affordable = state === 'available';
+      const missing = state === 'poor' ? formatNum(num(item.price).sub(game.money)) : '';
+      const goal = objectiveProgress(game, item);
+      const progress = goal === null ? 100 : Math.floor((goal.done / goal.total) * 100);
+      const goalText =
+        item.objective === undefined || goal === null
+          ? ''
+          : `${item.objective.text} (${goal.done}/${goal.total})`;
+      return { item, unlocked, affordable, missing, progress, goalText };
     });
     const signature = states
       .map(
@@ -736,7 +748,7 @@ export function createHud(
       card.style.display = state === undefined ? 'none' : '';
       if (state === undefined) return;
       const bottom = !state.unlocked
-        ? lockedLines(state.progress)
+        ? lockedLines(state.progress, state.goalText)
         : [
             el(
               'span',
@@ -761,7 +773,7 @@ export function createHud(
     const offer = grandeOffer(game);
     const affordable = offer.unlocked && game.money.gte(offer.price);
     const missing = offer.unlocked && !affordable ? formatNum(offer.price.sub(game.money)) : '';
-    const progress = offer.unlocked ? 100 : Math.floor(offer.progress * 100);
+    const progress = offer.unlocked ? 100 : 0;
     const signature = `${offer.n}|${offer.unlocked ? 1 : 0}|${affordable ? 1 : 0}|${missing}|${progress}`;
     if (signature === grandeSignature) return;
     grandeSignature = signature;
@@ -1156,7 +1168,7 @@ export function createHud(
   /** Bulle d'aide du dernier article « façon de jouer » acheté depuis `since` achats (undefined si aucun). */
   function visiblePurchase(game: Game, since: number): string | undefined {
     for (const id of game.purchased.slice(since)) {
-      const tip = SHOP.find((item) => item.id === id)?.tip;
+      const tip = nodeById(id)?.tip;
       if (tip !== undefined) return tip;
     }
     return undefined;

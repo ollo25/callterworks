@@ -40,7 +40,7 @@ import {
   TRAP_FX,
 } from '../data/feel.ts';
 import { GRANDE_VISUAL } from '../data/graphics.ts';
-import { GRANDE } from '../data/shop.ts';
+import { GRANDE } from '../data/tree.ts';
 import { TICKS_PER_SECOND } from '../data/timing.ts';
 import { COUNTER, FELT, SOCLE } from '../data/workbench.ts';
 import { dollHeight, type Content } from '../core/doll.ts';

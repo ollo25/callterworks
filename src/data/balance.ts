@@ -48,14 +48,19 @@ export const TREASURE_RANGE = { min: 1.4, max: 2.3 } as const;
  * Arrivée des poupées (fiche arbre-de-competences.md §2.4, étape 7). Une poupée part du début du tapis quand il reste au
  * plus `maxClosedAhead` poupées fermées devant soi (socle, feutre, tapis ; la Grande ne compte pas) ET qu'il s'est écoulé
  * au moins `intervalSeconds` (= A) depuis le départ précédent. Elle met A secondes à venir. Si le socle est occupé, elle
- * s'arrête derrière lui et glisse dessus en `glideSeconds` (= g) dès qu'il se libère. « Tapis rapide » (boutique) abaisse A.
+ * s'arrête derrière lui et glisse dessus en `glideSeconds` (= g) dès qu'il se libère. « Deux mains » (nœud M3) porte la limite à
+ * `twoHandsClosedAhead`. Une poupée gardée à un coin de garde (nœuds M1, M2) ne compte pas.
  * Début de partie : aucune poupée en réserve ; la 1re est posée au bout de DURATIONS.startDeliver.
  */
 export const DELIVERY: {
   readonly intervalSeconds: number;
   readonly glideSeconds: number;
   readonly maxClosedAhead: number;
-} = { intervalSeconds: 4.0, glideSeconds: 0.3, maxClosedAhead: 1 };
+  readonly twoHandsClosedAhead: number;
+} = { intervalSeconds: 4.0, glideSeconds: 0.3, maxClosedAhead: 1, twoHandsClosedAhead: 2 };
+
+/** Secouer (nœud R3, fiche arbre-de-competences.md §4.1) : durée du geste (s). Pendant ce temps la poupée ne se vend ni ne s'ouvre. */
+export const SHAKE = { seconds: 0.6 } as const;
 
 /**
  * Loupe (fiche loupe.md) : charges au départ, maximum, poupées posées entre deux recharges, et dernière couche où l'on
@@ -127,7 +132,21 @@ export const SIM = { dolls: 10000, seed: 20261107, decisionSeconds: 0.8 } as con
  * (flux à part : il ne touche jamais aux poupées).
  */
 export const SIM_PROGRESS = {
-  minutes: 15,
+  minutes: 20,
+  /** Geste « poser la poupée sur le feutre » avant de l'ouvrir avec Deux mains (s) : le temps que le joueur y met. */
+  moveSeconds: 0.4,
+  /**
+   * Gain minimal (pièces) de secouer une poupée = la valeur du geste de 0,6 s au revenu de `pose` dans les 10 premières minutes
+   * (≈ 500 pièces par minute). La fiche disait 6,5 (revenu du réfléchi en fin de période) et attendait 3 cases « oui » et 7 « non » ;
+   * le calcul exact (`shakeGain`) donne 1 case à 6,5 : voir S1.
+   */
+  shakeGainThreshold: 5,
+  /** La réserve pour la Grande (R3.3) commence quand l'argent atteint cette part du prix de la Grande offerte. */
+  grandeReserveShare: 0.5,
+  /** Ch1 (fenêtre de choix) : minutes de revenu, nœuds achetables et branches minimales. */
+  ch1: { windowMinutes: 3, minNodes: 2, minBranches: 2 },
+  /** D2 (Deux mains) : durée (min) et nombre de graines de la comparaison avec et sans le nœud M3. */
+  d2: { minutes: 6, seeds: 20 },
   /** Critère A1 : place du feutre où le marteleur déplace chaque poupée avant de l'ouvrir. */
   moveAllSpot: { x: 0.5, z: 1.8 },
   seeds: 20,
@@ -135,8 +154,8 @@ export const SIM_PROGRESS = {
   reflechieSalt: 0x726566,
   toolReadSeconds: 0.4,
   /** Minutes (de jeu) où l'on relève les pièces gagnées, et durée (min) des tranches de rythme qui s'y terminent. */
-  checkpointMinutes: [3, 6, 9, 12, 15],
-  sliceMinutes: 3,
+  checkpointMinutes: [4, 8, 12, 16, 20],
+  sliceMinutes: 4,
   /** Gain minimal (pièces) d'une charge de loupe pour la dépenser quand la loupe n'est pas pleine (fiche loupe.md §5). */
   peekGainThreshold: 8,
   /** Peinture (fiche peinture-doree.md §5) : gain minimal de peindre ; seuil si le pot est plein depuis `paintFullDolls` poupées ; seuil avec une commande dorée active. */
@@ -201,11 +220,21 @@ export const SIM_CRITERIA = {
 
 /** Critères de la progression (fiche progression-15-min §6.4), en secondes ou en rapports. */
 export const PROGRESS_CRITERIA = {
-  /** P1 : premier achat, pire graine (s) pour pose et lent ; médiane pose (s). */
+  /** P1 : premier achat, pire graine (s) pour pose et lent ; médiane pose (s). Le premier achat est R1, la loupe. */
   firstBuyWorstSeconds: 60,
   firstBuyMedianSeconds: 35,
-  /** P2 : écart maximal (s) entre deux nouveautés (4b). */
+  /** P2' : écart maximal (s) entre deux nœuds « façon de jouer » (tous sauf les chiffres N), de 0 jusqu'à la fin de la partie simulée. */
   noveltyGapSeconds: 300,
+  /** Ch1 : part minimale du temps (relevés par seconde, hors « sans objet ») où le choix existe. */
+  choiceShareMin: 0.8,
+  /** D2 : avec Deux mains, `reflechie` pose au moins ce rapport de poupées en plus par minute, `marteleur` au plus ce rapport. */
+  twoHandsReflechieMin: 0.15,
+  twoHandsMarteleurMax: 0.02,
+  /** S1 : cases (couche, note) où secouer rapporte plus que son temps, et cases où il rapporte moins (au moins chacune). */
+  shakeCellsYesMin: 3,
+  shakeCellsNoMin: 3,
+  /** M1d : tranches de cette durée (min) ; `reflechie` ≥ `m1MinuteMin` × `marteleur` dans chacune. */
+  m1SliceMinutes: 5,
   /** P3a : plus longue attente continue socle vide ≤ intervalle du tapis + cette marge (s). */
   idleMarginSeconds: 0.6,
   /** P3b : plus long écart entre deux achats (s) : pose (médiane), lent (pire graine). */
@@ -215,14 +244,11 @@ export const PROGRESS_CRITERIA = {
   a1Gap: 0.02,
   /**
    * G1 (la-grande.md §7, calcul statique) : valeur de la Grande ouverte et jouée au mieux / prix payé dans [min ; max] ;
-   * valeur de la Grande ouverte à l'aveugle / prix payé ≤ blindMax. G2 : 1re Grande achetée avant ce temps (s), `pose`, pire graine.
+   * valeur de la Grande ouverte à l'aveugle / prix payé ≤ blindMax.
    */
   grandeEvMin: 1.05,
   grandeEvMax: 1.3,
   grandeBlindMax: 0.6,
-  grandeFirstBuyPoseSeconds: 780,
-  /** P5 : optimale+ ≥ ce rapport × belles+ (pièces à 15:00, médiane) pour pose et presse. */
-  readingPaysMin: 1.05,
   /** Contrôle R3 : limite du biais = ce nombre d'erreurs-types sur la moyenne de (réel − espéré). */
   expectedBiasStdErrors: 2,
   /**

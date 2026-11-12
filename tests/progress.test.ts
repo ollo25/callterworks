@@ -64,7 +64,16 @@ import {
   peekGainTable,
   tableFor,
 } from '../src/sim/strategies.ts';
-import { GRANDE, LOUPE_ID, PAINT_ID, SHOP } from '../src/data/shop.ts';
+import {
+  GRANDE,
+  GRANDE_ID,
+  LOUPE_ID,
+  ORDERS_ID,
+  PAINT_ID,
+  TREE,
+  TWO_HANDS_ID,
+} from '../src/data/tree.ts';
+import { DELIVERY } from '../src/data/balance.ts';
 
 const SEED = 20261107;
 
@@ -158,9 +167,9 @@ describe('mode progression', () => {
     expect(again.earned[again.ticks]).toBe(pose.earned[pose.ticks]);
   });
 
-  it('dure 15 minutes (18 000 ticks) et achète la loupe en premier, avant 60 s', () => {
+  it('dure SIM_PROGRESS.minutes minutes et achète la loupe en premier, avant 60 s', () => {
     expect(pose.ticks).toBe(SIM_PROGRESS.minutes * 60 * 20);
-    expect(pose.buys[0]!.id).toBe('loupe');
+    expect(pose.buys[0]!.id).toBe(LOUPE_ID);
     expect(pose.buys[0]!.tick).toBeGreaterThan(0);
     expect(pose.buys[0]!.tick / 20).toBeLessThan(60);
     expect(buyGaps(pose).every((gap) => gap > 0)).toBe(true);
@@ -173,16 +182,18 @@ describe('mode progression', () => {
     expect(ends.size).toBeGreaterThan(5);
   });
 
-  it('sans la loupe dans la boutique : jamais achetée, jamais utilisée', () => {
+  it('sans la loupe dans l’arbre : jamais achetée, jamais utilisée (ni ses enfants R2 et R3)', () => {
     const r = runProgress({
       seed: SEED,
       profile: 'pose',
       policy: 'optimale+',
-      exclude: ['loupe', 'loupe-recharge', 'loupe-grande'],
+      exclude: [LOUPE_ID],
     });
-    expect(buyTick(r, 'loupe')).toBeNull();
+    expect(buyTick(r, LOUPE_ID)).toBeNull();
+    expect(buyTick(r, 'R2')).toBeNull();
+    expect(buyTick(r, 'R3')).toBeNull();
     expect(r.peeks).toBe(0);
-    expect(buyTick(r, 'carnet')).not.toBeNull();
+    expect(buyTick(r, ORDERS_ID)).not.toBeNull();
   });
 
   it('le marteleur ouvre toujours et ne regarde jamais ; le profil pressé attend davantage que le posé', () => {
@@ -194,18 +205,23 @@ describe('mode progression', () => {
     expect(pressed.behindTicks).toBeLessThan(pose.behindTicks);
   });
 
-  it('A0 : règle d’arrivée tenue pendant une partie complète (au plus 1 poupée fermée avant un départ, écart ≥ A)', () => {
+  it('A0 : règle d’arrivée tenue sans Deux mains (au plus 1 poupée fermée avant un départ, écart ≥ A) et avec (au plus 2)', () => {
     for (const profile of ['pose', 'presse', 'marteleur'] as const) {
-      const r = runProgress({
+      const base = {
         seed: SEED,
         profile,
         policy: profile === 'marteleur' ? 'ouvrir' : 'optimale+',
         minutes: 5,
-      });
+      } as const;
+      const r = runProgress({ ...base, exclude: [TWO_HANDS_ID] });
       expect(r.departs).toBeGreaterThan(50);
       expect(r.maxClosedAhead).toBeLessThanOrEqual(1);
       expect(r.earlyDeparts).toBe(0);
-      expect(r.minDepartGap).toBeGreaterThanOrEqual(ticksFor(3.3)); // A, abaissé par Tapis rapide au plus à 3,3 s
+      expect(r.minDepartGap).toBeGreaterThanOrEqual(ticksFor(DELIVERY.intervalSeconds));
+      const hands = runProgress({ ...base, noBuy: true, owned: [TWO_HANDS_ID] });
+      expect(hands.maxClosedAhead).toBeLessThanOrEqual(2);
+      expect(hands.earlyDeparts).toBe(0);
+      expect(hands.minDepartGap).toBeGreaterThanOrEqual(ticksFor(DELIVERY.intervalSeconds));
     }
   });
 
@@ -226,12 +242,12 @@ describe('mode progression', () => {
   });
 
   it('les pièces gagnées comptent les amendes en négatif et les achats ne les diminuent pas', () => {
-    // Sans achat possible (loupe et tapis exclus), « gagné » = argent final.
+    // Sans achat, « gagné » = argent final.
     const r = runProgress({
       seed: SEED,
       profile: 'pose',
       policy: 'optimale+',
-      exclude: ['loupe', 'loupe-recharge', 'carnet'],
+      noBuy: true,
       minutes: 3,
     });
     expect(r.buys.length).toBe(0);
@@ -263,7 +279,7 @@ describe('profils de M1 (progression-15-min.md §R1.2)', () => {
     const a = runProgress({ seed: SEED, ...base });
     const b = runProgress({ seed: SEED, ...base });
     expect(b.readDraws).toEqual(a.readDraws);
-    const other = runProgress({ seed: SEED, ...base, exclude: ['loupe'] });
+    const other = runProgress({ seed: SEED, ...base, exclude: [LOUPE_ID] });
     expect(other.readDraws.slice(0, 15)).toEqual(a.readDraws.slice(0, 15));
     const c = runProgress({ seed: SEED + 1, ...base });
     expect(c.readDraws.slice(0, 15)).not.toEqual(a.readDraws.slice(0, 15));
@@ -412,11 +428,12 @@ describe('tables avec commande (fiche commandes.md §2.1 et §4)', () => {
 describe('mode progression : commandes, peinture', () => {
   const full = runProgress({ seed: SEED, profile: 'pose', policy: 'optimale+' });
 
-  it('achète le carnet, la peinture et les commandes dorées dans l’ordre de la liste', () => {
+  it('achète le carnet, la peinture et les commandes dorées après leurs parents (C2 : C1 et A1)', () => {
     const ids = full.buys.map((b) => b.id);
-    expect(ids.indexOf('carnet')).toBeGreaterThan(ids.indexOf('loupe-recharge'));
-    expect(ids.indexOf('peinture-doree')).toBeGreaterThan(ids.indexOf('carnet'));
-    expect(ids.indexOf('commandes-dorees')).toBeGreaterThan(ids.indexOf('second-pot'));
+    expect(ids.indexOf('C1')).toBeGreaterThan(ids.indexOf(LOUPE_ID));
+    expect(ids.indexOf('A1')).toBeGreaterThan(ids.indexOf('C1'));
+    expect(ids.indexOf('C2')).toBeGreaterThan(ids.indexOf('A1'));
+    expect(ids.indexOf('C2')).toBeGreaterThan(ids.indexOf('C1'));
   });
 
   it('remplit des commandes, utilise la peinture, et le gain d’une chaîne peinte est compté', () => {
@@ -426,14 +443,15 @@ describe('mode progression : commandes, peinture', () => {
     expect(full.chains).toBeGreaterThan(100);
   });
 
-  it('sans le carnet dans la boutique : aucune commande, jamais achetée', () => {
+  it('sans le carnet dans l’arbre : aucune commande, jamais achetée (ni les commandes dorées)', () => {
     const r = runProgress({
       seed: SEED,
       profile: 'pose',
       policy: 'optimale+',
-      exclude: ['carnet', 'commandes-dorees', 'clients-patients'],
+      exclude: [ORDERS_ID],
     });
-    expect(buyTick(r, 'carnet')).toBeNull();
+    expect(buyTick(r, ORDERS_ID)).toBeNull();
+    expect(buyTick(r, 'C2')).toBeNull();
     expect(r.ordersFilled + r.ordersLeft).toBe(0);
   });
 
@@ -442,7 +460,7 @@ describe('mode progression : commandes, peinture', () => {
       seed: SEED,
       profile: 'pose',
       policy: 'optimale+',
-      owned: ['peinture-doree'],
+      owned: [PAINT_ID],
       noBuy: true,
       minutes: 10,
     });
@@ -468,45 +486,43 @@ describe('mode progression : commandes, peinture', () => {
   });
 });
 
-describe('verrous et Grande dans le simulateur (progression-15-min §R2.8, la-grande.md §7)', () => {
+describe('arbre et Grande dans le simulateur (arbre-de-competences.md §10, la-grande.md §7)', () => {
   const pose = runProgress({ seed: SEED, profile: 'pose', policy: 'optimale+' });
 
-  it('l’acheteur respecte les verrous : aucun article acheté avant son déblocage, tick de déblocage noté', () => {
-    for (const item of SHOP) {
-      const bought = buyTick(pose, item.id);
-      const unlocked = pose.unlocks[item.id];
-      expect(unlocked).toBeDefined();
-      expect(unlocked!).toBeLessThanOrEqual(ticksFor(item.unlockSeconds) || unlocked!);
-      if (bought !== null) expect(bought).toBeGreaterThanOrEqual(unlocked!);
+  it('l’acheteur respecte l’arbre : aucun nœud acheté avant ses parents, avant d’être proposé ni sans son objectif', () => {
+    const order = pose.buys.map((b) => b.id);
+    for (const node of TREE) {
+      const bought = buyTick(pose, node.id);
+      if (bought === null) continue;
+      expect(pose.unlocks[node.id]).toBeDefined();
+      expect(bought).toBeGreaterThanOrEqual(pose.unlocks[node.id]!);
+      for (const parent of node.parents) {
+        expect(order.indexOf(parent)).toBeGreaterThanOrEqual(0);
+        expect(order.indexOf(parent)).toBeLessThan(order.indexOf(node.id));
+      }
     }
-    // Les verrous retardent bien l'achat : le carnet n'est pas acheté avant ses 35 poupées ni ses 3:00.
-    const carnet = SHOP.find((i) => i.id === 'carnet')!;
-    const entry = pose.buys.find((b) => b.id === 'carnet')!;
-    expect(entry.dolls >= carnet.unlockDolls || entry.tick >= ticksFor(carnet.unlockSeconds)).toBe(
-      true,
-    );
+    // Les objectifs sont remplis avant l’achat : Secouer après 3 regards, Commandes dorées après 3 livraisons.
+    expect(pose.peeks).toBeGreaterThanOrEqual(3);
+    expect(pose.ordersFilled).toBeGreaterThanOrEqual(3);
   });
 
-  it('la Grande est achetée dès qu’elle est offerte et payable, tous profils, et sa mise est rendue en fin de chaîne', () => {
-    const grandes = pose.buys.filter((b) => b.id === 'grande');
-    expect(grandes.length).toBe(pose.grandeBought);
-    expect(grandes.length).toBeGreaterThan(0);
-    expect(
-      grandes[0]!.dolls >= GRANDE.firstUnlockDolls ||
-        grandes[0]!.tick >= ticksFor(GRANDE.firstUnlockSeconds),
-    ).toBe(true);
+  it('la 1re Grande est le nœud A3, les suivantes sont achetées dès la fin de la précédente ; sa mise est rendue en fin de chaîne', () => {
+    const first = pose.buys.filter((b) => b.id === GRANDE_ID);
+    const later = pose.buys.filter((b) => b.id === 'grande');
+    expect(first.length).toBe(1);
+    expect(first.length + later.length).toBe(pose.grandeBought);
     expect(pose.grandeSold + pose.grandeOpened).toBeGreaterThan(0);
-    // Le marteleur n'a jamais 2 500 d'avance : pas de Grande avant 15:00.
+    // Le marteleur n'a jamais de quoi payer A3 avant la fin : pas de Grande.
     const hammer = runProgress({ seed: SEED, profile: 'marteleur', policy: 'ouvrir' });
     expect(hammer.grandeBought).toBe(0);
-    // Sans achat de Grande : même partie, mais aucune ligne `grande`.
+    // Sans A3 : même partie, mais aucune Grande.
     const without = runProgress({
       seed: SEED,
       profile: 'pose',
       policy: 'optimale+',
-      exclude: ['grande'],
+      exclude: [GRANDE_ID],
     });
-    expect(without.buys.some((b) => b.id === 'grande')).toBe(false);
+    expect(without.buys.some((b) => b.id === GRANDE_ID || b.id === 'grande')).toBe(false);
   });
 
   it('agrégats d’argent en Decimal', () => {
@@ -539,7 +555,7 @@ describe('verrous et Grande dans le simulateur (progression-15-min §R2.8, la-gr
 describe('pièces espérées et réserve pour la Grande (progression-15-min §R3)', () => {
   it('sans Grande, pièces espérées = pièces gagnées à chaque tick (politiques optimale+ et belles+)', () => {
     for (const policy of ['optimale+', 'belles+'] as const) {
-      const r = runProgress({ seed: SEED, profile: 'pose', policy, exclude: ['grande'] });
+      const r = runProgress({ seed: SEED, profile: 'pose', policy, exclude: [GRANDE_ID] });
       expect(r.grandes).toHaveLength(0);
       for (let t = 0; t <= r.ticks; t++) expect(r.expectedEarned[t]).toBe(r.earned[t]);
     }
@@ -657,21 +673,23 @@ describe('pièces espérées et réserve pour la Grande (progression-15-min §R3
     const normal: Slot = { index: 5, doll: { layer: 4, note: 3, content: { kind: 'empty' } } };
     const heart: Slot = { index: 6, doll: { layer: 5, note: 1, content: { kind: 'empty' } } };
 
-    it('fenêtre : du déblocage de la Grande à la lecture de sa couche 1, sauf si elle ne s’achète pas', () => {
-      const game = createGame(SEED);
-      expect(grandeReserve(game, 0, true)).toBe(false); // pas encore débloquée
-      game.dollsPlaced = GRANDE.firstUnlockDolls;
+    it('fenêtre : de la moitié du prix de la Grande (A3 proposé) à la lecture de sa couche 1, sauf si elle ne s’achète pas', () => {
+      const locked = createGame(SEED);
+      locked.money = num(99999);
+      expect(grandeReserve(locked, 0, true)).toBe(false); // le parent A1 manque : pas proposée
+      const game = createGame(SEED, { owned: [PAINT_ID] });
+      expect(grandeReserve(game, 0, true)).toBe(false); // proposée, mais l'argent est loin
+      game.money = num(GRANDE.firstPrice * SIM_PROGRESS.grandeReserveShare);
       expect(grandeReserve(game, 0, true)).toBe(true);
-      expect(grandeReserve(game, 0, false)).toBe(false); // article exclu ou aucun achat
+      expect(grandeReserve(game, 0, false)).toBe(false); // nœud exclu ou aucun achat
       game.grande.bought = 1; // achetée, pas encore lue : la fenêtre continue
-      game.grande.lastBuyDolls = game.dollsPlaced;
       expect(grandeReserve(game, 0, true)).toBe(true);
-      expect(grandeReserve(game, 1, true)).toBe(false); // lue : plus de réserve (la suivante n'est pas débloquée)
+      expect(grandeReserve(game, 1, true)).toBe(false); // lue : plus de réserve
     });
 
     it('avec 1 pot, une poupée normale n’est pas peinte et la Grande l’est', () => {
       const game = readingGame();
-      game.dollsPlaced = GRANDE.firstUnlockDolls;
+      game.money = num(GRANDE.firstPrice);
       game.paint.pots = 1;
       const ctx: ToolContext = {
         useTools: true,
@@ -690,7 +708,6 @@ describe('pièces espérées et réserve pour la Grande (progression-15-min §R3
 
     it('avec 1 charge de loupe, une poupée normale n’est pas regardée et la Grande l’est', () => {
       const game = readingGame();
-      game.dollsPlaced = GRANDE.firstUnlockDolls;
       game.loupe.charges = 1;
       const ctx: ToolContext = { useTools: true, paintRule: 'auto', fullDolls: 0, reserve: true };
       expect(wantsPeek(game, normal, { ...ctx, reserve: false })).toBe(true);
