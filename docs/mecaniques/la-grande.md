@@ -1,5 +1,7 @@
 # Fiche : la Grande (objectif cher et visible, étape 5, problème 2 du joueur-critique)
 
+> **Remplacé le 2026-11-11** (arbre-de-competences.md, nœud A3) : la Grande s'achète comme un nœud de l'arbre (parent : Peinture dorée) ; plus d'offre à 185 poupées ni à 12:00, plus de « 40 poupées après » : la suivante est offerte dès que la précédente est finie, prix × 2. Le reste de la règle (§2 à §4) est inchangé. G2 est supprimé (absorbé par P2').
+
 Auteur : concepteur, 2026-11-08. Valeurs = **cibles de départ**, réglées par l'équilibreur (leviers : [progression-15-min.md](progression-15-min.md) §R2.7). Tous les chiffres sont **calculés à la main, non simulés** (récurrence de la table optimale avec les valeurs de `src/data/balance.ts` du commit 0be07c7 ; contrôle : l'aveugle calculé vaut 12,88 pièces par poupée, le simulateur imprime 12,98).
 Liée à : [progression-15-min.md](progression-15-min.md) §R2 (boutique qui arrive au fil des poupées), [boucle-de-base.md](boucle-de-base.md) §R3, [peinture-doree.md](peinture-doree.md), [loupe.md](loupe.md). **N'a rien à voir avec la table-machine** (aucune automatisation, aucun tapis, aucune pièce posée).
 

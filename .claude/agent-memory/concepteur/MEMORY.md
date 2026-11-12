@@ -1,1 +1,1 @@
-- [Méthode des fiches](methode-fiches.md) — seuils par couche, temps par profil, règle des 5 min, prime de la main, anti-martelage, gros lot à l'espérance, plafond d'un critère comparatif (outils), progression jamais comptée en ouvertures
+- [Méthode des fiches](methode-fiches.md) — seuils, temps par profil, marteleur, plafond d'un critère comparatif, règle des 5 min en écarts, chronologie revérifiée, prix en minutes de revenu, Fondations

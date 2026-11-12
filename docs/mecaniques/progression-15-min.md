@@ -1,5 +1,7 @@
 # Fiche : progression des 15 premières minutes, boutique, tapis rapide (étape 4)
 
+> **Remplacée en partie le 2026-11-11** (concepteur, étape 6) : la boutique, les verrous D/T (§R2.2), le Tapis rapide et les critères P2, P3b, P4a', P4b, P5, P6, P8, G2 sont remplacés par docs/mecaniques/arbre-de-competences.md (§0 et §10), qui fait foi à partir de l'étape 8. Les règles des outils (loupe, commandes, peinture, la Grande) et les critères M1, M2, P0 (sauf le critère 7, réécrit en 7'), P1, P3a (avec A), P7, G1 restent valables.
+
 Auteur : concepteur, 2026-11-07. Valeurs = **cibles de départ** ; l'équilibreur les règle au simulateur selon les règles du §7 ; tout changement va dans docs/decisions.md (ancienne valeur, nouvelle, raison).
 Tous les chiffres de revenu, de temps et de gain sont **calculés à la main, non simulés** : le simulateur fait foi.
 Fiches liées : [piege.md](piege.md) · [loupe.md](loupe.md) · [commandes.md](commandes.md) · [peinture-doree.md](peinture-doree.md) · base : [boucle-de-base.md](boucle-de-base.md) (valeurs finales en tête : tapis 3,6 s, trésor 22 %).

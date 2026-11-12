@@ -1,4 +1,4 @@
-# Plan — phase « Prototype » (3 jours maximum)
+# Plan — phase « Prototype » (3 jours maximum) — faite (étapes 0 à 5, porte plaisir du 2026-11-08 : 5/10)
 
 Porte plaisir à la fin de la phase. Les étapes marquées [HUMAIN] s'arrêtent pour un choix de l'utilisateur.
 
@@ -41,3 +41,56 @@ Porte plaisir à la fin de la phase. Les étapes marquées [HUMAIN] s'arrêtent 
   3. Le GIF : tu t'arrêterais en scrollant ? (oui / non)
   4. L'arrivée des poupées est-elle trop lente ou trop plate ?
   Oui à 1 et 3 → on s'engage (phase suivante à écrire). Non → idée n°2, une seule fois (règle anti-boucle).
+
+# Plan — phase « Squelette » (établi, arbre, automatisation, prestige)
+
+Origine : retour de la porte plaisir du 2026-11-08 (docs/decisions.md, points 1 à 8). Fiche maîtresse : docs/mecaniques/arbre-de-competences.md (« arbre » ci-dessous) ; table-machine : docs/mecaniques/table-machine.md, Révision 1.
+**Agents sautés dans toute la phase** : `artiste`, `sensation`, `ingenieur-son`, sauf pour corriger un défaut bloquant (texte illisible < 12 px, son absent ou saturé, geste invisible) ; style provisoire, sons et sensations déjà faits réutilisés. DA, skins et lisibilité fine viennent après la porte plaisir de cette phase.
+Critères du simulateur : arbre §10 (P2', Ch1, M1d, Pr1, Pr2…), qui remplacent progression-15-min §6.4 et §R2.6.
+
+## Étape 6 — Fiches du squelette (aucun code)
+- `concepteur` : arbre-de-competences.md (établi et gestes, arbre du monde 1 chiffré, prestige, mondes 2 et 3 en squelette, critères du simulateur), table-machine.md révisée, ce plan. Agents sautés : tous les autres.
+- Critère : la fiche contient un nœud par ligne avec nature, condition, prix, effet, « visible avant », pilier ; les tableaux des exigences 1, 2, 3 (arbre §8) n'ont aucune case vide ; aucune condition de temps dans l'arbre ; **l'utilisateur répond aux 3 questions de goût (arbre §14)** avant l'étape 7.
+
+## Étape 7 — L'établi : prendre, poser, ouvrir, vendre à la main ; nouvelle arrivée
+- core : place d'attente unique, la suivante part à la prise (A = 4,0 s) ; postes (1) ; comptoir. input : gestes de l'arbre §2.3 (prendre-poser, ouvrir, vendre, reposer, regarder, peindre, Grande) à la souris, au clavier, à la manette. render : établi vu de trois quarts, poupée saisie. Les outils et la boutique actuels restent branchés tels quels.
+- Agents : `developpeur` → `relecteur` → `testeur` ; `equilibreur` si le critère 7' ou M1 échoue (A).
+- Critère : tests Vitest (une seule poupée en attente ; la suivante part à la prise ; geste et touche donnent le même état) ; `npm run sim` : critères 1 à 6, 7', M1a–c, M2 passent ; testeur : chaque geste réussi à la souris, au clavier et à la manette (Non vérifié : moyen d'envoyer une manette dans Playwright ; sinon test unitaire de la table des actions manette, à dire dans le rapport), écart souris − touche ≤ 0,3 s, poupée posée ≥ 140 px, textes ≥ 12 px, jamais plus d'1 poupée en attente sur une partie de 3 min, GIF de 3 s « prendre, tirer, vendre ».
+
+## Étape 8 — L'arbre, monde 1 jusqu'à la Grande
+- data : l'arbre remplace `SHOP` (R1, R2, R3, M1, M2, M3, C1, C2, A1, A2, A3) ; suppression de `unlockDolls`, `unlockSeconds`, des verrous de la Grande et du Tapis rapide. core : objectifs, carrefours (structure), sauvegarde migrée (règle d'or 9). ui : panneau de l'arbre (4 états lisibles sans couleur, enfants visibles, silhouettes, 3 objectifs lointains). sim : politique d'achat « moins cher d'abord » et « branche d'abord » ; 2 postes ; Secouer.
+- Agents : `developpeur` → `relecteur` → `testeur` → `equilibreur` (prix pour la chronologie de l'arbre §5).
+- Critère : test Vitest « aucun nœud n'a de condition de temps ni de poupées posées » ; `npm run sim` : P1, P2' jusqu'à 20:00, Ch1, P3, M1 (a à d), D2, S1, G1 passent ; testeur : panneau lisible en niveaux de gris, textes ≥ 12 px, achat possible souris / clavier / manette.
+
+## Étape 9 — Monde 1, suite : vitrine, oreille fine, carrefours, maudites, collectionneur
+- Nœuds V1, R4, C3a/C3b, A4, A5a/A5b, C4 ; copeaux comptés (affichés, recul pas encore construit).
+- Agents : `developpeur` → `relecteur` → `testeur` → `equilibreur`.
+- Critère : `npm run sim` : P2' jusqu'à 35:00 (sans la machine, la chronologie de l'arbre §5 décalée est permise si l'écart reste ≤ 5:00), Ch1, Ch2, P6', P7 (V1'), P8', M1d ; testeur : GIF « ranger une Superbe dans la vitrine », symbole de maudite lisible en niveaux de gris.
+
+## Étape 10 — Branche Atelier, tranche A (T1, T2, T7)
+- Table-machine (fiche table-machine.md §3 tranche A + Révision 1) entre le tapis et l'établi ; mode construction ; geste « prendre sur la machine ».
+- Agents : `developpeur` → `relecteur` → `testeur` → `equilibreur`.
+- Critère : `npm run sim` : T1, T3, T7 (table-machine §9) au palier T+5, M1d sur 30 min ; testeur : T8 partiel (1re pose utile ≤ 60 s, partie de 10 min), case ≥ 56 px, images/s au seuil de la règle d'or 7 avec la table pleine.
+
+## Étape 11 — Branche Atelier, tranche B (T3, T4, T5, T6, T8) et fin du monde 1
+- Agents : `developpeur` → `relecteur` → `testeur` → `equilibreur`.
+- Critère : `npm run sim` : T1 à T9 aux paliers T+15 et T+30 ; P2' de 0 à 55:00 (`pose` et `lent`, pire graine) ; P3b', P8', Ch1.
+
+## Étape 12 — Le recul : Poupée du monde, copeaux, arbre des mains, ouverture du monde 2
+- Nœud P★, écran des copeaux avant confirmation, recul (caméra), arbre des mains (H1 à H12), remise à zéro de l'arbre de l'atelier ; monde 2 : règle des maisons, K1 et K2 seulement (preuve que le recul change le jeu).
+- Agents : `developpeur` → `relecteur` → `testeur` → `equilibreur`.
+- Critère : `npm run sim` : Pr1 (minute 20 retrouvée en 2:00 à 6:40), Pr2 (1er recul 45 à 90 min, `pose` médiane ; `lent` pire graine ≤ 90 min), P2' 10 min après le recul ; test Vitest : sauvegarde avant et après le recul relue à l'identique, migration depuis la sauvegarde de l'étape 11 ; testeur : GIF de 5 s du recul.
+
+## Étape 13 — Critique et porte plaisir du squelette
+- `joueur-critique` joue de 0 au recul puis 10 min du monde 2 et rapporte ; ses 3 problèmes traités ou notés « reporté » (3 allers-retours max). `testeur` : build web jouable, GIF « TikTok » de 5 s.
+- **Porte plaisir (arrêt)** : l'utilisateur joue jusqu'au recul (≈ 55 min) puis 5 min du monde 2. Critère écrit d'avance :
+  1. As-tu envie de continuer après le recul ? (oui / non)
+  2. Note de 1 à 10 (la porte précédente : 5).
+  3. As-tu dû attendre pour débloquer quelque chose ? (réussi : non)
+  4. Combien de fois as-tu hésité entre deux nœuds de l'arbre ? (réussi : au moins 3)
+  5. Prendre et ouvrir la poupée à la main : mieux que les boutons ? (oui / non)
+  Oui à 1, non à 3, oui à 5 et note ≥ 7 → on s'engage dans la phase Contenu. Sinon : retour au concepteur avec les réponses (règle anti-boucle : le concept ne change pas sans un test raté contre ce critère).
+
+# Phase « Contenu » (à découper après la porte plaisir du squelette)
+- [HUMAIN] Discussion de la rareté (axes, raisons de ne pas ouvrir : arbre §9) avant toute fiche.
+- Monde 2 complet, monde 3, la Mère et la fin, critère Pr3 (durée) ; puis DA définitive, skins, lisibilité fine (`artiste`, `sensation`, `ingenieur-son` reviennent).

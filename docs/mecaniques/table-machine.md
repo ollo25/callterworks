@@ -4,20 +4,33 @@ Auteur : concepteur, 2026-11-07. Origine : idée de l'utilisateur (docs/decision
 **Hors prototype** : rien de cette fiche n'est construit avant la porte plaisir (étape 5 de docs/plan.md). Elle fixe l'intention, les règles et les garde-fous ; une fiche de construction (montages de référence, valeurs exactes, tests) sera écrite quand la phase suivante sera planifiée.
 Toutes les valeurs sont des **cibles de départ** ; les calculs sont **à la main, non simulés** ; le simulateur fera foi. Valeurs de la boucle de base : celles de la tête de docs/mecaniques/boucle-de-base.md (tapis 3,65 s, trésor 22 %, plongée × 0,82).
 
+## Révision 1 (2026-11-11) — la table-machine devient la branche Atelier de l'arbre (fait foi sur le reste)
+Origine : retour de la porte plaisir du 2026-11-08 (docs/decisions.md, point 4 : « la table-machine devient une branche de l'arbre » ; point 6 : poupée manipulable sur une table). Fiche maîtresse : [arbre-de-competences.md](arbre-de-competences.md) (§2 établi, §4.6 branche Atelier). Calculs à la main, non simulés.
+- **R1.1 Deux tables, une main.** L'espace principal est désormais l'**établi** (arbre §2.2) : la main y prend, pose, ouvre, vend, range les poupées. La table-machine se place **entre le tapis et l'établi**. Partout dans cette fiche, « file de 3 et socle de la main » se lit : **place d'attente du bout du tapis (1 poupée) + postes et coins de garde de l'établi**.
+- **R1.2 Pièces = nœuds de l'arbre.** Achat de la table = **T1** (≈ 19:30, posé ; au lieu de ≈ 15, §1 et §7) ; aiguillage note/couche + caisse = T2 ; ouvreur plus rapide = T7 ; agrandissement + 2e entrée + règles « main libre » / « alterner » = T3 ; poste loupe = T4 ; prime × 3 → × 4 = T8 ; désamorceur = T5 ; sortie client = T6. Condition de T1 : le Deuxième poste (M3) + pièces. Les pièces posables gardent leur prix **dans** la table (§5), payé en pièces, remboursé à 100 %.
+- **R1.3 Arrivée.** La règle de la main ne change pas (arbre §2.4 : une place d'attente, la suivante part à la prise, A = 4,0 s). L'**entrée de la machine** reçoit 1 poupée toutes les 1,5 s (cible) ; la **sortie main** remplit la place d'attente de l'établi, **au plus une poupée toutes les A secondes** (le marteleur ne gagne pas de cadence à la main : M1 tient comme sans machine).
+- **R1.4 La main touche la machine.** Geste nouveau : saisir une poupée sur une case de la table-machine et la poser sur l'établi (ou l'inverse). Souris : glisser ; clavier : en mode construction, curseur sur la case + Espace ; manette : curseur + A. Inspiré du ventilateur et du tapis collant de Scritchy Scratchy (guide non officiel, arbre §2.1).
+- **R1.5 Manette obligatoire** dès la tranche A (règle d'or 8 ; « manette plus tard » du §6 est remplacé). Construire : B / bouton « Construire » / touche Vue ; poser : Espace / A ; tourner : R en mode construction / Y ; retirer : Suppr / X ; curseur : flèches / croix.
+- **R1.6 Pièges dans la machine dès T1** (le problème se voit d'abord) ; le désamorceur (T5) arrive à ≈ 47:00, avec l'objectif « un de tes ouvreurs a été grillé ».
+- **R1.7 Sortie étagère** (tranche B) remplacée par la vitrine (V1, à la main) au monde 1 et par le trieur de maisons (T9) et le monteur (T10) au monde 2.
+- **R1.8 Prestige** (§5, dernière ligne) : au recul, la table-machine repart à zéro avec l'arbre de l'atelier, sauf avec le nœud permanent **H2 « Plan de montage »** (arbre §6.2).
+- **R1.9 Critères T1 à T9** gardés ; leurs paliers T+5, T+15, T+30 se comptent depuis l'achat de T1. Ordre de priorité dans l'ensemble : arbre §10.
+- **R1.10 Question ouverte du §11 sur la question 4 de la porte plaisir** : réponse de l'utilisateur, « trop rapide au début » ; la table arrive donc plus tard (≈ 19:30), pas plus tôt.
+
 ## 1. Résumé
 
 - **Phrase du joueur** : « Ma machine descend les premières couches et vend ce qui ne vaut pas mon temps ; moi, je n'ouvre que les poupées qui comptent, et le cœur, c'est toujours moi. »
 - **Idée directrice** : la ressource rare n'est plus l'argent mais **l'attention de la main**. Les poupées arrivent plus vite que la main ne peut les traiter ; la machine décide **lesquelles méritent la main**. Construire la machine, c'est écrire sa propre stratégie (« jusqu'à quelle couche j'ose », « quelle note je vends ») en règles posées sur une table.
 - **Type de nouveauté** : Automatisation (achat de la table), puis Combinaison, Échelle, Information, Risque, Contrainte (§7).
 - **Enjeu** : chaque règle posée a un coût d'occasion (une Superbe vendue par la caisse au lieu d'être triplée par la main, un ouvreur qui ose trop et vide des poupées que la main aurait vendues).
-- **Arrivée visée** : minute ≈ 15 (après les 15 minutes de l'étape 4), dans la fenêtre « première automatisation partielle » (15–30 min) du skill design-incremental.
+- **Arrivée visée** : ~~minute ≈ 15 (après les 15 minutes de l'étape 4)~~ **remplacé le 2026-11-11 : ≈ 19:30, nœud T1 (R1.2)**, dans la fenêtre « première automatisation partielle » (15–30 min) du skill design-incremental.
 - **GIF de 3 s** : à gauche, sur la table, une poupée s'ouvre d'un petit « pop », la petite sort et glisse ; un aiguillage envoie une Superbe ●●●●● à la caisse (« +20 ») ; une poupée de couche 4 glisse dans la file de la main. À droite, Espace sur un cœur : la table s'assombrit et s'immobilise, la poupée tremble, « TRÉSOR ».
 
 ## 2. Écran
 
-- **Disposition, de gauche à droite = sens du flux** : tapis d'arrivée (bord gauche) → **table** (≈ 40 % de la largeur) → file de 3 et socle de la main (≈ 60 %), avec boutons et panneau « Dedans » inchangés.
+- **Disposition, de gauche à droite = sens du flux** : tapis d'arrivée (bord gauche) → **table** (≈ 40 % de la largeur) → ~~file de 3 et socle de la main (≈ 60 %), avec boutons et panneau « Dedans » inchangés~~ **remplacé le 2026-11-11 : place d'attente et établi de la main (≈ 60 %), gestes de l'arbre §2.3 (R1.1)**.
 - **Deux vues** : la zone de la main garde son cadrage et sa plongée (poupée posée ≥ 140 px à chaque couche, critère de l'étape 1) ; la table a sa propre vue, de trois quarts, fixe. Non vérifié : deux vues dans un même canvas avec `WebGLRenderer.setViewport` / `setScissor` de Three.js ; le développeur le vérifie dans la documentation officielle avant la fiche de construction. Repli : une seule caméra plus large et poupée de la main agrandie d'autant.
-- **Mode construction** (action `construire`, touche B, bouton « Construire ») : la table passe à ≈ 70 % de la largeur, la main à ≈ 30 % ; **le jeu ne s'arrête pas** (la file de la main se remplit, le tapis s'arrête quand elle est pleine, comme aujourd'hui : rien n'est perdu). Construire coûte donc un peu de temps de main : c'est voulu, construire reste court.
+- **Mode construction** (action `construire`, touche B, bouton « Construire ») : la table passe à ≈ 70 % de la largeur, la main à ≈ 30 % ; **le jeu ne s'arrête pas** (~~la file de la main se remplit, le tapis s'arrête quand elle est pleine, comme aujourd'hui~~ **remplacé le 2026-11-11 : une poupée attend au bout du tapis, la table-machine se bloque derrière elle**, R1.3 : rien n'est perdu). Construire coûte donc un peu de temps de main : c'est voulu, construire reste court.
 - **Lecture de la table** : on ne lit pas chaque poupée de la table, on lit les **règles**. Chaque aiguillage porte sa règle en icône + texte (« ●●●●● → », « couche ≥ 4 → », ≥ 12 px) ; chaque ouvreur son réglage (« ose jusqu'à 3 ») ; sorties marquées par des flèches. Une pièce bloquée s'arrête et montre une icône « pause » (jamais la couleur seule).
 
 ## 3. Les pièces
@@ -66,11 +79,11 @@ Pourquoi : sans elle, une machine bien réglée (ouvreurs + caisse qui vend les 
 
 ## 5. Comment la table s'agrandit
 
-- **Achat de la table** (T ≈ min 15), coût de départ ≈ 3 minutes de revenu à ce moment. Elle arrive **déjà montée** sur 3 × 2 cases : rangée du haut `Tapis → Ouvreur (ose jusqu'à 3) → Tapis`, reliée à l'Entrée à gauche et à la Sortie main à droite (ports fixes, hors cases) ; rangée du bas vide. Elle travaille dès la première seconde : le joueur voit ce qu'elle fait avant de toucher à quoi que ce soit.
-- En même temps, **le tapis d'arrivée accélère** : 3,65 s → 1,5 s (cible de départ). Sans cela, la machine n'a rien à faire (la main suit déjà le tapis de l'étape 1).
+- **Achat de la table** (~~T ≈ min 15~~ **T ≈ 19:30, nœud T1, remplacé le 2026-11-11**), coût de départ ≈ 3 minutes de revenu à ce moment. Elle arrive **déjà montée** sur 3 × 2 cases : rangée du haut `Tapis → Ouvreur (ose jusqu'à 3) → Tapis`, reliée à l'Entrée à gauche et à la Sortie main à droite (ports fixes, hors cases) ; rangée du bas vide. Elle travaille dès la première seconde : le joueur voit ce qu'elle fait avant de toucher à quoi que ce soit.
+- ~~En même temps, **le tapis d'arrivée accélère** : 3,65 s → 1,5 s (cible de départ).~~ **Remplacé le 2026-11-11 (R1.3)** : l'**entrée de la machine** reçoit 1 poupée / 1,5 s ; la main garde sa règle (une place d'attente, au plus une poupée toutes les A secondes). Sans ce débit, la machine n'aurait rien à faire.
 - **Agrandissement** : + 1 colonne ou + 1 rangée au choix, coût géométrique `base × 1,7^n` (base ≈ 2 minutes de revenu), de 3 × 2 à **6 × 4** au plus. Visible : une planche glisse et s'emboîte (Échelle).
 - **Pièces** : tapis presque gratuit (≈ 0,05 min de revenu) ; ouvreur ≈ 1 min, × 1,5 par ouvreur supplémentaire ; aiguillage ≈ 0,75 min ; caisse ≈ 0,5 min ; poste loupe ≈ 2 min. **Retirer une pièce rembourse 100 %** : essayer ne coûte rien.
-- **Prestige** (proposition, à trancher dans la fiche du prestige) : la table garde sa taille et son montage ; la prime de la main repart à × 3 ; chaque prestige débloque une pièce ou une règle d'aiguillage (règle du skill : chaque prestige débloque une nouveauté « façon de jouer »).
+- **Prestige** (**remplacé le 2026-11-11 par R1.8** : la table repart à zéro, sauf nœud H2) ~~(proposition, à trancher dans la fiche du prestige) : la table garde sa taille et son montage~~ ; la prime de la main repart à × 3 ; chaque prestige débloque une pièce ou une règle d'aiguillage (règle du skill : chaque prestige débloque une nouveauté « façon de jouer »).
 
 ## 6. Règles pour le core (intention, à préciser dans la fiche de construction)
 
@@ -80,11 +93,13 @@ Pourquoi : sans elle, une machine bien réglée (ouvreurs + caisse qui vend les 
 - **Contre-pression** : une pièce dont la sortie est occupée attend ; jusqu'à l'Entrée, puis le tapis d'arrivée s'arrête. Rien n'est jamais détruit par un blocage.
 - Montage, réglages et contenu des cases dans la sauvegarde (versionnée, avec migration).
 - Toutes les durées, coûts, primes, tailles dans `src/data/`.
-- Commandes : `construire`, `poser`, `tourner`, `retirer`, `déplacer le curseur` (souris, clavier ; manette plus tard), règle d'or 8.
+- Commandes : `construire`, `poser`, `tourner`, `retirer`, `déplacer le curseur` (souris, clavier ; ~~manette plus tard~~ **manette obligatoire, remplacé le 2026-11-11 : R1.5**), règle d'or 8.
 
 ## 7. Règle des 5 minutes (piste de la table, minutes visées)
 
-T = achat de la table (≈ 15). Les nouveautés de l'étape 4 et des autres améliorations du concept s'intercalent : la fiche de la phase suivante vérifiera qu'aucune paire consécutive n'a le même type sur l'ensemble des pistes.
+**Remplacé le 2026-11-11** : la chronologie qui fait foi est celle de l'arbre (arbre-de-competences.md §5, T1 ≈ 19:30, T6 ≈ 52:00) ; le tableau ci-dessous reste comme intention d'ordre.
+
+T = achat de la table (~~≈ 15~~ ≈ 19:30). Les nouveautés de l'étape 4 et des autres améliorations du concept s'intercalent : la fiche de la phase suivante vérifiera qu'aucune paire consécutive n'a le même type sur l'ensemble des pistes.
 
 | Minute | Nouveauté « façon de jouer » | Type |
 |---|---|---|
@@ -171,4 +186,4 @@ Chaque risque : parade, puis **signal d'alarme mesurable** (s'il se déclenche, 
 
 - **Fondation « l'enjeu est au cœur de chaque ouverture »** : les ouvertures de la table n'ont pas de suspense au moment où elles se font (l'enjeu est dans le réglage choisi d'avance). Proposition : lire la fondation comme « chaque ouverture à la main ». Décision réservée à l'utilisateur (section Fondations).
 - **Fondation « court et actif »** : tenue par les plafonds (R2) et T1 ; à confirmer au test humain.
-- Lien avec la question 4 de la porte plaisir (« L'arrivée des poupées est-elle trop lente ou trop plate ? ») : si la réponse est « trop plate », la table peut arriver plus tôt (T ≈ 8–10) ; sinon T ≈ 15.
+- ~~Lien avec la question 4 de la porte plaisir (« L'arrivée des poupées est-elle trop lente ou trop plate ? ») : si la réponse est « trop plate », la table peut arriver plus tôt (T ≈ 8–10) ; sinon T ≈ 15.~~ **Répondu, remplacé le 2026-11-11 (R1.10)** : arrivée jugée trop rapide au début ; T ≈ 19:30.

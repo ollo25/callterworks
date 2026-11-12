@@ -1,39 +1,30 @@
 ---
 name: methode-fiches
-description: Méthodes qui ont marché et erreurs à éviter pour écrire les fiches de mécanique de Matriochka (modèle vendre/ouvrir, seuils par couche, temps, critères de simulateur)
+description: Méthodes qui ont marché et erreurs à éviter pour écrire les fiches de mécanique de Matriochka (vendre/ouvrir, seuils, temps par profil, critères du simulateur, arbre et squelette)
 metadata:
   type: feedback
 ---
 
-- Pour que « vendre ou ouvrir » reste un choix : une variable visible change le prix mais PAS le contenu (note) ; le seuil dépend de la note et de la couche. Calcul : t_d = P_poupée·g·M(t_{d+1}) + P_pièces·0,6 ; M(t) = Σ poids·max(f, t).
-**How to apply:** à chaque nouveau contenu, recalculer les seuils ; garder ≥ 1 note vendue et ≥ 1 ouverte par couche.
-
-- Perte d'une règle simple = Σ (atteinte sous cette règle × base(d) × regret de la case) (lemme de différence de performance) : calcul à la main exact et rapide.
-- Erreur de l'étape 1 : critère « une même note change selon la couche » satisfait à la lettre mais belles = 97 % de l'optimale. Toujours chiffrer l'écart (belles ET meilleure règle « note seule »), pas seulement la lettre.
-- Trilemme découvert (révision 1) : profondeur atteinte souvent + gros lot visible + décision dépendant de la couche se contredisent avec trop de couches ; leviers : nombre de couches, notes plus écartées et pondérées (Superbe rare).
-- Penser au revenu PAR MINUTE : le tapis doit aller à peu près à la vitesse du joueur qui lit (≈ temps par poupée de l'optimale), sinon la stratégie peu profonde gagne par minute ; vérifier belles par minute.
-- Tout gain de temps (appui retenu, animation écourtée) change le temps par poupée : recalculer tapis et critère d'attente tout de suite (révision 2 : −1 s/poupée → tapis 4,5 → 3,6 s).
-- Rendre un gros lot plus fréquent sans toucher aux seuils : garder P × moyenne constant (aucun seuil de la récurrence ne bouge).
-- Taille à l'écran : px ≈ 800 × h / (2 × distance × tan(fov/2)) ; caméra qui plonge de k = rétrécissement garde la poupée à taille constante.
-- Erreur révision 2 : ratios « ≈ N ventes » faits de tête et faux ; toujours poser la division.
-- Donner à l'équilibreur un ordre de priorité des critères en cas de conflit : il n'a alors aucune décision de design à prendre.
-- Pas de Bash dans cet agent : calculs à la main, toujours marqués « calcul à la main, non simulé ».
-- Critères du simulateur numérotés et chiffrés ; marquer chaque changement [RÉGLAGE] (src/data/) ou [CODE].
-- Transmettre aux étapes suivantes les contraintes découvertes sans écrire leurs fiches.
-- Automatisation (fiche table-machine) : une machine qui encode la stratégie optimale rend la main inutile ; garde-fou = prime de la main ×M sur ventes ET ouvertures (seuils inchangés) ; machine seule / avec main ≈ 1/(1+(M−1)s), s = part de valeur passant par la main.
-- Erreur table-machine : valeur d'une poupée prise = seuil d'ouverture (49) au lieu de la moyenne pondérée des W (53) ; toujours recalculer la moyenne pondérée.
-- Étape 4 : tout gain de vitesse (tapis, livraison immédiate) profite surtout aux stratégies peu profondes par minute ; toujours faire le tableau s/poupée × pièces/poupée par profil (posé, pressé) avant de proposer une règle anti-attente.
-- Règle des 5 min : la tenir pour le joueur LENT (revenu ≈ 0,8×, minutes ×1,25) et garder une nouveauté ≥ minute 10 pour le rapide ; il faut 4 nouveautés en 15 min (palier 2 = combinaison bon marché en données).
-- Nouveau contenu négatif : le placer avant le vide dans l'ordre du tirage (mêmes poupées pour une graine) et vérifier qu'il ne renverse aucune décision qui porte la profondeur (4a).
-- Erreur étape 4 : affirmé qu'une commande « pousse à ouvrir » sans calcul (faux pour o5) ; poser le calcul de chaque phrase du joueur.
-- Étape 5 (marteler) : revenu par minute = (V_lu / V_aveugle) × B / max(T_lu, B) ; le tapis B plafonne le marteleur, donc l'accélération ne compte pas ; vérifier V_lu/V_aveugle ≥ 1,5 × T_lu/B avec un humain à 1,15 s (T ≈ 4,4 s).
-- Levier qui a marché : queue haute des prix (notes rares très chères, vendues seules) : lire rapporte ×2 sans perdre la profondeur ; décomposer l'espérance de l'aveugle par couche (76 % venait du cœur).
-- Critères par minute avec gros lots rares : rapport des sommes sur ≥ 100 graines, jamais la médiane des rapports (asymétrie). Minute 1 : la réserve de départ avantage le marteleur.
-- Lot unique énorme (Grande × 96) dans un critère comparatif : le compter à sa valeur espérée (martingale : révélations retirées, outils comptés) ; justifier sans assouplir = même espérance + symétrie + « ne fait pas passer seul » + contrôle de biais imprimé.
-- Avant d'accuser une mécanique d'un échec, chercher la part qui existe sans elle (P5 1,016 sans Grande) ; un joueur simulé naïf (dernier pot dépensé avant la Grande) se corrige dans sa politique, pas dans le jeu.
-- Étape 5 (P2) : payée à l'argent, une boutique ne tient pas « 5 min » pour rapide ET lent (fenêtres de prix disjointes dès revenu ×1,8) ; marche : déblocage à D poupées posées (borné par le tapis : ≤ 1 + t/intervalle) OU temps T (filet du très lent).
-- Attente de qui joue plus vite que le tapis = plancher 1 − s_jeu/intervalle : critère sur l'excès, pas sur l'attente brute ; tout gain de vitesse paie le marteleur ou casse le critère 7 (posé ≈ rythme du tapis).
-- Contrôle utile : refaire la récurrence (W par couche/note) et la comparer au simulateur (aveugle 12,88 contre 12,98) avant d'en tirer des chiffres.
-- Erreur étape 5 : une auto-correction laissée dans une fiche (pièces de couche 1) ; poser chaque montant (plage × base(d)) avant d'écrire.
-- Critère « A ≥ k × B » entre deux stratégies : lire dans src/sim/ ce que B fait avec les outils (belles+ joue optimal dès qu'elle regarde ou peint) ; plafond = 1 + (r−1) × s (s = part de valeur sans outil) ; le calculer AVANT de fixer k.
-- Une règle de progression comptée en ouvertures/couches paie le marteleur et fausse vendre/ouvrir : à écarter d'office.
+- Pour que « vendre ou ouvrir » reste un choix : une variable visible change le prix mais PAS le contenu ; seuil t_d = P_poupée·g·M(t_{d+1}) + P_pièces·0,6 ; M(t) = Σ poids·max(f, t). Garder ≥ 1 note vendue et ≥ 1 ouverte par couche.
+- Perte d'une règle simple = Σ (atteinte × base(d) × regret) : calcul à la main exact et rapide. Contrôle utile : refaire la récurrence et la comparer au simulateur avant d'en tirer des chiffres.
+- Toujours chiffrer l'écart (belles ET meilleure « note seule »), pas seulement la lettre du critère (erreur étape 1).
+- Trilemme : profondeur atteinte + gros lot visible + décision selon la couche se contredisent avec trop de couches ; leviers : nombre de couches, notes écartées et pondérées.
+- Temps : penser au revenu PAR MINUTE ; tout gain de vitesse (appui retenu, animation, tapis, livraison) paie surtout le marteleur ou le peu profond : faire le tableau s/poupée × pièces/poupée par profil (posé, lent, pressé, marteleur) avant toute règle d'arrivée.
+- Seul gain de cadence admissible : celui qui ne paie que le lecteur (ex. 2e poste : le marteleur est déjà borné par l'arrivée A).
+- Marteler : revenu/min = (V_lu / V_aveugle) × B / max(T_lu, B) ; vérifier V_lu/V_aveugle ≥ 1,5 × T_lu/B (humain à 1,15 s, T ≈ 4,4 s).
+- Une progression comptée en ouvertures/couches paie le marteleur : à écarter d'office ; les objectifs doivent exiger une action que le marteleur ne fait jamais (regarder, livrer, garder, peindre).
+- Gros lot plus fréquent sans toucher aux seuils : garder P × moyenne constant. Queue haute des prix (rares très chères, vendues seules) : lire rapporte ×2.
+- Lot énorme (Grande) dans un critère comparatif : valeur espérée (martingale), symétrie, contrôle de biais imprimé ; rapport des sommes sur ≥ 100 graines, jamais la médiane des rapports.
+- Critère « A ≥ k × B » : lire dans src/sim/ ce que B fait avec les outils ; plafond = 1 + (r−1) × s ; le calculer AVANT de fixer k (P5 avait un plafond 1,036 < 1,05 : supprimé à l'étape 6).
+- Avant d'accuser une mécanique, chercher la part qui existe sans elle ; un joueur simulé naïf se corrige dans sa politique, pas dans le jeu.
+- Règle des 5 min : la tenir pour le LENT (minutes × 1,25) ; dans une fenêtre fixe de 15 min elle est impossible à l'argent (fenêtres disjointes) ; avec un contenu ouvert (arbre), la mesurer en ÉCARTS sur un chemin « moins cher d'abord ».
+- Chronologie : faire un tableau minute / nœud / type / écart, vérifier écarts ET alternance des types, puis tout revérifier après chaque modification (erreur étape 6 : écart de 8 min oublié, un nœud compté deux fois).
+- Prix d'un arbre : en minutes de revenu à la minute visée (stables entre économies) ; l'equilibreur les convertit.
+- Automatisation : garde-fou = prime de la main ×M (seuils inchangés) ; machine seule / avec main ≈ 1/(1+(M−1)s) ; recalculer la moyenne pondérée des W (erreur 49 au lieu de 53).
+- Nouveau contenu négatif : le tirer avant le vide (mêmes poupées pour une graine) et vérifier qu'il ne renverse aucune décision de profondeur.
+- Poser le calcul de chaque phrase du joueur et de chaque montant (plage × base(d)), jamais de tête ; aucune auto-correction laissée dans une fiche.
+- Taille à l'écran : px ≈ 800 × h / (2 × distance × tan(fov/2)).
+- Pas de Bash dans cet agent : calculs à la main, toujours marqués « calcul à la main, non simulé » ; minutes visées marquées « estimation de conception ».
+- Critères numérotés et chiffrés, marqués [RÉGLAGE] ou [CODE], avec un ordre de priorité pour l'equilibreur ; pour chaque critère existant : garder / réécrire / supprimer + raison.
+- Recherche de référence (Scritchy Scratchy) : page Steam + presse + guides de fans marqués non officiels ; pas de vidéo possible : le dire et lister ce qui reste non vérifié.
+- Transmettre aux étapes suivantes les contraintes découvertes sans écrire leurs fiches ; tout ce qui touche concept.md (Fondations) va dans une section « Touche aux Fondations », jamais dans concept.md.
