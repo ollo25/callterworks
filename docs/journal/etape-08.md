@@ -29,6 +29,8 @@
 - Relecteur 8a, point 4 (corrigé) : `LEGACY_SHOP[id]` prenait « constructor » ou « toString » pour des articles : `Object.hasOwn` ; un article en double compte une fois ; `decodeSave` et `migrate` attrapent toute exception et renvoient null ; validation ajoutée (carnet de commandes complet, numéros entiers, `replay` ordonné et inférieur à `nextIndex`, Grandes finies ≤ achetées, argent ≥ 0).
 - tests/grande.test.ts : les prix de la Grande en dur (2 500, 5 000, 10 000) cassaient quand l'equilibreur a changé `GRANDE.firstPrice` : ils sont calculés depuis les données.
 - P3b : l'écart avant A3 (2 500 = 5 minutes de revenu, fiche) dépasse 2:30 (posé) et 3:30 (lent) ; non corrigé (prix de l'equilibreur). **Résolu par l'équilibreur (A3 et M2 à 1 500) : posé 2:16, lent 3:03.**
+- Relecteur (8b) : aucune violation bloquante. (1) nombre de raccourcis 1 à 3 en dur dans treeModel.ts → corrigé par le chef (`KEYS.buy.length`). (2) tessellation 8 de l'anneau de garde en dur, (3) `saveNow()` sort tôt si le tick n'a pas avancé (achat sauvé au tick suivant), (4) panneau recalculé à chaque image (coût faible) → reportés, gravité très basse.
+- Commande `python -` lancée par erreur par le chef : attendait l'entrée standard, arrêtée ; aucun effet.
 
 ## Résultats mesurés
 - 8a : `npm test` 433 tests (25 fichiers), `npm run lint`, `npx tsc --noEmit`, `npm run build` passent ; `npm run sim` ≈ 33 s ; `npm run sim -- --only P1,P2,Ch1,P3,D2,S1,A1` ≈ 8 s.
@@ -42,5 +44,56 @@
 - 8a, sim : `progress.ts`, `progressCriteria.ts`, `simulate.ts`, `strategies.ts`.
 - 8a, compilation seulement : `src/ui/hud.ts` (liste minimale), `src/render/feelEvents.ts`, `src/render/board.ts` (imports).
 - 8a, tests : `tree`, `mains`, `save`, `sim-arbre` (nouveaux) ; `shop`, `grande`, `progress`, `orders`, `paint`, `forgone`, `feel-nouveautes` (adaptés). Docs : `docs/architecture.md`, `docs/environnement.md`, ce journal, `docs/decisions.md`.
+
+## 8b : panneau de l'arbre, boutons, 2e main, plongée, sauvegarde (developpeur, 2026-11-12 14:52 à 15:20)
+
+### Dates et quota
+- Quota lu dans `.claude/usage.json` au début et à la fin : 5 h = 45 %, 7 j = 28 % (le fichier n'a pas changé : `updatedAt` identique).
+
+### Objectif
+- Panneau de l'arbre (4 états sans la couleur, silhouettes, 3 objectifs lointains, textes >= 12 px) ; achat souris, clavier et manette ; Secouer et Garder visibles à la souris ; coins de garde dessinés et nommés ; 2e main dessinée ; plongée de caméra hors du HUD ; sauvegarde branchée (`?neuf`). Pas de changement de prix.
+
+### Décisions (copiées dans docs/decisions.md)
+- [agent] Panneau à droite, 480 px (fiche : environ 35 %), 2 colonnes ; ouvert il recouvre « Dedans » et cache la carte de la Grande et le bouton « Arbre ». Raison : tous les nœuds tiennent à 1280×800 sans défilement (mesuré : 763 px de contenu pour 767 px de hauteur de panneau).
+- [agent] T1 et P★ = cartes « Bientôt » sans prix (`FAR_GOALS`). Raison : la fiche §3 demande trois objectifs lointains dès 0:00, seule la Grande existe en nœud.
+- [agent] Secouer et Garder : un bouton chacun + clic droit pour secouer (fiche §2.3). Poser sur un coin garde déjà (8a).
+- [agent] `?neuf` et `?seed=N` ne lisent ni n'écrivent la sauvegarde ; écriture toutes les 10 s si la partie a avancé, après un achat, à `visibilitychange` caché et `pagehide`.
+- [agent] Plongée : `diveScale` plus faible loin du socle (`offCenterEase` 0,6, `offCenterRadius` 2). Au socle, aucun changement.
+- Les chiffres (prix, objectifs) ne changent pas.
+
+### Problèmes rencontrés
+- Panneau trop haut (873 px pour 776) : noms qui passaient à la ligne à cause de la lettre de nature et des cases vides, cartes lointaines trop longues. Corrigé : lettre de nature seulement sur les silhouettes, cases vides cachées, cartes lointaines à deux lignes (effet et état retirés quand le chemin les dit).
+- Mesure de la plongée sans effet au premier essai : le module `graphics.ts` importé par la page n'était pas celui que lit `cameraDive.ts` (Vite ajoute `?t=` après une modification). Corrigé en important l'URL relevée dans `performance.getEntriesByType('resource')`.
+- Budget d'appels : 40 avec deux maillages par coin de garde ; 38 avec deux `InstancedMesh` (disques, anneaux).
+- Test « Garder » : `putAtSocle` vide l'établi (il avait sorti la poupée du coin) ; `putAt` au socle.
+- `createFeelEvents` ne lisait que `game.phase` : un détecteur par main (`{ hand: 2 }`), seule la main 1 annonce les événements de la partie ; `juice.ts` additionne les pièces en vol et les amendes des deux mains.
+
+### Résultats mesurés
+- `npm test` : 475 tests (28 fichiers, +36 : arbre-ui, autosave, mains-rendu) ; `npm run lint`, `npx tsc --noEmit`, `npx prettier --check src tests`, `npm run build` passent. `npm run sim -- --only P1,P2,Ch1,P3,D2,S1,A1` : tous OK, résultats identiques à 8a (6,4 s).
+- Navigateur (Chrome muet relu dans `chrome://version`, 1280×800, `?debug&neuf&seed=289`) : 0 erreur, 0 avertissement. Achat à la souris (clic sur la carte Loupe : 5 000 → 4 930, R1 acheté), au clavier (T, Entrée sur R1 puis ↓ Entrée sur R2 : R1, R2), à la manette simulée (Menu, A, ↓ A, → ↑ A : R1, R2, C1) ; touche 1 panneau fermé achète C1. Panneau en niveaux de gris (`filter: grayscale(1)`) : les 5 états se lisent (docs/gifs/etape-08b-arbre-gris.png). Texte le plus petit : 12 px (sous-titre de Peindre, existant), panneau 13 à 18 px.
+- Panneau ouvert, 6 s d'ouvertures en boucle : 60,1 i/s, 38 appels de rendu au plus, 19 géométries, 4 textures.
+- Sauvegarde : écrite juste après un achat ; rechargement = mêmes achats, même argent, même graine ; `?neuf` et `?seed=5` : sauvegarde inchangée après 11,5 s ; une écriture = 0,1 ms.
+- Plongée : 483 places × 5 couches, comptoir et coins de garde sous le HUD 137 cas → 0, hors écran 354 → 0. Reste 28 têtes de poupée sous « Dedans » (fond droit du feutre, 14 à la couche 1).
+- 2e main : deux ouvertures en même temps dessinées (docs/gifs/etape-08b-deux-mains.png), pièces des deux mains, 0 erreur.
+
+### Fichiers modifiés (8b)
+- Nouveaux : `src/ui/treeModel.ts`, `src/ui/treePanel.ts`, `src/input/tree.ts`, `tests/arbre-ui.test.ts`, `tests/autosave.test.ts`, `tests/mains-rendu.test.ts`, quatre captures `docs/gifs/etape-08b-*.png`.
+- Modifiés : `src/core/game.ts` (`freeGuardSlots`, `canKeep`), `src/data/` (controls, workbench, save, texts, tree, ui, board, feel, graphics), `src/input/` (controls, gamepad, gestures), `src/platform/saveStore.ts`, `src/render/` (board, cameraDive, feelEvents, juice), `src/ui/hud.ts`, `hud.css`, `src/main.ts`, `docs/architecture.md`, `docs/decisions.md`, `docs/environnement.md`.
+
+### Limites connues, à juger
+- Manette physique non essayée (simulée dans la page). Les textes jaillissants des deux mains se posent au même endroit de l'écran (ils se recouvrent si les deux révélations coïncident). Le panneau ouvert cache le comptoir et « Dedans ». Le curseur du panneau revient sur la première carte achetable à chaque ouverture.
+
+## Testeur, critère de l'étape 8 (2026-11-12)
+
+- `npm test` : 475 tests (28 fichiers) OK ; test « aucun nœud n'a de condition de temps ni de poupées posées » (tests/tree.test.ts) présent, 1 passé sur 1 lancé seul (`-t "aucun nœud"`). `npm run lint` OK, `npm run build` OK (avertissement 500 kB habituel).
+- `npm run sim` complet (31,6 s) : aucun ÉCHEC. P0 7/7, M1 a à d OK (M1a 4,5 sur 20:00 selon 8a ; M1b minute 1 à 5 de 2,13 à 2,88 ; M1d tranches 2,50 / 3,93 / 5,78 / 3,69 ; M1c OK), M2, P1 (posé 12,4 s médiane, pire 40,8 s ; lent pire 53,8 s), P2' (plus grand écart posé 4:24, lent 4:46, jusqu'à 20:00, aucune nature à la suite ; A3 posé 10:51 médiane, lent 12:48), Ch1 (posé 97,8 % médiane, pire graine 88,7 % ; lent 97,3 %), P3 (a : 0,0 s ; b : posé 2:16, lent 3:03), A1, D2, S1, G1, Contrôle R3, P7.
+- Navigateur : Chrome 156 `--mute-audio` relu dans `chrome://version` (vrai), `npx vite --port 5271`, 1280×800, `?debug&neuf&seed=289`. Console : 0 erreur, 0 avertissement sur toutes les parties.
+- Textes : plus petite taille calculée 13 px (74 éléments avec texte, panneau fermé ou ouvert ; 62 dans le panneau).
+- Niveaux de gris (`filter: grayscale(1)`) : états lisibles par le contour (double = curseur, épais = achetable, pointillé = verrouillé) et par les mots « Acheter » / « Après : … » / « Bientôt » ; capture de la mesure en gris non rangée dans docs/gifs (voir etape-08b-arbre-gris.png).
+- Achat : souris (clic sur la carte Loupe : R1, 100 000 → 99 930) ; clavier (T ferme, T rouvre, ↓ jusqu'à une carte achetable, Entrée : R2 ; Échap ferme) ; manette simulée (`navigator.getGamepads` remplacé) : Menu ouvre, croix ↓, A achète M1, B ferme. Le curseur peut se poser sur une carte verrouillée (Secouer) : Entrée / A n'achète alors rien (attendu).
+- Images/s, panneau ouvert, 2 × 5 s : fenêtre active 60,0 et 59,9 i/s ; fenêtre inactive 10,0 et 10,0 i/s (hasFocus forcé à faux par script : voir « Non vérifié »). 23 appels de rendu, 14 géométries, 4 textures, stables.
+- Rechargement (`?debug`, sauvegarde réelle, 2 achats) : mêmes achats R1 R2, même graine, même argent (99 550), tick 82 → 113 ; `?debug&neuf` : 0 achat, autre graine.
+- GIF : docs/gifs/etape-08-arbre.gif (960×540, 5,0 s, 76 images, 2,3 Mo) : ouvrir l'arbre (T), survoler et acheter la Loupe (70 pièces), fermer, utiliser la loupe (L : charges 3 → 2, « Loupe : une Belle (21) »).
+- Non vérifié : manette physique ; perte de focus réelle de la fenêtre (le script force `document.hasFocus()` à faux ; la méthode CDP à deux fenêtres de docs/environnement.md n'a pas été rejouée) ; 28 têtes de poupée sous « Dedans » (limite déjà notée par le développeur).
 
 ## Commit

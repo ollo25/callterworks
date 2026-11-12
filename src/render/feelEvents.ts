@@ -175,7 +175,12 @@ function freshFlags(): Flags {
   };
 }
 
-export function createFeelEvents(): FeelEvents {
+/**
+ * `hand` : 1 = la main de `game.phase` (défaut), 2 = la 2e main de « Deux mains » (`game.phase2`). Seule la main 1 annonce
+ * les événements de la partie entière (loupe, achats, Grande, peinture, clients) : la main 2 n'annonce que sa propre phase.
+ */
+export function createFeelEvents(options: { hand?: 1 | 2 } = {}): FeelEvents {
+  const second = options.hand === 2;
   const out: FeelEvent[] = [];
   let current: Phase | null = null;
   let flags = freshFlags();
@@ -299,9 +304,37 @@ export function createFeelEvents(): FeelEvents {
     }
   }
 
+  /** Annonce ce qui est échu pour la phase de cette main (les événements de la partie sont traités avant, par la main 1). */
+  function updatePhase(game: Game, alpha: number): readonly FeelEvent[] {
+    const phase = second ? game.phase2 : game.phase;
+    if (phase !== current) {
+      // La phase précédente est finie : on annonce ce qui n'a pas été vu entre deux images, puis on repart à zéro.
+      if (current !== null) scan(current, Infinity, true);
+      // La chaîne de la Grande est finie quand sa dernière vente ou ouverture (sans poupée dedans) est finie.
+      if (
+        current !== null &&
+        current.kind !== 'idle' &&
+        isGrande(current.slot) &&
+        (current.kind === 'selling' || current.slot.doll.content.kind !== 'doll')
+      ) {
+        out.push({ type: 'grandeTrophy', index: game.grande.bought - 1 });
+      }
+      current = phase;
+      flags = freshFlags();
+      currentCount = 0;
+      currentAmount = null;
+      currentTrapCount = 0;
+    }
+    if (phase.kind === 'selling' || phase.kind === 'opening') {
+      scan(phase, phaseTime(phase, alpha), false);
+    }
+    return out;
+  }
+
   return {
     update(game, alpha) {
       out.length = 0;
+      if (second) return updatePhase(game, alpha);
       if (seenLeft === null) {
         seenLeft = game.orders.left;
         seenPaints = game.paint.uses;
@@ -349,29 +382,7 @@ export function createFeelEvents(): FeelEvents {
         seenLeft = game.orders.left;
         out.push({ type: 'orderLeft' });
       }
-      const phase = game.phase;
-      if (phase !== current) {
-        // La phase précédente est finie : on annonce ce qui n'a pas été vu entre deux images, puis on repart à zéro.
-        if (current !== null) scan(current, Infinity, true);
-        // La chaîne de la Grande est finie quand sa dernière vente ou ouverture (sans poupée dedans) est finie.
-        if (
-          current !== null &&
-          current.kind !== 'idle' &&
-          isGrande(current.slot) &&
-          (current.kind === 'selling' || current.slot.doll.content.kind !== 'doll')
-        ) {
-          out.push({ type: 'grandeTrophy', index: game.grande.bought - 1 });
-        }
-        current = phase;
-        flags = freshFlags();
-        currentCount = 0;
-        currentAmount = null;
-        currentTrapCount = 0;
-      }
-      if (phase.kind === 'selling' || phase.kind === 'opening') {
-        scan(phase, phaseTime(phase, alpha), false);
-      }
-      return out;
+      return updatePhase(game, alpha);
     },
     progress(): CoinProgress {
       return {

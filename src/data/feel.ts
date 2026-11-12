@@ -81,6 +81,12 @@ export const AMPLITUDES = {
  */
 export const REFUSAL_FX = { seconds: 0.35, amplitude: 0.12, hz: 14 } as const;
 
+/**
+ * Secouer (nœud R3) : la poupée secouée se balance pendant le geste (`SHAKE.seconds`). Oscillations par seconde, inclinaison
+ * maximale (radians) et glissement horizontal maximal (unités de la scène) ; l'amplitude retombe à zéro à la fin du geste.
+ */
+export const SHAKE_FX = { hz: 9, roll: 0.22, slide: 0.07 } as const;
+
 export const DOLL_HEIGHT = { first: 1.8, shrink: 0.85 } as const;
 
 /**

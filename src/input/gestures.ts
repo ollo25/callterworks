@@ -1,5 +1,6 @@
 // Souris -> commandes (fiche arbre-de-competences.md §2.3) : clic = sélectionner, double-clic = ouvrir, maintenir et déplacer
-// = déplacer (après `dragThresholdPx`), lâcher = poser (le core décide : comptoir = vendre, hors de l'établi = retour).
+// = déplacer (après `dragThresholdPx`), lâcher = poser (le core décide : comptoir = vendre, hors de l'établi = retour),
+// clic droit = sélectionner et secouer (le core refuse sans le nœud R3).
 // Machine à états pure : le navigateur lui donne des positions en pixels et des instants ; la projection sur le feutre et le
 // choix de la poupée sous le curseur sont fournis (ils dépendent de la caméra, donc du rendu).
 import type { Command } from '../core/game.ts';
@@ -23,6 +24,8 @@ export interface Gestures {
   down(px: number, py: number, timeMs: number): void;
   move(px: number, py: number): void;
   up(): void;
+  /** Clic droit sur une poupée : elle est sélectionnée puis secouée (geste de 0,6 s, voir `SHAKE`). Rien si le curseur n'en vise aucune. */
+  rightClick(px: number, py: number): void;
   /** Le navigateur a perdu le pointeur : le déplacement est annulé. */
   abort(): void;
 }
@@ -92,6 +95,12 @@ export function createGestures(env: GestureEnv): Gestures {
     up() {
       if (press !== null && press.dragging) env.dispatch('drop');
       press = null;
+    },
+    rightClick(px, py) {
+      const hit = env.pick(px, py);
+      if (hit === null) return;
+      env.dispatch({ kind: 'select', id: hit.id });
+      env.dispatch('shake');
     },
     abort() {
       if (press !== null && press.dragging) env.dispatch('cancel');

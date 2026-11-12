@@ -2,6 +2,7 @@
 // `padCommands` est pure (testable sans manette) ; `bindGamepad` lit `navigator.getGamepads()` à chaque image.
 import type { Command } from '../core/game.ts';
 import { PAD } from '../data/workbench.ts';
+import { PAD_TREE_BUTTONS, treePadCommands, type UiCommand } from './tree.ts';
 
 /** L'état utile d'une manette à un instant : boutons appuyés (par indice) et inclinaison du stick gauche (−1 à 1). */
 export interface PadFrame {
@@ -36,13 +37,15 @@ export function deadZone(value: number): number {
 /**
  * Commandes produites en passant de l'image `prev` à l'image `next` : un appui sur un bouton de la table envoie sa
  * commande ; la gâchette droite saisit la poupée sélectionnée tant qu'elle est tenue (relâcher la pose) ; le stick
- * gauche la déplace pendant ce temps.
+ * gauche la déplace pendant ce temps. Panneau de l'arbre ouvert (`treeOpen`), les boutons que le panneau utilise (croix, A,
+ * B) ne vont plus au jeu : ils sont lus par `treePadCommands`.
  */
-export function padCommands(prev: PadFrame, next: PadFrame): Command[] {
+export function padCommands(prev: PadFrame, next: PadFrame, treeOpen = false): Command[] {
   const out: Command[] = [];
   const was = (i: number): boolean => prev.pressed[i] === true;
   const now = (i: number): boolean => next.pressed[i] === true;
   for (const [index, command] of PAD_PRESS) {
+    if (treeOpen && PAD_TREE_BUTTONS.includes(index)) continue;
     if (now(index) && !was(index)) out.push(command);
   }
   const grab = PAD.buttons.grab;
@@ -72,13 +75,26 @@ export function readPad(pads: readonly (Gamepad | null)[]): PadFrame | null {
   return null;
 }
 
-/** Renvoie la fonction à appeler à chaque image : elle envoie les commandes de la manette. */
-export function createPadPoller(dispatch: (command: Command) => void): () => void {
+/** Le panneau de l'arbre vu de l'entrée : ouvert ou non, et où envoyer ses commandes. */
+export interface TreeInput {
+  isOpen(): boolean;
+  dispatch(command: UiCommand): void;
+}
+
+/** Renvoie la fonction à appeler à chaque image : elle envoie les commandes de la manette (au jeu, ou au panneau de l'arbre). */
+export function createPadPoller(
+  dispatch: (command: Command) => void,
+  tree?: TreeInput,
+): () => void {
   let prev: PadFrame = EMPTY_PAD;
   return () => {
     if (typeof navigator === 'undefined' || typeof navigator.getGamepads !== 'function') return;
     const next = readPad(navigator.getGamepads()) ?? EMPTY_PAD;
-    for (const command of padCommands(prev, next)) dispatch(command);
+    const open = tree?.isOpen() ?? false;
+    if (tree !== undefined) {
+      for (const command of treePadCommands(prev, next, open)) tree.dispatch(command);
+    }
+    for (const command of padCommands(prev, next, open)) dispatch(command);
     prev = next;
   };
 }

@@ -4,6 +4,7 @@
 // `next`. Une coupure à n'importe quel point laisse au moins une sauvegarde complète.
 import { decodeSave, encodeSave } from '../core/save.ts';
 import type { Game } from '../core/game.ts';
+import { NEW_GAME_PARAM, SEED_PARAM } from '../data/controls.ts';
 import { SAVE_KEYS } from '../data/save.ts';
 
 /** Ce dont le stockage a besoin (sous-ensemble de Storage). */
@@ -11,6 +12,33 @@ export interface KeyValueStore {
   getItem(key: string): string | null;
   setItem(key: string, value: string): void;
   removeItem(key: string): void;
+}
+
+/** Ce que la lecture des paramètres d'adresse doit savoir faire (`URLSearchParams` le fait). */
+export interface ParamReader {
+  has(name: string): boolean;
+}
+
+/**
+ * Vrai si la sauvegarde est lue et écrite. `?neuf` (partie neuve) et `?seed=N` (partie rejouée) la laissent de côté : un test
+ * dans le navigateur ne charge pas la partie du joueur et ne l'écrase pas.
+ */
+export function saveEnabled(params: ParamReader): boolean {
+  return !params.has(NEW_GAME_PARAM) && !params.has(SEED_PARAM);
+}
+
+/**
+ * Faut-il écrire maintenant ? Oui si la partie a avancé depuis la dernière écriture (`tick` ≠ `savedTick`) ET que le dernier
+ * enregistrement date d'au moins `intervalMs`. Comparaison de deux nombres : sans coût à chaque image (règle d'or 7).
+ */
+export function saveDue(
+  nowMs: number,
+  lastSaveMs: number,
+  intervalMs: number,
+  tick: number,
+  savedTick: number,
+): boolean {
+  return tick !== savedTick && nowMs - lastSaveMs >= intervalMs;
 }
 
 /** Écrit la partie de façon sûre ; faux si le stockage refuse (quota, mode privé) ou si la relecture ne correspond pas. */

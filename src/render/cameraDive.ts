@@ -16,6 +16,16 @@ export interface CameraDive {
   setLayer(layer: number, cx?: number, cz?: number): void;
 }
 
+/**
+ * Facteur de distance de la caméra à cette couche (réelle, ≥ 1) quand la poupée est en (cx, cz) : `perLayer` par couche, mais
+ * la plongée est d'autant plus faible que la poupée est loin du socle (voir `CAMERA_DIVE`). 1 à la couche 1.
+ */
+export function diveScale(layer: number, cx: number, cz: number): number {
+  const away = Math.min(1, Math.hypot(cx - SOCLE.x, cz - SOCLE.z) / CAMERA_DIVE.offCenterRadius);
+  const strength = 1 - CAMERA_DIVE.offCenterEase * away;
+  return CAMERA_DIVE.perLayer ** ((layer - 1) * strength);
+}
+
 function clamp01(x: number): number {
   return Math.min(1, Math.max(0, x));
 }
@@ -39,7 +49,7 @@ export function createCameraDive(camera: PerspectiveCamera): CameraDive {
   let at: { x: number; z: number } = { x: SOCLE.x, z: SOCLE.z };
 
   function setLayer(layer: number, cx = at.x, cz = at.z): void {
-    const k = CAMERA_DIVE.perLayer ** (layer - 1);
+    const k = diveScale(layer, cx, cz);
     // Centre de la poupée posée de cette couche : dessus du socle + demi-hauteur.
     const cy = BOARD.pedestal.height + dollHeight(layer) / 2;
     camera.position.set(cx + (px - cx) * k, cy + (py - cy) * k, cz + (pz - cz) * k);

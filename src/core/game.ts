@@ -708,14 +708,21 @@ function resolveShakes(game: Game): void {
   }
 }
 
-/**
- * Garde la poupée visée au coin de garde libre le plus proche (touche R, bouton Y ; nœud M1) : elle ne compte plus dans la
- * règle d'arrivée, n'est plus visée par défaut, et se reprend en la sélectionnant. Faux sans coin libre.
- */
-export function keep(game: Game): boolean {
+/** Coins de garde ouverts qui n'ont aucune poupée posée en leur centre (0 sans M1). */
+export function freeGuardSlots(game: Game): number {
+  let free = 0;
+  for (let i = 0; i < guardSlots(game); i++) {
+    const centre = guardPoint(i);
+    if (!game.table.some((p) => p.x === centre.x && p.z === centre.z)) free++;
+  }
+  return free;
+}
+
+/** Le coin de garde libre le plus proche de la poupée visée, ou -1 (aucun coin ouvert, poupée saisie ou qui sort de sa chaîne, coins pleins). */
+function nearestFreeGuard(game: Game): number {
   const slots = guardSlots(game);
   const target = targetPlaced(game);
-  if (slots === 0 || game.grab !== null || target === null || target.emerging) return false;
+  if (slots === 0 || game.grab !== null || target === null || target.emerging) return -1;
   let best = -1;
   let bestDistance = Infinity;
   for (let i = 0; i < slots; i++) {
@@ -727,7 +734,22 @@ export function keep(game: Game): boolean {
       bestDistance = distance;
     }
   }
-  if (best < 0) return false;
+  return best;
+}
+
+/** Vrai si garder est possible maintenant (le bouton « Garder » de l'interface est actif). */
+export function canKeep(game: Game): boolean {
+  return nearestFreeGuard(game) >= 0;
+}
+
+/**
+ * Garde la poupée visée au coin de garde libre le plus proche (touche R, bouton Y, bouton « Garder » ; nœud M1) : elle ne
+ * compte plus dans la règle d'arrivée, n'est plus visée par défaut, et se reprend en la sélectionnant. Faux sans coin libre.
+ */
+export function keep(game: Game): boolean {
+  const best = nearestFreeGuard(game);
+  const target = targetPlaced(game);
+  if (best < 0 || target === null) return false;
   const centre = guardPoint(best);
   target.x = centre.x;
   target.z = centre.z;

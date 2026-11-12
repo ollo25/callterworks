@@ -29,8 +29,28 @@ export const KEYS = {
   grande: ['KeyG'],
 } as const;
 
+/**
+ * Panneau de l'arbre. T l'ouvre et le ferme (toujours) ; ouvert, les flèches déplacent le curseur, Entrée achète le nœud visé,
+ * Échap ferme. Manette : bouton Menu (`PAD.buttons.tree`) l'ouvre et le ferme ; ouvert, la croix déplace, A achète, B ferme.
+ */
+export const TREE_KEYS = {
+  toggle: ['KeyT'],
+  up: ['ArrowUp'],
+  down: ['ArrowDown'],
+  left: ['ArrowLeft'],
+  right: ['ArrowRight'],
+  buy: ['Enter', 'NumpadEnter'],
+  close: ['Escape'],
+} as const;
+
 /** Paramètre d'adresse de la graine (ex. /?seed=42) : rejoue la même partie. */
 export const SEED_PARAM = 'seed';
+
+/**
+ * Paramètre d'adresse « partie neuve » (ex. /?neuf) : ne lit ni n'écrit la sauvegarde (tests dans le navigateur). `?seed=N`
+ * en fait autant : rejouer une graine ne doit ni charger la partie du joueur ni l'écraser.
+ */
+export const NEW_GAME_PARAM = 'neuf';
 
 /** Appuis gardés entre deux ticks de logique (au-delà, les suivants sont perdus). */
 export const MAX_QUEUED_ACTIONS = 8;

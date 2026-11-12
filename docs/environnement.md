@@ -192,3 +192,12 @@ Une information non vérifiée n'a rien à faire ici : elle va dans « À vérif
 - Le projet n'a pas `@types/node` : `process` est inconnu de `tsc` (vérifié le 2026-11-12 à l'étape 8a) ; `src/sim/simulate.ts` déclare seulement `process.argv` pour lire `--only`.
 - `npm run sim -- --only P1,P2` : n'imprime que les critères dont l'identifiant commence par ces mots (vérifié le 2026-11-12 : `--only P1,P2,Ch1,P3,D2,S1,A1` dure environ 8 s contre environ 33 s pour la suite complète).
 - GNU sed : chercher un accent grave échappé le fait lire comme « début de tampon » et préfixe chaque ligne ; pour retirer des accents graves échappés, utiliser un script Node (vérifié le 2026-11-12).
+
+## Étape 8b, panneau de l'arbre et sauvegarde (2026-11-12, développeur)
+
+- Navigateur muet : `playwright-core` du cache npx (`.../npm-cache/_npx/314abffa6aaf2cd1/node_modules/playwright-core`), `chromium.launch({ channel: 'chrome', args: ['--mute-audio'], headless: false })`, `chrome://version` relu : la ligne de commande contient `--mute-audio` (vrai). `npx vite --port 5262 --strictPort` en arrière-plan. 0 erreur et 0 avertissement console sur tous les scénarios.
+- Une manette est simulée en remplaçant `navigator.getGamepads` dans la page (objet `{ connected: true, mapping: 'standard', buttons, axes }` modifié à la main) : Menu (bouton 9) ouvre le panneau, croix (12 à 15) déplace le curseur, A (0) achète, B (1) ferme ; panneau fermé, A ouvre la poupée. **Non vérifié** : une vraie manette physique.
+- Dans `page.evaluate`, `await import('/src/core/game.ts')` donne la même instance de module que le jeu tant que le fichier n'a pas été modifié ; après une modification, Vite sert les modules importés avec `?t=<date>` : importer ce module par l'URL relevée avec `performance.getEntriesByType('resource')` (sinon la valeur modifiée n'est pas celle que lit le jeu).
+- `:has()` (CSS) fonctionne dans le Chrome piloté (channel chrome) : `.hud:has(.tree-panel.open) .shop` cache la carte de la Grande et le bouton « Arbre » panneau ouvert (vérifié sur capture).
+- Sauvegarde dans le navigateur : écrite juste après un achat, puis toutes les 10 s ; rechargement de la page = même graine, mêmes achats, même argent ; tick 250 avant le rechargement, 258 relu 0,3 s après (la partie reprend où l'écriture à `pagehide` l'a laissée) ; `?neuf` et `?seed=5` : partie neuve, sauvegarde inchangée après 11,5 s ; une écriture mesure 0,1 ms (20 écritures de 540 caractères).
+- `npm test` : 475 tests (28 fichiers) ; `npm run lint`, `npx tsc --noEmit` et `npm run build` passent.

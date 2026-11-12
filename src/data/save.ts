@@ -35,3 +35,10 @@ export const LEGACY_SHOP: Readonly<
 
 /** La Grande de la version 1 devient le nœud A3 si au moins une a été achetée. */
 export const LEGACY_GRANDE_NODE = 'A3';
+
+/**
+ * Écriture régulière de la sauvegarde (règle d'or 7 : jamais à chaque image) : au plus une écriture toutes les
+ * `intervalSeconds` secondes de temps réel, et seulement si la partie a avancé. S'y ajoutent une écriture quand
+ * l'onglet est caché ou fermé (`visibilitychange`, `pagehide`).
+ */
+export const AUTOSAVE = { intervalSeconds: 10 } as const;

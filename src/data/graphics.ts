@@ -45,8 +45,17 @@ export const GRANDE_VISUAL = {
 /**
  * Plongée de la caméra vers la poupée posée (fiche §R2.2) : facteur de distance par couche, durée de l'avance
  * (secondes de phase, écourtée avec elle) et du retour à la couche 1 (secondes).
+ * Étape 8b : plus la poupée est loin du socle, moins la caméra plonge (`offCenterEase` = part de l'avance retirée à
+ * `offCenterRadius` unités du socle et au-delà), pour que le comptoir et les coins de garde ne passent jamais sous les
+ * boutons du bas ni les cartes de droite (mesuré à 1280x800, voir docs/journal/etape-08.md).
  */
-export const CAMERA_DIVE = { perLayer: 0.82, inSeconds: 0.4, outSeconds: 0.6 } as const;
+export const CAMERA_DIVE = {
+  perLayer: 0.82,
+  inSeconds: 0.4,
+  outSeconds: 0.6,
+  offCenterEase: 0.6,
+  offCenterRadius: 2,
+} as const;
 
 /** Sol : côté du carré, en unités de la scène. */
 export const FLOOR = { size: 40 } as const;

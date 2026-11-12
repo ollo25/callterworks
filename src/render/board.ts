@@ -37,15 +37,20 @@ import {
   PAINT_FX,
   PEEK_FX,
   REFUSAL_FX,
+  SHAKE_FX,
   TRAP_FX,
 } from '../data/feel.ts';
+import { SHAKE } from '../data/balance.ts';
 import { GRANDE_VISUAL } from '../data/graphics.ts';
 import { GRANDE } from '../data/tree.ts';
 import { TICKS_PER_SECOND } from '../data/timing.ts';
-import { COUNTER, FELT, SOCLE } from '../data/workbench.ts';
+import { COUNTER, FELT, GUARD, SOCLE } from '../data/workbench.ts';
 import { dollHeight, type Content } from '../core/doll.ts';
 import {
+  activePhases,
+  guardSlots,
   isGrande,
+  isShaking,
   openedContent,
   openingTimeline,
   phaseTime,
@@ -54,6 +59,7 @@ import {
   type BeltDoll,
   type Game,
   type OpeningTimeline,
+  type Phase,
   type Slot,
 } from '../core/game.ts';
 import { worldAtNdc, type Anchors } from './anchors.ts';
@@ -215,6 +221,42 @@ export function createBoard(
   group.add(feltMesh, counterMesh, selectionRing);
   ownGeometries.push(feltGeometry, counterGeometry, selectionGeometry);
 
+  // Coins de garde (nœuds M1 et M2) : un disque bas bordé d'un anneau, posé sur le feutre, visible tant que le coin est ouvert.
+  // Leur nom « Garder » est écrit par l'interface (hud.ts).
+  const guardDiscGeometry = new CylinderGeometry(
+    GUARD.radius,
+    GUARD.radius,
+    WORKBENCH_LOOK.guard.disc,
+    SEGMENTS.lathe,
+  );
+  const guardRingGeometry = new TorusGeometry(
+    GUARD.radius,
+    WORKBENCH_LOOK.guard.tube,
+    8,
+    SEGMENTS.lathe,
+  );
+  guardRingGeometry.rotateX(Math.PI / 2);
+  ownGeometries.push(guardDiscGeometry, guardRingGeometry);
+  // Deux maillages instanciés (un appel de rendu chacun, quel que soit le nombre de coins) : `count` = coins ouverts.
+  const guardDiscs = new InstancedMesh(guardDiscGeometry, kit.pedestal, GUARD.slots.length);
+  const guardRings = new InstancedMesh(guardRingGeometry, kit.dot, GUARD.slots.length);
+  guardDiscs.receiveShadow = true;
+  guardDiscs.frustumCulled = false;
+  guardRings.frustumCulled = false;
+  const cornerDummy = new Object3D();
+  GUARD.slots.forEach((slot, i) => {
+    const y = feltThickness + WORKBENCH_LOOK.guard.disc / 2;
+    cornerDummy.position.set(slot.x, y, slot.z);
+    cornerDummy.updateMatrix();
+    guardDiscs.setMatrixAt(i, cornerDummy.matrix);
+    cornerDummy.position.y = y + WORKBENCH_LOOK.guard.disc / 2; // l'anneau borde le dessus du disque
+    cornerDummy.updateMatrix();
+    guardRings.setMatrixAt(i, cornerDummy.matrix);
+  });
+  guardDiscs.count = 0;
+  guardRings.count = 0;
+  group.add(guardDiscs, guardRings);
+
   // Socle de la Grande offerte (à droite du socle de jeu), même forme en plus large.
   const grandePedestal = new Mesh(pedestalGeometry, kit.pedestal);
   grandePedestal.position.set(
@@ -271,7 +313,8 @@ export function createBoard(
   const coins = new InstancedMesh(
     coinGeometry,
     kit.coin,
-    Math.max(COIN_FLIGHT.visibleMax, AMPLITUDES.maxTreasureCoins),
+    // Deux mains peuvent faire jaillir des pièces en même temps (la 2e série suit la 1re), plus l'aperçu de la loupe.
+    Math.max(COIN_FLIGHT.visibleMax, AMPLITUDES.maxTreasureCoins) * 2 + PEEK_FX.coinsMax,
   );
   coins.castShadow = true;
   coins.frustumCulled = false;
@@ -530,10 +573,11 @@ export function createBoard(
     tl: OpeningTimeline,
     cx: number,
     cz: number,
+    base: number,
   ): void {
     const aim = coinTarget();
     const startY = TOP + outerHeight * DOLL_CUT;
-    coins.count = count;
+    coins.count = base + count;
     for (let i = 0; i < count; i++) {
       const times = coinTimes(content, i, count, tl);
       const local = since - times.burstStart;
@@ -566,7 +610,7 @@ export function createBoard(
       dummy.rotation.set(burst * Math.PI * 2 + i, 0, 0);
       dummy.scale.setScalar(scale);
       dummy.updateMatrix();
-      coins.setMatrixAt(i, dummy.matrix);
+      coins.setMatrixAt(base + i, dummy.matrix);
     }
     coins.instanceMatrix.needsUpdate = true;
   }
@@ -581,21 +625,24 @@ export function createBoard(
     tl: OpeningTimeline,
     cx: number,
     cz: number,
+    base: number,
   ): void {
     const baseY = TOP + height * DOLL_CUT;
     // « Boing » : le ressort jaillit vite, dépasse sa longueur, se comprime, oscille (anneaux plus larges quand il est
     // comprimé) ; la tête s'allonge quand il s'étire et s'écrase quand il se comprime.
     const { grow, wobble } = trapBoing(since, tl);
+    // Un seul ressort à l'écran : si l'autre main en montre déjà un, seuls les disques de celle-ci sont dessinés.
+    const spring = !trapShown;
     const coil = TRAP_FX.height * height * Math.max(0.05, grow + wobble);
     const ringScale = Math.max(0.0001, grow * (1 - wobble * 0.5));
-    for (let i = 0; i < TRAP_FX.rings; i++) {
+    for (let i = 0; spring && i < TRAP_FX.rings; i++) {
       dummy.position.set(cx, baseY + ((i + 0.5) / TRAP_FX.rings) * coil, cz);
       dummy.rotation.set(Math.PI / 2, 0, 0);
       dummy.scale.setScalar(ringScale);
       dummy.updateMatrix();
       trapRings.setMatrixAt(i, dummy.matrix);
     }
-    trapRings.instanceMatrix.needsUpdate = true;
+    if (spring) trapRings.instanceMatrix.needsUpdate = true;
     const seconds = Math.max(0, since - tl.reveal) / TICKS_PER_SECOND;
     const swing =
       TRAP_FX.swing *
@@ -604,13 +651,15 @@ export function createBoard(
       Math.sin(2 * Math.PI * TRAP_FX.swingHz * seconds);
     const headY = Math.max(0.0001, grow * (1 + TRAP_FX.headStretch * wobble));
     const headXZ = Math.max(0.0001, grow * (1 - TRAP_FX.headStretch * wobble * 0.5));
-    trapHead.position.set(cx + swing, baseY + coil + TRAP_FX.headRadius * headY, cz);
-    trapHead.scale.set(headXZ, headY, headXZ);
+    if (spring) {
+      trapHead.position.set(cx + swing, baseY + coil + TRAP_FX.headRadius * headY, cz);
+      trapHead.scale.set(headXZ, headY, headXZ);
+    }
     trapRings.visible = true;
     trapHead.visible = true;
 
     const aim = coinTarget();
-    coins.count = TRAP_FX.discs;
+    coins.count = base + TRAP_FX.discs;
     for (let i = 0; i < TRAP_FX.discs; i++) {
       const times = trapDiscTimes(i, TRAP_FX.discs, tl);
       const p = clamp01((since - times.depart) / Math.max(1, times.arrive - times.depart));
@@ -628,7 +677,7 @@ export function createBoard(
         since < times.depart || p >= 1 ? 0.0001 : 1 - AMPLITUDES.coinFlightShrink * p,
       );
       dummy.updateMatrix();
-      coins.setMatrixAt(i, dummy.matrix);
+      coins.setMatrixAt(base + i, dummy.matrix);
     }
     coins.instanceMatrix.needsUpdate = true;
   }
@@ -648,17 +697,19 @@ export function createBoard(
       innerView.root.scale.setScalar(height * PEEK_FX.dollScale);
       innerView.root.position.set(x, footY + bob, z0);
     } else if (content.kind === 'coins') {
-      coinCount = Math.max(1, Math.min(PEEK_FX.coinsMax, visibleCoins(content)));
+      const shown = Math.max(1, Math.min(PEEK_FX.coinsMax, visibleCoins(content)));
+      const base = coinCount; // après les pièces d'une ouverture en cours
+      coinCount = base + shown;
       const scale = (PEEK_FX.coinRadius * height) / COIN.radius;
       const spread = PEEK_FX.coinRadius * height * 1.1;
       coins.count = coinCount;
-      for (let i = 0; i < coinCount; i++) {
-        const fan = coinCount > 1 ? i / (coinCount - 1) - 0.5 : 0;
+      for (let i = 0; i < shown; i++) {
+        const fan = shown > 1 ? i / (shown - 1) - 0.5 : 0;
         dummy.position.set(x + fan * spread * 2, footY + height * 0.1, z0 + fan * 0.05);
         dummy.rotation.set(1 + fan * 0.3, time * PEEK_FX.coinSpin + i, fan * 0.6);
         dummy.scale.setScalar(scale);
         dummy.updateMatrix();
-        coins.setMatrixAt(i, dummy.matrix);
+        coins.setMatrixAt(base + i, dummy.matrix);
       }
       coins.instanceMatrix.needsUpdate = true;
     } else if (content.kind === 'trap') {
@@ -791,6 +842,15 @@ export function createBoard(
       s.stamp = frame;
       setBase(view, s.x, slot.doll.layer, visualScale(slot), 0, s.z);
       if (placed.id === grabbedId) view.root.position.y = TOP + WORKBENCH_LOOK.grabLift;
+      // Secouer (R3) : la poupée se balance pendant le geste, de moins en moins fort, puis se calme.
+      if (isShaking(game, placed)) {
+        const remaining = (placed.shakeUntil! - game.tick - alpha) / TICKS_PER_SECOND;
+        const age = Math.max(0, SHAKE.seconds - remaining);
+        const calm = clamp01(1 - age / SHAKE.seconds);
+        const wave = 2 * Math.PI * SHAKE_FX.hz * age;
+        view.root.rotation.z = SHAKE_FX.roll * calm * Math.sin(wave);
+        view.root.position.x += SHAKE_FX.slide * calm * Math.cos(wave);
+      }
       // Ordre refusé (« une main à la fois ») : la poupée visée frémit, puis se calme.
       if (game.lastRefusal !== null && game.lastRefusal.id === placed.id) {
         const age = time - game.lastRefusal.tick / TICKS_PER_SECOND;
@@ -838,99 +898,109 @@ export function createBoard(
       selectionRing.visible = false;
     }
 
-    const phase = game.phase;
-    switch (phase.kind) {
-      case 'idle':
-        break;
-      case 'selling': {
-        const { slot } = phase;
-        const p = clamp01(phaseTime(phase, alpha) / phase.duration);
-        if (phase.delivery !== null) {
-          // Commande livrée : la poupée file vers la carte (arc, tour sur elle-même, elle rétrécit en arrivant).
-          const pose = deliveryPose(p);
-          const aim = worldAtNdc(camera, anchors.order[0], anchors.order[1], deliveryAim);
-          const view = acquire(slotKey(slot), slot.doll.note, goldOf(phase.painted));
+    // Les deux mains (la 2e avec « Deux mains ») : chacune dessine sa poupée, à sa place.
+    const drawPhase = (phase: Phase): void => {
+      switch (phase.kind) {
+        case 'idle':
+          break;
+        case 'selling': {
+          const { slot } = phase;
+          const p = clamp01(phaseTime(phase, alpha) / phase.duration);
+          if (phase.delivery !== null) {
+            // Commande livrée : la poupée file vers la carte (arc, tour sur elle-même, elle rétrécit en arrivant).
+            const pose = deliveryPose(p);
+            const aim = worldAtNdc(camera, anchors.order[0], anchors.order[1], deliveryAim);
+            const view = acquire(slotKey(slot), slot.doll.note, goldOf(phase.painted));
+            setBase(
+              view,
+              phase.x,
+              slot.doll.layer,
+              pose.scale * visualScale(slot),
+              pose.spin,
+              phase.z,
+            );
+            view.root.position.set(
+              phase.x + (aim.x - phase.x) * pose.travel,
+              TOP + (aim.y - TOP) * pose.travel + pose.arc * DELIVERY_FX.arcHeight,
+              phase.z + (aim.z - phase.z) * pose.travel + pose.arc * DELIVERY_FX.arcHeight,
+            );
+            break;
+          }
+          const e = p ** AMPLITUDES.sellEasePower;
           setBase(
-            view,
-            phase.x,
+            acquire(slotKey(slot), slot.doll.note, goldOf(phase.painted)),
+            phase.x + e * AMPLITUDES.sellSlide,
             slot.doll.layer,
-            pose.scale * visualScale(slot),
-            pose.spin,
+            (1 - e * (1 - AMPLITUDES.sellEndScale)) * visualScale(slot),
+            0,
             phase.z,
-          );
-          view.root.position.set(
-            phase.x + (aim.x - phase.x) * pose.travel,
-            TOP + (aim.y - TOP) * pose.travel + pose.arc * DELIVERY_FX.arcHeight,
-            phase.z + (aim.z - phase.z) * pose.travel + pose.arc * DELIVERY_FX.arcHeight,
           );
           break;
         }
-        const e = p ** AMPLITUDES.sellEasePower;
-        setBase(
-          acquire(slotKey(slot), slot.doll.note, goldOf(phase.painted)),
-          phase.x + e * AMPLITUDES.sellSlide,
-          slot.doll.layer,
-          (1 - e * (1 - AMPLITUDES.sellEndScale)) * visualScale(slot),
-          0,
-          phase.z,
-        );
-        break;
-      }
-      case 'opening': {
-        const { slot } = phase;
-        const content = openedContent(phase); // pièces et trésor déjà × 3 si la chaîne est peinte
-        const kind = content.kind;
-        const tl = openingTimeline(kind);
-        const t = phaseTime(phase, alpha); // ticks de la phase, à la vitesse de la phase (écourtée ou non)
-        const view = acquire(slotKey(slot), slot.doll.note, goldOf(phase.painted));
+        case 'opening': {
+          const { slot } = phase;
+          const content = openedContent(phase); // pièces et trésor déjà × 3 si la chaîne est peinte
+          const kind = content.kind;
+          const tl = openingTimeline(kind);
+          const t = phaseTime(phase, alpha); // ticks de la phase, à la vitesse de la phase (écourtée ou non)
+          const view = acquire(slotKey(slot), slot.doll.note, goldOf(phase.painted));
 
-        // Anticipation (tremblement, tassement), impact (étirement, pause), séparation, retombée du vide :
-        // toute la pose vient de openingPose (graduée par la couche, jamais par le contenu avant la révélation).
-        const pose = openingPose(content, slot.doll.layer, t, tl, isGrande(slot));
-        setBase(view, phase.x, slot.doll.layer, visualScale(slot), pose.roll, phase.z);
-        const height = heightOf(slot);
-        view.root.scale.set(height * pose.scaleX, height * pose.scaleY, height * pose.scaleX);
-        view.upperPivot.position.y = DOLL_CUT + pose.lidRise;
-        view.upperPivot.rotation.x = pose.lidTilt;
-        view.upperPivot.rotation.z = pose.lidRoll;
+          // Anticipation (tremblement, tassement), impact (étirement, pause), séparation, retombée du vide :
+          // toute la pose vient de openingPose (graduée par la couche, jamais par le contenu avant la révélation).
+          const pose = openingPose(content, slot.doll.layer, t, tl, isGrande(slot));
+          setBase(view, phase.x, slot.doll.layer, visualScale(slot), pose.roll, phase.z);
+          const height = heightOf(slot);
+          view.root.scale.set(height * pose.scaleX, height * pose.scaleY, height * pose.scaleX);
+          view.upperPivot.position.y = DOLL_CUT + pose.lidRise;
+          view.upperPivot.rotation.x = pose.lidTilt;
+          view.upperPivot.rotation.z = pose.lidRoll;
 
-        // Les moitiés s'écartent et disparaissent (tout de suite, sauf pour le vide qui les garde un temps).
-        const revealStart = tl.shake + tl.split;
-        const fadeTicks = Math.max(1, tl.reveal);
-        const fadeStart =
-          kind === 'empty' ? revealStart + tl.reveal + tl.tail - fadeTicks : revealStart;
-        const g = easeOut(clamp01((t - fadeStart) / fadeTicks));
-        const halfScale = Math.max(0.0001, 1 - g);
-        view.lowerGroup.position.x = -g * AMPLITUDES.halvesSlide;
-        view.lowerGroup.scale.set(halfScale, halfScale * pose.lowerScaleY, halfScale);
-        view.upperPivot.position.x = g * AMPLITUDES.halvesSlide;
-        view.upperPivot.scale.setScalar(halfScale);
+          // Les moitiés s'écartent et disparaissent (tout de suite, sauf pour le vide qui les garde un temps).
+          const revealStart = tl.shake + tl.split;
+          const fadeTicks = Math.max(1, tl.reveal);
+          const fadeStart =
+            kind === 'empty' ? revealStart + tl.reveal + tl.tail - fadeTicks : revealStart;
+          const g = easeOut(clamp01((t - fadeStart) / fadeTicks));
+          const halfScale = Math.max(0.0001, 1 - g);
+          view.lowerGroup.position.x = -g * AMPLITUDES.halvesSlide;
+          view.lowerGroup.scale.set(halfScale, halfScale * pose.lowerScaleY, halfScale);
+          view.upperPivot.position.x = g * AMPLITUDES.halvesSlide;
+          view.upperPivot.scale.setScalar(halfScale);
 
-        if (t >= revealStart) {
-          const reveal = clamp01((t - revealStart) / tl.reveal);
-          if (content.kind === 'doll') {
-            const inner = content.doll;
-            const innerView = acquire(
-              slotKey({ index: slot.index, doll: inner }),
-              inner.note,
-              goldOf(phase.painted),
-            );
-            const e = easeOut(reveal);
-            const s = AMPLITUDES.innerStartScale + (1 - AMPLITUDES.innerStartScale) * e;
-            setBase(innerView, phase.x, inner.layer, s * visualScale(slot), 0, phase.z);
-            innerView.root.position.y = TOP + (1 - e) * AMPLITUDES.innerRise * height;
-          } else if (content.kind === 'coins' || content.kind === 'treasure') {
-            coinCount = visibleCoins(content);
-            placeCoins(content, coinCount, height, t - revealStart, tl, phase.x, phase.z);
-          } else if (content.kind === 'trap') {
-            coinCount = TRAP_FX.discs;
-            placeTrap(height, t - revealStart, tl, phase.x, phase.z);
-            trapShown = true;
+          if (t >= revealStart) {
+            const reveal = clamp01((t - revealStart) / tl.reveal);
+            if (content.kind === 'doll') {
+              const inner = content.doll;
+              const innerView = acquire(
+                slotKey({ index: slot.index, doll: inner }),
+                inner.note,
+                goldOf(phase.painted),
+              );
+              const e = easeOut(reveal);
+              const s = AMPLITUDES.innerStartScale + (1 - AMPLITUDES.innerStartScale) * e;
+              setBase(innerView, phase.x, inner.layer, s * visualScale(slot), 0, phase.z);
+              innerView.root.position.y = TOP + (1 - e) * AMPLITUDES.innerRise * height;
+            } else if (content.kind === 'coins' || content.kind === 'treasure') {
+              const shown = visibleCoins(content);
+              placeCoins(content, shown, height, t - revealStart, tl, phase.x, phase.z, coinCount);
+              coinCount += shown;
+            } else if (content.kind === 'trap') {
+              placeTrap(height, t - revealStart, tl, phase.x, phase.z, coinCount);
+              coinCount += TRAP_FX.discs;
+              trapShown = true;
+            }
           }
+          break;
         }
-        break;
       }
-    }
+    };
+    drawPhase(game.phase);
+    drawPhase(game.phase2);
+
+    // Coins de garde : dessinés tant qu'ils sont ouverts.
+    const openCorners = guardSlots(game);
+    guardDiscs.count = openCorners;
+    guardRings.count = openCorners;
 
     // Tapis : les tasseaux avancent vers le socle tant que le tapis tourne, et s'arrêtent net quand une poupée attend au bout.
     if (!game.belt.some((b) => b.waited)) {
@@ -951,7 +1021,7 @@ export function createBoard(
     const inFlight =
       game.belt.some((b) => b.slot.index < 0) ||
       game.table.some((p) => p.slot.index < 0) ||
-      (phase.kind !== 'idle' && phase.slot.index < 0);
+      activePhases(game).some((p) => p.slot.index < 0);
     // Tant qu'une Grande est en route (file ou socle de jeu), son socle est vide : la suivante revient avec le trophée.
     if (!inFlight) {
       const waiting = acquire('grande:next', GRANDE.outerNote);
@@ -1066,6 +1136,8 @@ export function createBoard(
       headGeometry.dispose();
       trapRings.dispose();
       slats.dispose();
+      guardDiscs.dispose();
+      guardRings.dispose();
       group.remove(lensMesh, sweepMesh);
       lensGeometry.dispose();
       sweepGeometry.dispose();

@@ -99,6 +99,8 @@ export function createJuice(
   anchors: Anchors = createAnchors(),
 ): Juice {
   const events = createFeelEvents();
+  // La 2e main (« Deux mains ») : ses propres événements, ses propres pièces en vol.
+  const events2 = createFeelEvents({ hand: 2 });
   const particles = createParticles(scene);
   const glow = createTreasureGlow(scene, camera, palette.rare);
   const listeners = new Set<(event: FeelEvent) => void>();
@@ -111,8 +113,8 @@ export function createJuice(
   let counterGlow = 0;
   let counterDanger = 0;
   let lastTime = 0;
-  let extraKey = '';
-  let extraValue: Num | null = null;
+  const extraKey = ['', ''];
+  const extraValue: (Num | null)[] = [null, null];
   let stamps = 0;
   let stampGrade = 0;
   let stampGolden = false;
@@ -611,15 +613,22 @@ export function createJuice(
   }
 
   /** Pièces déjà arrivées pendant le vol : le compteur monte pièce par pièce. */
-  function coinsExtra(): Num | null {
-    const { arrived, count, amount } = events.progress();
+  function coinsExtraOf(hand: 0 | 1, progress: ReturnType<typeof events.progress>): Num | null {
+    const { arrived, count, amount } = progress;
     if (amount === null || arrived <= 0 || count <= 0) return null;
     const key = `${arrived}/${count}/${amount.toString()}`;
-    if (key !== extraKey) {
-      extraKey = key;
-      extraValue = arrived >= count ? amount : amount.mul(num(arrived)).div(num(count)).floor();
+    if (key !== extraKey[hand]) {
+      extraKey[hand] = key;
+      extraValue[hand] =
+        arrived >= count ? amount : amount.mul(num(arrived)).div(num(count)).floor();
     }
-    return extraValue;
+    return extraValue[hand] ?? null;
+  }
+
+  function coinsExtra(): Num | null {
+    const first = coinsExtraOf(0, events.progress());
+    const second = coinsExtraOf(1, events2.progress());
+    return first === null ? second : second === null ? first : first.add(second);
   }
 
   /**
@@ -629,11 +638,15 @@ export function createJuice(
    */
   function moneyExtra(game: Game, time: number): Num | null {
     let total = coinsExtra();
-    const phase = game.phase;
-    if (phase.kind === 'opening' && phase.loss !== undefined) {
-      const { departed, trapCount } = events.progress();
-      const held = heldBackLoss(phase.loss, departed, trapCount);
-      if (held.gt(0)) total = total === null ? held : total.add(held);
+    const hands = [
+      { phase: game.phase, progress: events.progress() },
+      { phase: game.phase2, progress: events2.progress() },
+    ];
+    for (const { phase, progress } of hands) {
+      if (phase.kind === 'opening' && phase.loss !== undefined) {
+        const held = heldBackLoss(phase.loss, progress.departed, progress.trapCount);
+        if (held.gt(0)) total = total === null ? held : total.add(held);
+      }
     }
     if (purchase !== null) {
       const rolling = rollingPrice(purchase.price, time - purchase.at);
@@ -648,9 +661,11 @@ export function createJuice(
     const dt = Math.min(AMPLITUDES.maxAnimStep, Math.max(0, time - lastTime));
     lastTime = time;
 
-    for (const event of events.update(game, alpha)) {
-      handle(event, time);
-      for (const listener of listeners) listener(event);
+    for (const detector of [events, events2]) {
+      for (const event of detector.update(game, alpha)) {
+        handle(event, time);
+        for (const listener of listeners) listener(event);
+      }
     }
 
     // Lueur du trésor (et lueur discrète du cœur pendant le tremblement) : fonction du temps de phase.

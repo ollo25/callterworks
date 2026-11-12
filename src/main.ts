@@ -3,6 +3,7 @@
 import { advance, createClock } from './core/clock.ts';
 import { createGame, perform, step, type Command } from './core/game.ts';
 import { FEEL_PARAMS, MAX_QUEUED_ACTIONS, SEED_PARAM } from './data/controls.ts';
+import { AUTOSAVE } from './data/save.ts';
 import { pickStyle } from './data/styles/index.ts';
 import {
   DEBUG_PARAM,
@@ -17,6 +18,7 @@ import { createPadPoller } from './input/gamepad.ts';
 import { createGestures } from './input/gestures.ts';
 import { enqueue } from './input/queue.ts';
 import { pace } from './platform/pacing.ts';
+import { readSave, saveDue, saveEnabled, writeSave } from './platform/saveStore.ts';
 import { TICKS_PER_SECOND } from './data/timing.ts';
 import { Vector3 } from 'three';
 import { createAnchors, ndcOf } from './render/anchors.ts';
@@ -29,7 +31,7 @@ import { createStyleKit } from './render/styleKit.ts';
 import { feltAt, pickPlaced } from './render/workbench.ts';
 import { WORKBENCH_LOOK } from './data/board.ts';
 import { UI_HINT } from './data/ui.ts';
-import { COUNTER, SOCLE } from './data/workbench.ts';
+import { COUNTER, GUARD, SOCLE } from './data/workbench.ts';
 import { createHud, type ArrivalFrame } from './ui/hud.ts';
 
 const container = document.getElementById('app');
@@ -48,8 +50,21 @@ function readSeed(): number {
   return Math.floor(Math.random() * 2 ** 32);
 }
 
-const seed = readSeed();
-const game = createGame(seed);
+/** Le stockage du navigateur, ou null s'il est refusé (mode privé, stockage désactivé) : le jeu marche alors sans sauvegarde. */
+function openStorage(): Storage | null {
+  try {
+    return window.localStorage;
+  } catch {
+    return null;
+  }
+}
+
+// Sauvegarde : chargée au démarrage, écrite régulièrement et à la fermeture. `?neuf` et `?seed=N` partent d'une partie neuve
+// sans lire ni écraser la sauvegarde (tests dans le navigateur).
+const storage = saveEnabled(params) ? openStorage() : null;
+const loaded = storage === null ? null : readSave(storage);
+const seed = loaded === null ? readSeed() : loaded.seed;
+const game = loaded ?? createGame(seed);
 // Style visuel : ?style=0..5 (essais de l'étape 2), sinon le style provisoire.
 const style = pickStyle(params);
 const styleKit = createStyleKit(style);
@@ -82,8 +97,9 @@ const requested: Command[] = [];
 const request = (action: Command): void => {
   enqueue(requested, action, MAX_QUEUED_ACTIONS);
 };
-bindControls(window, request);
-const pollPad = createPadPoller(request);
+const hud = createHud(container, request, style);
+bindControls(window, request, hud.treeInput);
+const pollPad = createPadPoller(request, hud.treeInput);
 
 // Souris : clic = sélectionner, double-clic = ouvrir, maintenir et déplacer = déplacer (src/input/gestures.ts).
 const canvas = kit.renderer.domElement;
@@ -108,7 +124,11 @@ canvas.addEventListener('pointerup', (e) => {
   if (e.button === 0) gestures.up();
 });
 canvas.addEventListener('pointercancel', () => gestures.abort());
-const hud = createHud(container, request, style);
+// Clic droit sur une poupée : la secouer (nœud R3).
+canvas.addEventListener('contextmenu', (e) => {
+  e.preventDefault();
+  gestures.rightClick(e.clientX, e.clientY);
+});
 
 // Mode debug (/?debug) : expose les compteurs du rendu et la partie aux outils de mesure.
 // `events` garde les 200 derniers événements de sensation avec l'instant (s de jeu) où ils ont été annoncés.
@@ -159,7 +179,33 @@ function arrivalFrame(): ArrivalFrame {
       { x: COUNTER.x, y: WORKBENCH_LOOK.counterThickness, z: COUNTER.z + COUNTER.depth / 2 },
       projected,
     ),
+    guards: GUARD.slots.map((slot) =>
+      ndcOf(
+        kit.camera,
+        { x: slot.x, y: WORKBENCH_LOOK.feltThickness, z: slot.z + GUARD.radius },
+        projected,
+      ),
+    ),
   };
+}
+
+// Écriture de la sauvegarde : toutes les AUTOSAVE.intervalSeconds s si la partie a avancé, tout de suite après un achat, et
+// quand l'onglet est caché ou fermé. Aucune écriture à chaque image (règle d'or 7).
+let lastSaveMs = performance.now();
+let savedTick = game.tick;
+let savedPurchases = game.purchased.length;
+function saveNow(): void {
+  if (storage === null || game.tick === savedTick) return;
+  if (writeSave(storage, game)) savedTick = game.tick;
+  // Même si l'écriture échoue (quota), on ne réessaie pas à chaque image : prochain essai à l'échéance suivante.
+  savedPurchases = game.purchased.length;
+  lastSaveMs = performance.now();
+}
+if (storage !== null) {
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) saveNow();
+  });
+  window.addEventListener('pagehide', saveNow);
 }
 
 /** Intervalle minimal entre deux images (ms) : fenêtre sans focus = INACTIVE_FPS, sinon la limite. */
@@ -185,6 +231,13 @@ function frame(now: number): void {
     step(game);
   });
   last = now;
+  if (
+    storage !== null &&
+    (game.purchased.length !== savedPurchases ||
+      saveDue(now, lastSaveMs, AUTOSAVE.intervalSeconds * 1000, game.tick, savedTick))
+  ) {
+    saveNow();
+  }
   dive.update(game, clock.alpha); // avant le plateau : le vol des pièces vise le compteur à travers la caméra
   const fx = juice.update(game, clock.alpha); // secousse de caméra, éclats, lueur, événements de sensation
   if (game.phase.kind === 'selling') {

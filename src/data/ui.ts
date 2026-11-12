@@ -35,6 +35,11 @@ export const UI_SIZES = {
   paintWidth: 132,
   paintFont: 17,
   paintSubFont: 12,
+  /** Boutons Secouer et Garder (≥ 120 × 56 px, texte ≥ 16 px), sous-titre (≥ 12 px). */
+  shakeWidth: 150,
+  keepWidth: 150,
+  actionFont: 17,
+  actionSubFont: 13,
 } as const;
 
 /** Carte verrouillée de la boutique : hauteur (px) de la barre d'avancement et épaisseur du contour pointillé. */
@@ -164,4 +169,32 @@ export const UI_PURCHASE = {
   risePx: 36,
   stampFont: 26,
   tiltDegrees: -9,
+} as const;
+
+/**
+ * Panneau de l'arbre (fiche arbre-de-competences.md §3 : environ 35 % de la largeur) et bouton qui l'ouvre. Tailles de texte en
+ * px (toutes >= 12 px à 1280x800), largeur du panneau, épaisseurs de contour (achetable = plein et épais, trop cher = fin,
+ * objectif = pointillé, curseur = double), décalage d'un nœud enfant, hauteur de la barre d'objectif.
+ */
+export const UI_TREE = {
+  panelWidth: 480,
+  titleFont: 18,
+  sectionFont: 14,
+  nameFont: 15,
+  effectFont: 13,
+  statusFont: 14,
+  pathFont: 13,
+  badgeFont: 12,
+  keysFont: 13,
+  /** Contours (px) des cartes : acheté, achetable, trop cher, objectif / parent manquant (pointillé), curseur. */
+  ownedBorder: 3,
+  availableBorder: 5,
+  poorBorder: 2,
+  dashedBorder: 3,
+  cursorOutline: 4,
+  nestedIndent: 12,
+  barHeight: 7,
+  /** Bouton « Arbre » en bas à droite : largeur et hauteur minimale (px). */
+  buttonWidth: 270,
+  buttonHeight: 52,
 } as const;

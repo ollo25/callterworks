@@ -97,7 +97,8 @@
   left: 50%;
   transform: translateX(-50%);
   display: flex;
-  gap: 24px;
+  align-items: flex-end;
+  gap: 12px;
 }
 .hud button {
   pointer-events: auto;
@@ -298,11 +299,8 @@
   background: var(--ui-bar);
 }
 
-/* Loupe : à gauche de « Vendre ». */
+/* Rangée de boutons du bas : Loupe, Secouer, Garder, Peindre (chacun caché tant que son nœud n'est pas acheté). */
 .hud button.peek {
-  position: absolute;
-  right: 100%;
-  margin-right: 20px;
   width: var(--peek-width);
   font-size: var(--fs-peek);
   white-space: nowrap;
@@ -395,11 +393,7 @@
   border-width: var(--deliver-border);
 }
 
-/* Peinture dorée : à droite d'« Ouvrir ». */
 .hud button.paint {
-  position: absolute;
-  left: 100%;
-  margin-left: 8px;
   width: var(--paint-width);
   font-size: var(--fs-paint);
   white-space: nowrap;
@@ -502,4 +496,222 @@
   border-radius: var(--ui-button-radius);
   opacity: 0;
   animation: hud-purchase-stamp var(--stamp-seconds) ease-out both;
+}
+
+/* Secouer et Garder : mêmes boutons que Loupe et Peindre, avec ce que la poupée a dit / le nombre de coins libres. */
+.hud button.shake,
+.hud button.keep {
+  font-size: var(--fs-action);
+  white-space: nowrap;
+}
+.hud button.shake {
+  width: var(--shake-width);
+}
+.hud button.keep {
+  width: var(--keep-width);
+}
+.hud button.shake .sub,
+.hud button.keep .sub {
+  font-size: var(--fs-action-sub);
+}
+/* Étiquette de la poupée visée : ce qu'elle a dit une fois secouée. */
+.hud .label .shake-line {
+  font-weight: 700;
+  font-size: var(--fs-panel);
+}
+.hud .label .shake-line.off {
+  display: none;
+}
+
+/* Bouton « Arbre » (en bas à droite) : contour épais + nombre « N à acheter » quand un nœud est achetable, contour fin sinon ;
+   double contour quand le panneau est ouvert. */
+.hud button.tree-button {
+  width: var(--tree-button-width);
+  height: auto;
+  min-height: var(--tree-button-height);
+  padding: 6px 12px;
+  align-items: flex-start;
+  text-align: left;
+  border-width: 2px;
+  box-shadow: none;
+  font-size: var(--fs-shop-name);
+}
+.hud button.tree-button .sub {
+  font-size: var(--fs-shop-effect);
+}
+.hud button.tree-button.affordable {
+  border-width: 5px;
+  padding: 3px 9px;
+}
+.hud button.tree-button[aria-pressed='true'] {
+  border-style: double;
+}
+
+/* Panneau de l'arbre : à droite, le jeu continue dessous. Quatre états lisibles sans la couleur : acheté (coche, contour moyen),
+   achetable (contour plein épais, « Acheter »), trop cher (contour fin, « encore N »), objectif (pointillé, texte, barre) ;
+   parent manquant et silhouette en points ; carrefour grisé en double contour et nom barré. */
+.hud .tree-panel {
+  display: none;
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  width: var(--tree-width);
+  max-height: calc(100% - 24px);
+  box-sizing: border-box;
+  overflow-y: auto;
+  pointer-events: auto;
+  padding: 10px;
+  background: var(--ui-panel);
+  border: var(--ui-panel-border) solid var(--ui-border);
+  border-radius: var(--ui-panel-radius);
+  box-shadow: var(--ui-hard-shadow);
+}
+.hud .tree-panel.open {
+  display: block;
+}
+/* Panneau ouvert : la carte de la Grande et le bouton « Arbre » (dessous) s'effacent, le panneau a sa propre commande « Fermer ». */
+.hud:has(.tree-panel.open) .shop {
+  visibility: hidden;
+}
+.hud .tree-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 6px;
+}
+.hud .tree-title {
+  margin: 0;
+  font-size: var(--fs-tree-title);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+.hud button.tree-close {
+  width: auto;
+  height: auto;
+  padding: 3px 10px;
+  font-size: var(--fs-tree-status);
+  box-shadow: none;
+}
+.hud .tree-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 10px;
+}
+.hud .tree-col {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+.hud .tree-section h3 {
+  margin: 0 0 4px;
+  padding-bottom: 2px;
+  font-size: var(--fs-tree-section);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  border-bottom: 2px solid var(--ui-border);
+}
+.hud .tree-keys {
+  margin-top: 8px;
+  font-size: var(--fs-tree-keys);
+}
+.hud .tree-card {
+  box-sizing: border-box;
+  margin: 0 0 4px;
+  padding: 3px 6px;
+  background: var(--ui-button);
+  border: var(--tree-poor-border) solid var(--ui-border);
+  border-radius: var(--ui-button-radius);
+  cursor: pointer;
+  line-height: 1.2;
+}
+.hud .tree-card.nested {
+  margin-left: var(--tree-indent);
+}
+.hud .tree-card .top {
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+}
+.hud .tree-card .mark {
+  display: inline-block;
+  min-width: 0.7em;
+  font-weight: 900;
+}
+.hud .tree-card .nature {
+  flex: none;
+  padding: 0 3px;
+  font-size: var(--fs-tree-badge);
+  font-weight: 700;
+  border: 1px solid var(--ui-border);
+  border-radius: 3px;
+}
+.hud .tree-card .name {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--fs-tree-name);
+  font-weight: 700;
+}
+.hud .tree-card .price {
+  flex: none;
+  font-size: var(--fs-tree-name);
+  font-weight: 700;
+}
+.hud .tree-card .effect {
+  font-size: var(--fs-tree-effect);
+}
+.hud .tree-card .path {
+  font-size: var(--fs-tree-path);
+  font-style: italic;
+}
+.hud .tree-card .status {
+  margin-top: 2px;
+  font-size: var(--fs-tree-status);
+  font-weight: 700;
+}
+.hud .tree-card .bar {
+  height: var(--tree-bar-height);
+  margin-top: 3px;
+  border: 1px solid var(--ui-border);
+  background: var(--ui-panel);
+  box-sizing: border-box;
+}
+.hud .tree-card .fill {
+  display: block;
+  height: 100%;
+  background: var(--ui-bar);
+}
+.hud .tree-card.st-owned {
+  border-width: var(--tree-owned-border);
+  background: var(--ui-panel);
+}
+.hud .tree-card.st-available {
+  border-width: var(--tree-available-border);
+  padding: 0 3px;
+}
+.hud .tree-card.st-objective {
+  border-style: dashed;
+  border-width: var(--tree-dashed-border);
+  background: var(--ui-button-disabled);
+}
+.hud .tree-card.st-locked,
+.hud .tree-card.st-soon {
+  border-style: dotted;
+  border-width: var(--tree-dashed-border);
+  background: var(--ui-button-disabled);
+}
+.hud .tree-card.st-excluded {
+  border-style: double;
+  border-width: var(--tree-dashed-border);
+  background: var(--ui-button-disabled);
+}
+.hud .tree-card.st-excluded .name {
+  text-decoration: line-through;
+}
+.hud .tree-card.far .name {
+  font-style: italic;
+}
+.hud .tree-card.cursor {
+  outline: var(--tree-cursor) double var(--ui-border);
+  outline-offset: 2px;
 }

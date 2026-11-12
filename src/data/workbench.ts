@@ -70,6 +70,10 @@ export const PAD = {
     keep: 3,
     /** Gâchette gauche : secouer la poupée visée. */
     shake: 6,
+    /** Bouton Menu (« start », indice 9 de la correspondance standard) : ouvre et ferme le panneau de l'arbre. */
+    tree: 9,
+    /** Croix gauche (indice 14) : dans le panneau de l'arbre, curseur à gauche (croix haut / bas / droite : 12 / 13 / 15). */
+    dpadLeft: 14,
   },
   axes: { stickX: 0, stickY: 1 },
   /** Un bouton « analogique » (gâchette) compte comme appuyé au-delà de cette valeur. */

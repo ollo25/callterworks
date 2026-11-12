@@ -18,10 +18,14 @@ import {
   heldByFelt,
   canPaint,
   canPeek,
+  canKeep,
+  canShake,
   forgone,
+  freeGuardSlots,
   grandeOffer,
+  guardSlots,
   isGrande,
-  listedNodes,
+  isShaking,
   loupeMax,
   loupeRechargeDolls,
   matchingOrder,
@@ -32,15 +36,14 @@ import {
   peekedContent,
   readableSlot,
   slotKey,
-  stateOf,
+  targetPlaced,
   ticksFor,
   type Command,
   type Game,
   type Slot,
 } from '../core/game.ts';
 import { formatNum, num, roundHalfUp } from '../core/numbers.ts';
-import { objectiveProgress } from '../core/tree.ts';
-import { LOUPE, MAX_LAYER, NOTES, PAINT } from '../data/balance.ts';
+import { LOUPE, MAX_LAYER, NOTES, PAINT, SHAKE } from '../data/balance.ts';
 import {
   DELIVERY_FX,
   DURATIONS,
@@ -51,10 +54,19 @@ import {
   NUMBER_POP,
   TRAP_FX,
 } from '../data/feel.ts';
-import { GRANDE, LOUPE_ID, nodeById, ORDERS_ID, PAINT_ID, TREE_LIST_SIZE } from '../data/tree.ts';
+import {
+  GRANDE,
+  GUARD_ID,
+  LOUPE_ID,
+  nodeById,
+  ORDERS_ID,
+  PAINT_ID,
+  SHAKE_ID,
+} from '../data/tree.ts';
 import type { StyleSpec } from '../data/styles/types.ts';
-import { TEXTS } from '../data/texts.ts';
+import { frDecimal, TEXTS } from '../data/texts.ts';
 import { TICKS_PER_SECOND } from '../data/timing.ts';
+import { GUARD } from '../data/workbench.ts';
 import {
   UI_ARRIVAL,
   UI_BAR,
@@ -67,11 +79,14 @@ import {
   UI_PURCHASE,
   UI_SIZES,
   UI_STAMP,
+  UI_TREE,
 } from '../data/ui.ts';
 import { amountFontPx, lerp } from '../render/grade.ts';
 import type { JuiceFrame } from '../render/juice.ts';
 import { deliveryGrade } from '../render/openingFx.ts';
+import type { TreeInput } from '../input/gamepad.ts';
 import { createQuipPicker, isHeart } from './quips.ts';
+import { createTreePanel } from './treePanel.ts';
 
 /** Un point d'écran (coordonnées normalisées −1 à 1) avec la note de la poupée qui y est. */
 export interface ArrivalLabel {
@@ -89,6 +104,8 @@ export interface ArrivalFrame {
   counter: { x: number; y: number };
   /** Devant le socle, où l'étiquette d'aide « Double-clic ou Espace : ouvrir » se pose. */
   hint: { x: number; y: number };
+  /** Devant chaque coin de garde (dans l'ordre de `GUARD.slots`), où l'étiquette « Garder » se pose. */
+  guards: readonly { x: number; y: number }[];
 }
 
 export interface Hud {
@@ -101,6 +118,8 @@ export interface Hud {
    * note au-dessus de chaque poupée de la file et de celle en approche (L2), attente ancrée (L3), mot « tapis arrêté » (L4).
    */
   setArrival(frame: ArrivalFrame): void;
+  /** Le panneau de l'arbre vu de l'entrée (clavier, manette) : ouvert ou non, et où envoyer ses commandes. */
+  readonly treeInput: TreeInput;
   dispose(): void;
 }
 
@@ -194,6 +213,24 @@ export function createHud(
     '--fs-arrival-note': `${UI_ARRIVAL.noteFont}px`,
     '--fs-arrival-belt': `${UI_ARRIVAL.beltFont}px`,
     '--shop-width': `${UI_SIZES.shopCardWidth}px`,
+    '--tree-width': `${UI_TREE.panelWidth}px`,
+    '--fs-tree-title': `${UI_TREE.titleFont}px`,
+    '--fs-tree-section': `${UI_TREE.sectionFont}px`,
+    '--fs-tree-name': `${UI_TREE.nameFont}px`,
+    '--fs-tree-effect': `${UI_TREE.effectFont}px`,
+    '--fs-tree-status': `${UI_TREE.statusFont}px`,
+    '--fs-tree-path': `${UI_TREE.pathFont}px`,
+    '--fs-tree-badge': `${UI_TREE.badgeFont}px`,
+    '--fs-tree-keys': `${UI_TREE.keysFont}px`,
+    '--tree-owned-border': `${UI_TREE.ownedBorder}px`,
+    '--tree-available-border': `${UI_TREE.availableBorder}px`,
+    '--tree-poor-border': `${UI_TREE.poorBorder}px`,
+    '--tree-dashed-border': `${UI_TREE.dashedBorder}px`,
+    '--tree-cursor': `${UI_TREE.cursorOutline}px`,
+    '--tree-indent': `${UI_TREE.nestedIndent}px`,
+    '--tree-bar-height': `${UI_TREE.barHeight}px`,
+    '--tree-button-width': `${UI_TREE.buttonWidth}px`,
+    '--tree-button-height': `${UI_TREE.buttonHeight}px`,
     '--shop-height': `${UI_SIZES.shopCardHeight}px`,
     '--peek-width': `${UI_SIZES.peekWidth}px`,
     '--fs-peek': `${UI_SIZES.peekFont}px`,
@@ -210,6 +247,10 @@ export function createHud(
     '--fs-order': `${UI_SIZES.orderFont}px`,
     '--fs-order-sub': `${UI_SIZES.orderSubFont}px`,
     '--fs-order-left': `${UI_SIZES.orderLeftFont}px`,
+    '--shake-width': `${UI_SIZES.shakeWidth}px`,
+    '--keep-width': `${UI_SIZES.keepWidth}px`,
+    '--fs-action': `${UI_SIZES.actionFont}px`,
+    '--fs-action-sub': `${UI_SIZES.actionSubFont}px`,
     '--paint-width': `${UI_SIZES.paintWidth}px`,
     '--fs-paint': `${UI_SIZES.paintFont}px`,
     '--fs-paint-sub': `${UI_SIZES.paintSubFont}px`,
@@ -246,7 +287,9 @@ export function createHud(
   const label = el('div', 'label panel fade off');
   const noteLine = el('div', 'note');
   const layerLine = el('div', 'layer');
-  label.append(noteLine, layerLine);
+  // Résultat de Secouer (R3) pour la poupée visée : « ♪ Ça sonne » ou « … Silence » (texte, jamais le son seul).
+  const shakeLine = el('div', 'shake-line off');
+  label.append(noteLine, layerLine, shakeLine);
 
   const wait = el('div', 'wait panel fade off');
   // Arrivée (L2 à L4) : points de note au-dessus de chaque poupée de la file et de celle en approche, mot « tapis arrêté ».
@@ -258,6 +301,10 @@ export function createHud(
   const beltNote = el('div', 'belt-note panel off');
   const counterTag = el('div', 'counter-tag panel', TEXTS.counterTag);
   const hintTag = el('div', 'counter-tag panel off', TEXTS.openHint);
+  // Coins de garde (M1, M2) : leur nom écrit sur l'établi.
+  const guardTags: HTMLElement[] = GUARD.slots.map(() =>
+    el('div', 'counter-tag panel off', TEXTS.keepTag),
+  );
 
   const inside = el('div', 'inside panel fade off');
   const list = el('ul');
@@ -279,7 +326,20 @@ export function createHud(
   paintButton.style.display = 'none';
   paintButton.addEventListener('mousedown', (e) => e.preventDefault());
   paintButton.addEventListener('click', () => onAction('paint'));
-  actions.append(peekButton, paintButton);
+  // Secouer (R3) et Garder (M1) : une action à la souris pour chacun (la fiche §2.3 donne aussi S / R et le clic droit).
+  const shakeButton = el('button', 'shake');
+  shakeButton.type = 'button';
+  shakeButton.tabIndex = -1;
+  shakeButton.style.display = 'none';
+  shakeButton.addEventListener('mousedown', (e) => e.preventDefault());
+  shakeButton.addEventListener('click', () => onAction('shake'));
+  const keepButton = el('button', 'keep');
+  keepButton.type = 'button';
+  keepButton.tabIndex = -1;
+  keepButton.style.display = 'none';
+  keepButton.addEventListener('mousedown', (e) => e.preventDefault());
+  keepButton.addEventListener('click', () => onAction('keep'));
+  actions.append(peekButton, shakeButton, keepButton, paintButton);
 
   // Carte de commande (sous le compteur) : cachée tant que le carnet n'est pas acheté.
   const order = el('div', 'order');
@@ -287,7 +347,8 @@ export function createHud(
   order.append(orderIn);
   order.style.display = 'none';
 
-  // Boutique : les articles non achetés les plus proches, sous le compteur.
+  // En bas à droite : la carte de la Grande, et le bouton qui ouvre le panneau de l'arbre (qui remplace la boutique).
+  const tree = createTreePanel(onAction);
   const shop = el('div', 'shop');
   // Carte « Objectif » : la Grande, toujours visible au-dessus des cartes de la boutique (touche G).
   const grandeCard = el('button', 'card grande');
@@ -295,20 +356,7 @@ export function createHud(
   grandeCard.tabIndex = -1;
   grandeCard.addEventListener('mousedown', (e) => e.preventDefault());
   grandeCard.addEventListener('click', () => onAction('buyGrande'));
-  shop.append(grandeCard);
-  const shopCards: HTMLButtonElement[] = [];
-  for (let i = 0; i < TREE_LIST_SIZE; i++) {
-    const card = el('button', 'card');
-    card.type = 'button';
-    card.tabIndex = -1;
-    card.addEventListener('mousedown', (e) => e.preventDefault());
-    card.addEventListener('click', () => {
-      const id = shownShopIds[i];
-      if (id !== undefined) onAction({ kind: 'buy', id });
-    });
-    shopCards.push(card);
-    shop.append(card);
-  }
+  shop.append(grandeCard, tree.button);
 
   root.append(
     flash,
@@ -320,9 +368,11 @@ export function createHud(
     beltNote,
     counterTag,
     hintTag,
+    ...guardTags,
     wait,
     inside,
     actions,
+    tree.panel,
   );
 
   // Animations des textes qui jaillissent et de la bulle : instants et montée viennent de data/ (les pourcentages
@@ -411,7 +461,6 @@ export function createHud(
     flash: '',
     flashColor: -1,
   };
-  let shopSignature = '';
   let grandeSignature = '';
   let seenGrandeBought = 0;
   let peekSignature = '';
@@ -436,16 +485,20 @@ export function createHud(
   let stampsDriven = false;
   /** Montant de la commande livrée, affiché (« +66 × 2 ») quand la poupée arrive sur la carte. */
   let pendingDelivery: { text: string; mult: string; fontPx: number } | null = null;
-  /** Achats déjà tamponnés (−1 avant la première image) et articles montrés par la boutique à l'image précédente. */
+  /** Achats déjà tamponnés (−1 avant la première image). */
   let stampedPurchases = -1;
-  let shownShopIds: string[] = [];
+  let shakeSignature = '';
+  let keepSignature = '';
+  /** Nombre de coins de garde ouverts : seuls leurs noms sont montrés (relu à chaque image par `setArrival`). */
+  let guardOpen = 0;
   /** Nombre d'achats déjà vus (une bulle d'aide à l'achat d'une nouveauté) et bulles déjà montrées. */
   let seenPurchases = 0;
   const tipped = { trap: false };
   let seenRefusal = -1;
-  let lastPhase: Game['phase'] | null = null;
-  /** Ouverture dont les textes qui jaillissent (« +N », « Vide », « TRÉSOR ») ont déjà été lancés. */
-  let floatsFor: Game['phase'] | null = null;
+  /** Dernière phase vue de chaque main (la 2e main : nœud M3). */
+  const lastPhase: (Game['phase'] | null)[] = [null, null];
+  /** Ouverture dont les textes qui jaillissent (« +N », « Vide », « TRÉSOR ») ont déjà été lancés, par main. */
+  const floatsFor: (Game['phase'] | null)[] = [null, null];
   /** Phrases du vide : tournent dans l'ordre, une ouverture vide sur deux ou trois (voir quips.ts). */
   const quips = createQuipPicker();
 
@@ -672,8 +725,8 @@ export function createHud(
   }
 
   /**
-   * Achat : la carte achetée est copiée à sa place, se fait tamponner « Acheté », puis monte et s'efface (la vraie
-   * boutique se met à jour dessous). À appeler AVANT `updateShop`, quand les cartes montrent encore l'ancien état.
+   * Achat : une copie du nœud acheté est posée à sa place (sa carte dans le panneau s'il est ouvert, sinon le bouton « Arbre »),
+   * se fait tamponner « Acheté », puis monte et s'efface. À appeler avant que la carte ne change.
    */
   function stampPurchases(game: Game): void {
     if (stampedPurchases < 0) {
@@ -682,16 +735,15 @@ export function createHud(
     }
     while (stampedPurchases < game.purchased.length) {
       const id = game.purchased[stampedPurchases++]!;
-      const found = shownShopIds.indexOf(id);
-      const card = shopCards[found >= 0 ? found : 0];
-      if (card === undefined || card.style.display === 'none') continue;
-      const rect = card.getBoundingClientRect();
+      const node = nodeById(id);
+      if (node === undefined) continue;
+      const rect = tree.anchorFor(id);
       const ghost = el('div', 'purchase-ghost panel');
       ghost.style.left = `${rect.left}px`;
       ghost.style.top = `${rect.top}px`;
       ghost.style.width = `${rect.width}px`;
-      ghost.style.height = `${rect.height}px`;
-      for (const node of Array.from(card.childNodes)) ghost.append(node.cloneNode(true));
+      ghost.style.minHeight = `${rect.height}px`;
+      ghost.append(el('span', 'name', node.name), el('span', 'effect', node.effect));
       const mark = el('div', 'purchase-stamp', TEXTS.shopBought);
       mark.style.animationDelay = `${(UI_PURCHASE.stampAt / 100) * UI_PURCHASE.seconds}s`;
       ghost.append(mark);
@@ -712,60 +764,6 @@ export function createHud(
     fillBar.style.width = `${percent}%`;
     bar.append(fillBar);
     return [el('span', 'price', goalText === '' ? TEXTS.shopSoon : goalText), bar];
-  }
-
-  /**
-   * Liste minimale des nœuds de l'arbre proposés (le vrai panneau de l'arbre vient à l'étape 8b) : « Acheter N » (contour
-   * plein), « encore N » (contour fin) ou l'objectif écrit + barre (objectif à remplir, contour pointillé), mis à jour si
-   * ça change.
-   */
-  function updateShop(game: Game): void {
-    const items = listedNodes(game);
-    const states = items.map((item) => {
-      const state = stateOf(game, item);
-      const unlocked = state !== 'objective';
-      const affordable = state === 'available';
-      const missing = state === 'poor' ? formatNum(num(item.price).sub(game.money)) : '';
-      const goal = objectiveProgress(game, item);
-      const progress = goal === null ? 100 : Math.floor((goal.done / goal.total) * 100);
-      const goalText =
-        item.objective === undefined || goal === null
-          ? ''
-          : `${item.objective.text} (${goal.done}/${goal.total})`;
-      return { item, unlocked, affordable, missing, progress, goalText };
-    });
-    const signature = states
-      .map(
-        (s) =>
-          `${s.item.id}:${s.unlocked ? 1 : 0}:${s.affordable ? 1 : 0}:${s.missing}:${s.progress}`,
-      )
-      .join('|');
-    if (signature === shopSignature) return;
-    shopSignature = signature;
-    shownShopIds = items.map((item) => item.id);
-    shopCards.forEach((card, i) => {
-      const state = states[i];
-      card.style.display = state === undefined ? 'none' : '';
-      if (state === undefined) return;
-      const bottom = !state.unlocked
-        ? lockedLines(state.progress, state.goalText)
-        : [
-            el(
-              'span',
-              'price',
-              state.affordable
-                ? `${TEXTS.shopBuy} ${formatNum(num(state.item.price))}`
-                : `${TEXTS.shopMissing} ${state.missing}`,
-            ),
-          ];
-      card.replaceChildren(
-        el('span', 'name', `[${i + 1}] ${state.item.name}`),
-        el('span', 'effect', state.item.effect),
-        ...bottom,
-      );
-      card.classList.toggle('affordable', state.affordable);
-      card.classList.toggle('locked', !state.unlocked);
-    });
   }
 
   /** Carte « Objectif » : la Grande offerte. Même trois états que la boutique (verrouillée, trop chère, achetable). */
@@ -843,8 +841,7 @@ export function createHud(
     pendingDelivery = null;
   }
 
-  function onPhaseChange(game: Game): void {
-    const phase = game.phase;
+  function onPhaseChange(phase: Game['phase']): void {
     if (phase.kind === 'selling') {
       if (phase.delivery === null) {
         spawnFloat(`+${formatNum(phase.gain)}`, 0, DURATIONS.floatText, { gain: true });
@@ -867,6 +864,54 @@ export function createHud(
       }
       spawnBubble(phase.slot.doll.content, phase.slot.scale);
     }
+  }
+
+  /**
+   * Bouton Secouer (nœud R3) : sous-titre « secoue (0,6 s) », « secoue… » pendant le geste, puis ce que la poupée a dit
+   * (« ♪ ça sonne » ou « silence : vide ») ; « pas le cœur » pour la dernière couche. Masqué avant l'achat.
+   */
+  function updateShake(game: Game): void {
+    const owned = owns(game, SHAKE_ID);
+    shakeButton.style.display = owned ? '' : 'none';
+    if (!owned) return;
+    const target = targetPlaced(game);
+    const can = canShake(game);
+    const shaking = target !== null && isShaking(game, target);
+    const result = target?.shaken ?? null;
+    const heart = target !== null && target.slot.doll.layer > LOUPE.lastPeekLayer;
+    const signature = `${can ? 1 : 0}|${shaking ? 1 : 0}|${result ?? ''}|${heart ? 1 : 0}`;
+    if (signature === shakeSignature) return;
+    shakeSignature = signature;
+    let sub: string;
+    if (shaking) sub = TEXTS.shakeBusy;
+    else if (result === 'sound') sub = TEXTS.shakeSound;
+    else if (result === 'silence') sub = TEXTS.shakeSilence;
+    else if (heart) sub = TEXTS.shakeHeart;
+    else sub = `${TEXTS.shakeReady} (${frDecimal(SHAKE.seconds)} s)`;
+    shakeButton.replaceChildren(
+      el('span', undefined, `[${TEXTS.keyShake}] ${TEXTS.shake}`),
+      el('span', 'sub', sub),
+    );
+    shakeButton.disabled = !can;
+  }
+
+  /** Bouton Garder (nœud M1) : sous-titre « 1 libre » ou « coins pleins ». Masqué avant l'achat. */
+  function updateKeep(game: Game): void {
+    const owned = owns(game, GUARD_ID);
+    keepButton.style.display = owned ? '' : 'none';
+    if (!owned) return;
+    const free = freeGuardSlots(game);
+    const can = canKeep(game);
+    const signature = `${free}|${guardSlots(game)}|${can ? 1 : 0}`;
+    if (signature === keepSignature) return;
+    keepSignature = signature;
+    const sub =
+      free === 0 ? TEXTS.keepFull : `${free} ${free === 1 ? TEXTS.keepFree : TEXTS.keepFreePlural}`;
+    keepButton.replaceChildren(
+      el('span', undefined, `[${TEXTS.keyKeep}] ${TEXTS.keep}`),
+      el('span', 'sub', sub),
+    );
+    keepButton.disabled = !can;
   }
 
   /** Bouton Peindre : pots en pastilles, recharge « +1 dans N poupées » ou « plein » ; masqué avant l'achat. */
@@ -1183,21 +1228,27 @@ export function createHud(
       shown.money = money;
       counterValue.textContent = money;
     }
-    if (game.phase !== lastPhase) {
-      lastPhase = game.phase;
-      onPhaseChange(game);
-    }
+    // Les deux mains (la 2e avec « Deux mains ») : chaque phase lance ses textes une fois.
+    const hands = [game.phase, game.phase2];
+    hands.forEach((hand, i) => {
+      if (hand !== lastPhase[i]) {
+        lastPhase[i] = hand;
+        onPhaseChange(hand);
+      }
+    });
 
     if (fx !== undefined) applyFx(fx);
 
     const phase = game.phase;
-    if (phase.kind === 'opening' && floatsFor !== phase) {
-      const start = openingTimeline('doll');
-      if (phase.elapsed >= start.shake + start.split) {
-        floatsFor = phase;
-        spawnOpeningFloats(game, phase);
+    hands.forEach((hand, i) => {
+      if (hand.kind === 'opening' && floatsFor[i] !== hand) {
+        const start = openingTimeline('doll');
+        if (hand.elapsed >= start.shake + start.split) {
+          floatsFor[i] = hand;
+          spawnOpeningFloats(game, hand);
+        }
       }
-    }
+    });
 
     // Étiquette et panneau : visibles pour la poupée lisible (arrivée, posée, ou intérieure dès la révélation),
     // cachés dès que le choix est joué.
@@ -1236,10 +1287,27 @@ export function createHud(
     }
 
     stampPurchases(game);
-    updateShop(game);
+    tree.update(game);
     updateGrande(game);
     updatePeek(game, shownSlot);
+    updateShake(game);
+    updateKeep(game);
     updatePaint(game);
+    guardOpen = guardSlots(game);
+    // Ce que la poupée visée a dit une fois secouée.
+    const aimed = targetPlaced(game);
+    const shakeText =
+      aimed === null || shownSlot === null
+        ? ''
+        : isShaking(game, aimed)
+          ? TEXTS.shakeBusy
+          : aimed.shaken === 'sound'
+            ? TEXTS.shakeLabelSound
+            : aimed.shaken === 'silence'
+              ? TEXTS.shakeLabelSilence
+              : '';
+    if (shakeLine.textContent !== shakeText) shakeLine.textContent = shakeText;
+    setVisible(shakeLine, shakeText !== '');
     updateOrder(game, matched !== null, fx);
     if (game.grande.bought !== seenGrandeBought) {
       // Bulle d'aide unique au premier achat de la Grande.
@@ -1299,11 +1367,17 @@ export function createHud(
     placeAt(beltNote, frame.belt.x, frame.belt.y, UI_ARRIVAL.noteLift);
     placeAt(counterTag, frame.counter.x, frame.counter.y, UI_ARRIVAL.noteLift);
     placeAt(hintTag, frame.hint.x, frame.hint.y, 0);
+    guardTags.forEach((tag, i) => {
+      const point = frame.guards[i];
+      tag.classList.toggle('off', point === undefined || i >= guardOpen);
+      if (point !== undefined) placeAt(tag, point.x, point.y, UI_ARRIVAL.noteLift);
+    });
   }
 
   return {
     update,
     setArrival,
+    treeInput: { isOpen: () => tree.isOpen(), dispatch: (command) => tree.command(command) },
     orderAnchor(): [number, number] | null {
       if (order.style.display === 'none') return null;
       const rect = order.getBoundingClientRect();
@@ -1316,6 +1390,7 @@ export function createHud(
       ];
     },
     dispose(): void {
+      tree.dispose();
       root.remove();
     },
   };

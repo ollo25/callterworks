@@ -212,6 +212,63 @@ export const TREE: readonly TreeNode[] = [
   },
 ];
 
+/** Section du panneau de l'arbre : une branche, ou les objectifs lointains. */
+export type TreeSection = Branch | 'far';
+
+/**
+ * Disposition du panneau de l'arbre (fiche §3, étape 8b) : deux colonnes, chacune une pile de sections. Les objectifs lointains
+ * sont dans la colonne la moins chargée. Le nœud de la Grande (`farGoal`) est dans la section lointaine, pas dans sa branche.
+ */
+export const TREE_COLUMNS: readonly (readonly TreeSection[])[] = [
+  ['regard', 'mains'],
+  ['clients', 'audace', 'far'],
+];
+
+/** Noms des nœuds annoncés qui n'existent pas encore dans `TREE` (étapes 9 à 12) : seuls les objectifs lointains les citent. */
+export const PLANNED_NAMES: Readonly<Record<string, string>> = {
+  T1: 'La table-machine',
+  V1: 'La vitrine',
+};
+
+/**
+ * Objectif lointain, visible dès 0:00 avec son chemin (fiche §3) : la Grande (le nœud A3, achetable), la table-machine (T1) et
+ * la Poupée du monde (P★), pas encore dans le jeu (`node` absent : jamais achetable). `parents` = identifiants du chemin.
+ */
+export interface FarGoal {
+  readonly id: string;
+  readonly name: string;
+  readonly nature: Nature;
+  readonly effect: string;
+  readonly parents: readonly string[];
+  /** Le nœud de `TREE` qui est cet objectif, s'il existe. */
+  readonly node?: string;
+}
+
+export const FAR_GOALS: readonly FarGoal[] = [
+  {
+    id: 'A3',
+    name: 'La Grande',
+    nature: 'E',
+    effect: 'Une poupée géante : tout dedans vaut bien plus',
+    parents: ['A1'],
+    node: 'A3',
+  },
+  {
+    id: 'T1',
+    name: 'La table-machine',
+    nature: 'A',
+    effect: 'Une machine ouvre à ta place',
+    parents: ['M3'],
+  },
+  {
+    id: 'P★',
+    name: 'La Poupée du monde',
+    nature: 'Rv',
+    effect: 'L’ouvrir fait le recul',
+    parents: ['T1', 'V1', 'A3'],
+  },
+];
+
 /** Nombre de nœuds montrés à la fois dans la liste minimale (les moins chers d'abord ; touches 1, 2, 3 pour les trois premiers). */
 export const TREE_LIST_SIZE = 4;
 

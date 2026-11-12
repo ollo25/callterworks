@@ -1,6 +1,8 @@
 // Clavier -> commandes du jeu. Toute commande passe par une Command (règle d'or 8).
 import type { Command } from '../core/game.ts';
 import { KEYS } from '../data/controls.ts';
+import type { TreeInput } from './gamepad.ts';
+import { uiCommandForKey } from './tree.ts';
 
 const ACTION_BY_CODE = new Map<string, Command>();
 for (const code of KEYS.sell) ACTION_BY_CODE.set(code, 'sell');
@@ -25,11 +27,27 @@ export function commandForKey(code: string, shift: boolean): Command | null {
   return command === 'selectNext' && shift ? 'selectPrev' : command;
 }
 
-/** Écoute le clavier de `target` et appelle `dispatch` pour chaque commande. Renvoie la fonction qui retire l'écoute. */
-export function bindControls(target: Window, dispatch: (action: Command) => void): () => void {
+/**
+ * Écoute le clavier de `target` et appelle `dispatch` pour chaque commande. Avec `tree`, les touches du panneau de l'arbre
+ * (T ; ouvert : flèches, Entrée, Échap) vont au panneau au lieu du jeu. Renvoie la fonction qui retire l'écoute.
+ */
+export function bindControls(
+  target: Window,
+  dispatch: (action: Command) => void,
+  tree?: TreeInput,
+): () => void {
   const onKeyDown = (event: KeyboardEvent): void => {
+    if (event.ctrlKey || event.altKey || event.metaKey) return;
+    const ui = tree === undefined ? null : uiCommandForKey(event.code, tree.isOpen());
+    if (ui !== null && tree !== undefined) {
+      event.preventDefault();
+      // Maintenir une flèche fait avancer le curseur ; ouvrir, acheter et fermer n'ont pas de répétition.
+      const moves = ui === 'treeUp' || ui === 'treeDown' || ui === 'treeLeft' || ui === 'treeRight';
+      if (!event.repeat || moves) tree.dispatch(ui);
+      return;
+    }
     const action = commandForKey(event.code, event.shiftKey);
-    if (action === null || event.ctrlKey || event.altKey || event.metaKey) return;
+    if (action === null) return;
     event.preventDefault(); // Espace, Tab et flèches ne font pas défiler la page ni changer le focus
     if (event.repeat) return; // une touche maintenue ne déclenche pas d'ouverture à l'aveugle
     dispatch(action);

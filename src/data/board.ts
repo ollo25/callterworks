@@ -143,6 +143,11 @@ export const WORKBENCH_LOOK = {
   counterThickness: 0.2,
   ring: { radius: 0.5, margin: 0.12, tube: 0.035, lift: 0.01 },
   grabLift: 0.35,
+  /**
+   * Coins de garde (nœuds M1 et M2) dessinés sur le feutre : épaisseur du disque (unités de la scène) et épaisseur de l'anneau
+   * qui le borde. Le disque porte la matière du comptoir, l'anneau celle de l'anneau de sélection.
+   */
+  guard: { disc: 0.03, tube: 0.04 },
   /** Hauteur (au-dessus du dessus du socle) du plan où le curseur saisit la poupée : à mi-hauteur, elle reste sous le curseur. */
   grabPlane: 0.7,
   /** Lissage (par seconde) du déplacement d'une poupée posée vers sa place : elle glisse au lieu de sauter. */
