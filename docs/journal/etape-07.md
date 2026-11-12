@@ -36,6 +36,7 @@
 - Navigateur (Chrome muet, 1280×800) : 59,9 i/s, 33 appels de rendu, police ≥ 13 px, 0 erreur console ; clic, double-clic, glisser sur le feutre, glisser sur le comptoir (vente), Entrée + flèches + Entrée, Tab, refus pendant une ouverture : tous réussis.
 
 ## Fichiers modifiés
+- Commit : 845b050 (code, tests, docs, GIF).
 - core : `src/core/game.ts` (refonte), `src/core/bench.ts` (nouveau).
 - data : `src/data/workbench.ts` (nouveau), `balance.ts`, `board.ts`, `controls.ts`, `feel.ts`, `texts.ts`, `ui.ts`.
 - input : `src/input/controls.ts`, `gestures.ts`, `gamepad.ts` (nouveaux sauf controls).
