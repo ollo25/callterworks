@@ -96,4 +96,18 @@
 - GIF : docs/gifs/etape-08-arbre.gif (960×540, 5,0 s, 76 images, 2,3 Mo) : ouvrir l'arbre (T), survoler et acheter la Loupe (70 pièces), fermer, utiliser la loupe (L : charges 3 → 2, « Loupe : une Belle (21) »).
 - Non vérifié : manette physique ; perte de focus réelle de la fenêtre (le script force `document.hasFocus()` à faux ; la méthode CDP à deux fenêtres de docs/environnement.md n'a pas été rejouée) ; 28 têtes de poupée sous « Dedans » (limite déjà notée par le développeur).
 
+## Joueur-critique (2026-11-12)
+- 2 parties de 12 min, joueur réfléchi (0,9 à 2 s par décision) ; la 1re est invalide (erreur de clic de son script). Note 6/10. 0 erreur console.
+- (1) La Grande n'arrive pas en 12 min : 362 pièces/min mesurées contre 420 à 750 supposées par le sim ; il manque 1 451 à 12:00 ; la carte dit « arrive bientôt » au lieu de sa condition (Peinture dorée).
+- (2) « Garder » ne rapporte rien : poupée gardée de 2:17 à 12:00, jamais livrée ; rien n'indique quoi garder.
+- (3) Deux mains peu visible au clavier : aucune double ouverture échantillonnée de 9:11 à 12:00.
+- Ce qui marche : aucune attente morte > 3 s ; 8 achats en 12 min (écart max 2:51) ; secouer lisible.
+- Question pour l'humain : « À la 12e minute, avais-tu vu la Grande ? Sinon, as-tu eu envie d'économiser pour elle ? »
+- Les 3 problèmes ne sont pas encore traités (arrêt quota).
+
+## Reprendre ici
+- Arrêt quota : 5 h = 91 %, 7 j = 36 % (lu le 2026-11-12 vers 15:57, heure de Paris) ; remise à zéro à 19:00. 8a (77947da) et 8b (44e8010) commitées ; critère du testeur entièrement OK.
+- Prochaine action : traiter les 3 problèmes du joueur-critique (≤ 3 allers-retours) : (1) equilibreur : profil réfléchi lent à décider (0,9 à 2 s) dans le sim, A3 avant 10:00 pour lui ; developpeur : la carte de la Grande affiche sa condition (`shopSoon` dans texts.ts). (2) concepteur puis developpeur : signaler une poupée gardée utile à une commande (ou la marquer inutile), sinon reporter à l'étape 9 (vitrine, collectionneur) avec raison. (3) concepteur : avec M3, la chaîne ouverte glisse-t-elle seule sur le feutre ? Puis commit et étape 9.
+
 ## Commit
+- 77947da (8a), 44e8010 (8b), cf82189 (progress).
