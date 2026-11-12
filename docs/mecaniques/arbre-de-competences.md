@@ -14,7 +14,7 @@ Fiches liées : [table-machine.md](table-machine.md) (devient la branche Atelier
 
 ## 1. Résumé
 
-- **Phrase du joueur** : « Je prends la poupée au bout du tapis, je la pose sur mon établi, je la secoue : ça sonne. Je tire la tête : une Très belle. Je la range dans ma vitrine, parce qu'il m'en manque une de couche 3. Dans l'arbre, il me reste deux nœuds possibles, et je ne peux pas tout prendre avant le recul. »
+- **Phrase du joueur** : « J'attrape la poupée au bout du tapis, je la secoue : ça sonne. Double-clic : une Très belle. Je la glisse dans ma vitrine, parce qu'il m'en manque une de couche 3. Les autres, je les ouvre en boucle sur le socle sans les toucher. Dans l'arbre, il me reste deux nœuds possibles, et je ne peux pas tout prendre avant le recul. »
 - **Forme retenue : un arbre de compétences par monde (« l'arbre de l'atelier »), plus un petit arbre permanent (« l'arbre des mains »).** Pourquoi un arbre et pas une liste : (1) c'est la préférence de l'utilisateur ; (2) un arbre montre les nœuds suivants, donc l'envie (« j'ai hâte d'avoir ça ») que la porte plaisir n'a pas trouvée ; (3) les **nœuds Combinaison ont deux parents dans deux branches** : la forme rend visible la combinaison elle-même ; (4) les **carrefours** (deux nœuds exclusifs) donnent le choix stratégique qui manque à Keep on Mining!. Je n'ai pas trouvé mieux qui tienne les exigences 1 à 3.
 - **Ce qu'on évite de Keep on Mining!** (critiques notées dans docs/retours/2026-11-08, disposition de son arbre NON vérifiée) : nœuds répétitifs (ici, **aucun nœud à niveaux** : chaque nœud est unique, les « chiffres » ont 1 niveau, 2 au plus) ; peu de choix (ici, 4 carrefours, des nœuds plus nombreux que l'argent d'un monde, et un arbre permanent dont on ne prend qu'environ les deux tiers) ; pas de prestige (ici, 2 reculs qui changent les règles).
 - **Les « 4 piliers »** : docs/concept.md ne contient pas ce nom (vérifié : le mot « pilier » n'y figure pas). J'ai pris ce qui en tient lieu, sans rien inventer : les 3 dernières lignes de la section Fondations, plus la « formule » de la section « Pourquoi ce concept » (« une progression qui change la façon de jouer, une fin ») jointe à la 1re ligne des Fondations (« court et actif, 3 à 6 h, vraie fin ») :
@@ -24,7 +24,7 @@ Fiches liées : [table-machine.md](table-machine.md) (devient la branche Atelier
   - **PD — Progression qui change la façon de jouer, jusqu'à une vraie fin** (Fondation 1 + « Pourquoi ce concept »).
   Chaque nœud indique le pilier qu'il sert.
 - **Durée visée** (estimation de conception) : monde 1 ≈ 55 min, monde 2 ≈ 58 min, monde 3 ≈ 50 min, la Mère (fin) ≈ 20 min : **≈ 3 h 03 posé, ≈ 3 h 50 lent**. **50 nouveautés « façon de jouer »** (§7).
-- **GIF de 3 s du squelette** : une main saisit la poupée au bout du tapis, la pose sur le feutre de l'établi, la secoue (« ♪ ça sonne ») ; elle tire la tête vers le haut, les moitiés s'écartent, une Très belle sort ; la main la glisse dans une case vide de la vitrine, qui s'allume d'un trait.
+- **GIF de 3 s du squelette** : le curseur maintient la poupée du socle, la tire sur le feutre en l'agitant (« ♪ ça sonne ») ; double-clic, les moitiés s'écartent, une Très belle sort ; le curseur la glisse dans une case vide de la vitrine, qui s'allume d'un trait.
 
 ## 2. L'établi : la poupée se manipule à la main
 
@@ -44,44 +44,75 @@ Fiches liées : [table-machine.md](table-machine.md) (devient la branche Atelier
 
 **Ce que j'en reprends** : le geste **est** l'action (gratter = glisser) ; un geste partiel qui informe (gratter un coin → ici **secouer**) ; des **objets posés sur la table** qu'on achète (poubelle, tapis collant → ici le coin de garde, la vitrine, la machine) ; le prestige en monnaie permanente. **Ce que j'évite** : « la chance est ton arme » (ici, lire doit payer : critère M1) ; la répétition en fin de partie (ici, chaque monde change une règle) ; la manette négligée (ici, obligatoire dès l'étape 7).
 
+> **Correction de l'utilisateur du 2026-11-12 (fait foi ; remplace l'ancienne version de §2.2 à §2.4 et la question de goût 3)** : placement libre, aucun poste imposé, aucun bouton ; maintenir le clic pour déplacer, double-clic pour ouvrir ; la poupée du socle (bout du tapis) s'ouvre sur place, en boucle, sans rien déplacer ; déplacer est facultatif. Calculs ci-dessous à la main, non simulés.
+
 ### 2.2 L'espace de jeu (de gauche à droite = sens du flux)
-- **Tapis** (gauche) : il amène les poupées jusqu'à sa **place d'attente** (bout du tapis).
-- **Établi** (centre, l'espace principal, vu de trois quarts, poupée posée ≥ 140 px comme à l'étape 1) : un **poste** au départ (le feutre où l'on travaille), puis 2 (nœud M3). Sur l'établi, toujours visibles : le **comptoir** (à droite : y poser une poupée = la vendre) et les **outils** posés comme des objets (loupe, pinceau, dès qu'on les possède).
-- **Coins de garde** (bord de l'établi, nœuds M1, M2) ; **vitrine** (au fond, nœud V1) ; **table-machine** (entre le tapis et l'établi, branche Atelier) ; **trophées** de la Grande (fiche la-grande §3).
+- **Tapis** (gauche) : il amène les poupées jusqu'au **socle**, au bout du tapis. Le socle est un lieu de jeu complet : on y ouvre, on y vend, la poupée intérieure y reste.
+- **Établi** (le **feutre**, l'espace principal, vu de trois quarts) : **placement libre**, aucun poste. Une poupée lâchée sur le feutre reste exactement où on l'a lâchée. Seules les **cibles** (comptoir, coins de garde, carte du client, vitrine, entrée de la machine) ont un **aimant doux** (rayon [RÉGLAGE]) qui aide à viser ; ailleurs, aucun aimant.
+- **Comptoir** : collé à droite du socle (le geste vendre depuis le socle est court, §2.3). **Outils** posés comme des objets (loupe, pinceau, dès qu'on les possède).
+- **Coins de garde** (zones dessinées au bord du feutre, nœuds M1, M2) ; **carte du client** (C1) ; **vitrine** (au fond, V1) ; **table-machine** (entre le tapis et l'établi, branche Atelier) ; **trophées** de la Grande (fiche la-grande §3).
 - **Coquilles** : après une chaîne, les moitiés ouvertes vont en pile sur le côté de l'établi (récompense visible, PC) ; au monde 2 elles deviennent une ressource (K1).
+- Taille : la poupée du socle et toute poupée qu'on ouvre ≥ 140 px (critère de l'étape 1) ; poupées rangées (coins, vitrine) ≥ 70 px [RÉGLAGE], textes ≥ 12 px.
+
+### 2.2 bis À quoi sert de déplacer la poupée (décision du 2026-11-12, pour que ce ne soit pas du décor)
+**Principe : déplacer une poupée, c'est choisir sa sortie.** Chaque sortie de la liste X5 (§9) est un **endroit** de l'établi ; on y pose la poupée, comme on jette un ticket dans la poubelle de Scritchy Scratchy (indice non officiel, §2.1). Le reste du feutre est un plan de travail neutre : y poser une poupée ne rapporte rien et ne coûte rien, tant qu'on ne la laisse pas fermée pendant qu'on en joue une autre (règle d'arrivée, §2.4).
+| Où on la pose | Ce que ça fait | Dès | Pourquoi ce n'est pas du décor |
+|---|---|---|---|
+| Comptoir | vendre | 0:00 | l'action de base à la souris |
+| Carte du client | livrer la commande | C1 ≈ 2:30 | la commande se remplit en y posant la poupée |
+| Coin de garde | **garder** (3e réponse) : la poupée ne compte plus dans la règle d'arrivée, le tapis continue | M1 ≈ 4:30 | garder pour une commande, la vitrine, une maudite ; **sans coin, garder coûte du temps** (§2.4) : le nœud a une vraie valeur |
+| Feutre, à côté du socle | 2e lieu d'ouverture : avec **Deux mains** (M3), on ouvre une poupée sur le feutre pendant que celle du socle s'anime | M3 ≈ 11:00 | le seul gain de cadence du monde 1, réservé au joueur qui lit (§2.4) |
+| Case de vitrine | exposer une Superbe | V1 ≈ 22:30 | copeaux au recul |
+| Entrée / cases de la table-machine | confier une poupée à la machine, ou en reprendre une | T1 ≈ 19:30 | R1.4 de table-machine.md |
+| Coquilles, corbeille | emboîter (monde 2), jeter (monde 3) | plus tard | sorties X5 suivantes |
+Écartés : **trier** sur le feutre (ranger par couche ou par note sans effet) : ce serait du décor, sauf à le faire payer, ce que le coin de garde fait déjà ; **placer près d'une machine pour la nourrir** autrement que par son entrée : deux façons de faire la même chose.
+
+### 2.2 ter Règle d'arrivée sans poste : vérification de M1 (recalcul du 2026-11-12, à la main, non simulé)
+Notations : A = 4,0 s ; p = temps de jeu d'une poupée au socle (marteleur ≈ 2,0 s, réfléchi ≈ 4,4 s, valeurs de l'ancienne §2.4) ; g = 0,3 s [RÉGLAGE], glissement de la poupée qui attend derrière le socle quand il se libère.
+- **Jeu au socle, sans rien déplacer** : intervalle par poupée T = max(A, p + g). Marteleur : max(4,0 ; 2,3) = **4,0 s** ; réfléchi : max(4,0 ; 4,7) = **4,7 s**. Rapport des cadences 4,0 / 4,7 = **0,85** (avant, avec un poste : 0,83 ; le geste prendre-poser de 0,4 s a disparu). **M1 tient, un peu mieux** : la valeur par poupée du réfléchi doit être ≥ 1,5 / 0,85 ≈ 1,76 × celle du marteleur (avant : 1,81).
+- **Déplacer ne donne aucune cadence** : la suivante part quand il ne reste qu'une poupée fermée devant soi, et jamais moins de A après le départ précédent (§2.4) : où que soit la poupée jouée, au socle ou sur le feutre, T est le même. Le marteleur qui déplace tout reste à 4,0 s.
+- **Le piège évité** (calcul fait) : sans l'écart minimal A entre deux départs, deux poupées en route donnent T = max((p + A) / 2, p + g), soit **3,0 s** pour le marteleur et un rapport 0,64 : M1 casserait. D'où la règle « jamais moins de A entre deux départs ».
+- **Garder sans coin** (avant M1) : une poupée fermée laissée sur le feutre compte ; tant qu'on en joue une autre, il y en a 2 : la suivante ne part qu'à la fin de la chaîne jouée, puis met A à venir : T = p + A, soit **8,4 s** pour le réfléchi (− 44 % de poupées) et 6,0 s pour le marteleur. Garder est possible dès 0:00 mais coûte cher ; M1 le rend gratuit : « garder dès ≈ 4:30 » tient.
+- **Deux mains (M3)** : la limite passe de 1 à 2 poupées fermées devant soi (hors celle qui arrive) et deux ouvertures peuvent s'animer en même temps : le réfléchi joue l'une pendant que l'autre s'anime et descend à **A = 4,0 s** (**+ 17 %** de poupées, contre + 20 % annoncés avec les postes) ; le marteleur ne gagne rien (déjà limité par A). Critère D2 (§10) inchangé (≥ + 15 %, marteleur ≤ + 2 %).
+- **Avant M3, une seule ouverture s'anime à la fois** : un double-clic sur une **autre** poupée pendant une ouverture est refusé (elle frémit, texte « une main à la fois ») ; sur la poupée intérieure de la chaîne en cours, il est pris dès qu'elle est sortie. Sans ce refus, lire pendant l'animation de l'autre donnerait M3 gratuitement. **[à juger au test humain]** : si le refus agace, on le remplace par une mise en attente et on retire M3 (le calcul du réfléchi est alors à refaire).
 
 ### 2.3 Gestes (règle d'or 8 : souris, clavier ET manette pour chacun)
 Le geste ne fait que **déclencher** : la durée de chaque phase (tremblement, séparation, révélation) reste celle de `src/data/` ; aucun geste à la souris ne doit coûter plus de **0,3 s** de plus que la touche (mesure du testeur). Toute information d'un geste s'affiche aussi en texte et en icône (jamais par la couleur ni le son seuls).
 
 | Geste | Souris | Clavier (existant en gras) | Manette | Quand |
 |---|---|---|---|---|
-| **Prendre et poser** | glisser la poupée du bout du tapis sur un poste libre (aimant au poste le plus proche) ; un clic sur la poupée en attente la pose sur le poste libre | **Espace** quand le poste choisi est vide | A | dès 0:00 |
-| **Ouvrir** (tirer la tête) | saisir la moitié du haut et la tirer vers le haut (≥ 40 px) ; un petit tour dans le geste est permis, non exigé | **Espace / O / →** | A | dès 0:00 |
-| **Vendre** | glisser la poupée sur le comptoir | **V / ←** | X | dès 0:00 |
-| **Reposer / annuler** | relâcher hors d'un poste : la poupée revient | Échap | B | dès 0:00 |
-| **Choisir le poste** | cliquer la poupée | Tab / Maj+Tab | LB / RB | dès M3 |
+| **Choisir la poupée** | un clic simple sur une poupée la sélectionne (aussitôt, sans attendre un 2e clic) ; par défaut, la sélection est la poupée du socle, et y revient à la fin de chaque chaîne | Tab / Maj+Tab | LB / RB | dès 0:00 |
+| **Ouvrir** | **double-clic** sur la poupée, au socle ou sur le feutre ; la poupée intérieure sort à la même place : on rouvre en boucle au socle sans rien déplacer | **Espace / O / →** (poupée sélectionnée) | A | dès 0:00 |
+| **Déplacer** (facultatif) | **maintenir le clic** sur la poupée, la déplacer (le geste démarre après 6 px [RÉGLAGE], en dessous c'est un clic), la lâcher où l'on veut sur le feutre ; aimant doux seulement sur les cibles (§2.2) | Entrée saisit la poupée sélectionnée, les flèches la déplacent par pas de 1/8 du feutre, Entrée la pose ; dans ce mode, les flèches ne vendent ni n'ouvrent | gâchette droite maintenue + stick gauche, relâcher pour poser | dès 0:00 |
+| **Vendre** | la déplacer sur le comptoir (collé au socle : geste court) | **V / ←** | X | dès 0:00 |
+| **Annuler un déplacement** | la lâcher hors de l'établi : elle revient où elle était | Échap | B | dès 0:00 |
 | **Regarder** (loupe) | glisser la loupe sur la poupée | **L** | croix ↑ | dès R1 |
 | **Peindre** | glisser le pinceau sur la poupée | **P** | croix ↓ | dès A1 |
-| **Ranger** (garder) | glisser sur un coin de garde ou une case de vitrine | R | Y | dès M1 |
-| **Secouer** | tenir la poupée et agiter (3 allers-retours en 0,6 s) ; ou la tenir 0,6 s immobile avec le clic droit | S maintenu 0,6 s | gâchette gauche maintenue 0,6 s | dès R3 |
-| **La Grande** | glisser la Grande de son socle sur un poste | **G** | croix → | dès A3 |
+| **Ranger** (garder) | la déplacer sur un coin de garde ou une case de vitrine | R (coin libre le plus proche, ou la case de sa couche si c'est une Superbe et V1) | Y | dès M1 |
+| **Livrer** | la déplacer sur la carte du client | C (nouvelle : `src/data/controls.ts` n'a pas de touche de livraison, vérifié le 2026-11-12) | croix ← | dès C1 |
+| **Secouer** | pendant un déplacement, agiter (3 allers-retours en 0,6 s) ; ou maintenir le clic droit 0,6 s sur la poupée | S maintenu 0,6 s | gâchette gauche maintenue 0,6 s | dès R3 |
+| **La Grande** | double-clic sur la Grande, sur son socle (elle ne se déplace pas) | **G** | croix → | dès A3 |
 | **Arbre** | clic sur le bouton « Arbre » | T | Menu | dès 0:00 |
 | **Construire** (machine) | bouton « Construire » | B (fiche table-machine) | Vue | dès T1 |
-| Emboîter (monde 2), jeter (monde 3) | glisser sur la coquille / la corbeille | M / J | croix ← / B maintenu | plus tard |
+| Emboîter (monde 2), jeter (monde 3) | déplacer sur la coquille / la corbeille | M / J | à attribuer (croix ← est pris par Livrer) | plus tard |
+
+- **Non vérifié** : le délai du double-clic (réglage du système d'exploitation, souvent autour d'une demi-seconde, non mesuré ici) : l'ouverture part au 2e clic, donc l'écart souris − touche dépend de la vitesse du joueur ; le testeur le mesure (seuil 0,3 s). Repli si « vendre au comptoir » dépasse 0,3 s : rapprocher le comptoir, pas de bouton.
 
 - **Non vérifié** : la lecture d'une manette par le navigateur et par Electron (API Gamepad), la vibration ; le développeur vérifie dans la documentation officielle (MDN, Electron) avant l'étape 7. Repli si la vibration n'existe pas : rien (elle ne porte jamais seule une information).
 - Le cœur **ne se secoue pas** et **ne se regarde pas** (comme la loupe aujourd'hui, `LOUPE.lastPeekLayer` 4) : le suspense du cœur reste entier (PB).
 
-### 2.4 Règle d'arrivée (exigence 6 : plus de file pleine subie)
-- **Une seule place d'attente** au bout du tapis. **La poupée suivante part quand on prend celle qui attend** ; elle met **A** secondes à arriver (on la voit glisser tout du long). Une poupée qui attend n'est pas un problème : **aucun message « file pleine », aucun « tapis arrêté »** ; le tapis s'arrête calmement sous elle.
-- **A de départ = 4,0 s** [RÉGLAGE] (= temps de jeu du `pose` : 3,6 s mesurés aujourd'hui + 0,4 s du geste prendre-poser ; calcul à la main). Début de partie : aucune réserve (`startQueue` 0, inchangé) ; 1re poupée à 0:01.
-- **Pourquoi M1 tient** (calcul à la main) : le marteleur (≈ 2,0 s de jeu + 0,4 s) reste limité par A, une poupée toutes les 4,0 s ; le réfléchi (4,4 + 0,4 = 4,8 s) joue une poupée toutes les 4,8 s. Rapport des cadences 4,0 / 4,8 = 0,83 (avant : 3,6 / 4,4 = 0,82) : M1 ne bouge pas, ou s'améliore un peu.
-- **Le deuxième poste (M3, ≈ 11:00)** permet de jouer une poupée pendant que l'autre s'anime : le réfléchi passe de 4,8 s à **A = 4,0 s** par poupée (**+20 %** de poupées), le marteleur ne gagne rien (déjà limité par A). C'est le seul gain de vitesse du monde 1 et il ne paie que le joueur qui lit (calcul à la main).
-- Avec la machine (T1), l'arrivée de la machine a son propre débit (table-machine, R1) ; la **sortie main** de la machine remplit la même place d'attente, **au plus une poupée toutes les A secondes** : la règle de la main ne change pas.
+### 2.4 Règle d'arrivée (exigence 6 : plus de file pleine subie ; révisée le 2026-11-12, sans poste)
+- **Phrase du joueur** : « La suivante arrive quand je n'ai plus qu'une poupée fermée devant moi. »
+- **Devant soi** = poupées **fermées** (jamais ouvertes, ou poupée intérieure sortie d'une chaîne) sur le socle, sur le feutre, ou en route sur le tapis. **Ne comptent pas** : coins de garde, vitrine, cases de la table-machine, la Grande.
+- **Départ** : la suivante part du début du tapis quand il reste **≤ 1 poupée fermée devant soi** (≤ 2 avec M3, hors celle qui part) **et** qu'il s'est écoulé **≥ A** depuis le départ précédent. Elle met **A** secondes à venir (on la voit glisser tout du long). Si le socle est occupé, elle s'arrête juste derrière et glisse dessus en **g = 0,3 s** dès qu'il se libère.
+- **Aucun message « file pleine », aucun « tapis arrêté »**. Quand une poupée gardée hors coin retient la suivante, une petite étiquette sur le tapis le dit en texte et icône (« la suivante attend : 2 poupées fermées devant toi ») : c'est une information, pas une alarme.
+- **A de départ = 4,0 s** [RÉGLAGE] (gardé : le temps de jeu `pose` mesuré à l'étape 5 est 3,6 s ; + g = 3,9 s, arrondi à 4,0 pour ne pas déplacer les réglages du simulateur ; calcul à la main). Début de partie : aucune réserve (`startQueue` 0, inchangé) ; 1re poupée à 0:01.
+- **Vérification de M1, de la garde et de M3** : §2.2 ter (rapport des cadences 0,85, M1 tient).
+- Avec la machine (T1), l'entrée de la machine a son propre débit (table-machine, R1.3) ; la **sortie main** de la machine devient la source du socle, avec la **même règle** (≤ 1 poupée fermée devant soi, ≥ A entre deux départs) : la règle de la main ne change pas.
 
 ## 3. L'arbre : règles communes
 
-- **Écran** : panneau à droite (≈ 35 % de la largeur), ouvert par T / Menu / bouton ; **le jeu continue** (rien ne s'accumule : une seule place d'attente). Navigation : flèches + Entrée, croix + A, souris.
+- **Écran** : panneau à droite (≈ 35 % de la largeur), ouvert par T / Menu / bouton ; **le jeu continue** (rien ne s'accumule : règle d'arrivée §2.4). Navigation : flèches + Entrée, croix + A, souris.
 - **Ce qu'on voit d'un nœud** (jamais la couleur seule) :
   - acheté : pastille pleine + ✓ ;
   - achetable : contour plein, prix ;
@@ -98,7 +129,7 @@ Le geste ne fait que **déclencher** : la durée de chaque phase (tremblement, s
 ## 4. Monde 1 « L'atelier » : les nœuds (28)
 
 Natures (skill design-incremental §3) : **I** Information · **R** Risque · **Co** Collection · **Cb** Combinaison · **Ct** Contrainte · **E** Échelle · **A** Automatisation · **Rv** Révélation · **N** chiffre (+x %, capacité, vitesse).
-Racine **E0 « L'établi »** (possédée, gratuite) : tapis, un poste, comptoir, gestes prendre / ouvrir / vendre, piège dans le contenu (existant).
+Racine **E0 « L'établi »** (possédée, gratuite) : tapis, socle, feutre libre, comptoir, gestes ouvrir (double-clic) / déplacer / vendre, une ouverture à la fois, piège dans le contenu (existant).
 
 ### 4.1 Branche Regard (information)
 | ID | Nœud | Nat. | Condition | Prix (min de revenu) | Effet | Visible avant | Pilier |
@@ -108,14 +139,14 @@ Racine **E0 « L'établi »** (possédée, gratuite) : tapis, un poste, comptoir
 | R3 | Secouer | I | R1 + pièces + objectif « regarder 3 poupées à la loupe » | 2 | geste illimité (0,6 s) : « ♪ ça sonne » ou « silence » (vide) ; le cœur ne se secoue pas | dès R1 (silhouette dès 0:00) | PA |
 | R4 | Oreille fine | I | R3 + pièces + objectif « vendre une poupée dont la loupe montrait un piège » | 2,5 | secouer distingue « cliquetis » (pièces), « toc » (poupée), « tic-tac » (piège), « silence » (vide) | dès R3 | PA, PB |
 
-Pourquoi Secouer est un vrai choix (calcul à la main, non simulé, valeurs de loupe.md R1) : secouer une poupée qu'on allait ouvrir rapporte P(vide) × prix : c4 Belle 0,26 × 41 ≈ **10,7**, c4 Très belle 0,26 × 82 ≈ **21**, c3 Très belle 0,18 × 51 ≈ **9,2** ; mais c3 Belle 0,18 × 26 ≈ 4,7, c2 Très belle 0,10 × 32 ≈ 3,2, toute la couche 1 < 1. Ses 0,6 s valent ≈ 6,5 pièces au revenu du réfléchi (≈ 650 par minute). Donc on secoue en bas, pas en haut ; et avec 2 postes (M3) on secoue pendant que l'autre poupée s'anime : le temps devient gratuit (combinaison M3 + R3).
+Pourquoi Secouer est un vrai choix (calcul à la main, non simulé, valeurs de loupe.md R1) : secouer une poupée qu'on allait ouvrir rapporte P(vide) × prix : c4 Belle 0,26 × 41 ≈ **10,7**, c4 Très belle 0,26 × 82 ≈ **21**, c3 Très belle 0,18 × 51 ≈ **9,2** ; mais c3 Belle 0,18 × 26 ≈ 4,7, c2 Très belle 0,10 × 32 ≈ 3,2, toute la couche 1 < 1. Ses 0,6 s valent ≈ 6,5 pièces au revenu du réfléchi (≈ 650 par minute). Donc on secoue en bas, pas en haut ; et avec Deux mains (M3) on secoue pendant que l'autre poupée s'anime : le temps devient gratuit (combinaison M3 + R3). Secouer se fait aussi pendant un déplacement (§2.3) : la poupée qu'on emporte vers le comptoir peut être secouée en chemin.
 
 ### 4.2 Branche Mains (l'établi)
 | ID | Nœud | Nat. | Condition | Prix | Effet | Visible avant | Pilier |
 |---|---|---|---|---|---|---|---|
-| M1 | Coin de garde | Cb | E0 + pièces | 1,5 | une place au bord de l'établi : on y range une poupée (R), elle n'est ni vendue ni ouverte, on la reprend quand on veut ; **1re raison de ne pas ouvrir** (garder une Belle de couche 3 pour une commande, une Superbe pour la vitrine) | dès 0:00 | PA, PC |
+| M1 | Coin de garde | Cb | E0 + pièces | 1,5 | une zone dessinée au bord du feutre : une poupée qu'on y pose (ou R) n'est ni vendue ni ouverte et **ne compte plus dans la règle d'arrivée** (§2.4) ; on la reprend quand on veut ; **la 3e réponse, garder** (une Belle de couche 3 pour une commande, une Superbe pour la vitrine). Sans coin, garder coûte − 44 % de poupées au réfléchi (§2.2 ter) | dès 0:00 | PA, PC |
 | M2 | Deuxième coin | N | M1 + pièces | 2 | 2 places de garde | dès M1 | PA |
-| M3 | Deuxième poste | E | M1 + pièces | 2,5 | 2 poupées sur l'établi, chacune avec ses gestes ; on joue l'une pendant que l'autre s'anime (§2.4 : réfléchi + 20 %, marteleur + 0) | dès M1 | PD |
+| M3 | Deux mains | E | M1 + pièces | 2,5 | deux ouvertures peuvent s'animer en même temps et la règle d'arrivée passe à 2 poupées fermées devant soi ; on ouvre sur le feutre pendant que la poupée du socle s'anime (§2.2 ter : réfléchi + 17 %, marteleur + 0) | dès M1 | PD |
 
 ### 4.3 Branche Clients (contrainte)
 | ID | Nœud | Nat. | Condition | Prix | Effet | Visible avant | Pilier |
@@ -164,7 +195,7 @@ Estimation de conception, profil `pose` ; `lent` = × 1,25. Ligne en italique = 
 
 | Minute | Nœud | Type | Écart (posé / lent) |
 |---|---|---|---|
-| 0:00 | E0 établi (prendre, poser, ouvrir, vendre) | action de base | — |
+| 0:00 | E0 établi (ouvrir au socle, déplacer, vendre) | action de base | — |
 | 0:20 | R1 Loupe | I | 0:20 / 0:25 |
 | ≈ 1:30 | 1er piège vu (contenu, pas un achat) | R | 1:10 / 1:28 |
 | 2:30 | C1 Carnet | Ct | 1:00 / 1:15 |
@@ -172,7 +203,7 @@ Estimation de conception, profil `pose` ; `lent` = × 1,25. Ligne en italique = 
 | 4:30 | M1 Coin de garde | Cb | 2:00 / 2:30 |
 | 6:30 | A1 Peinture | R | 2:00 / 2:30 |
 | 9:00 | R3 Secouer | I | 2:30 / 3:08 |
-| 11:00 | M3 Deuxième poste | E | 2:00 / 2:30 |
+| 11:00 | M3 Deux mains | E | 2:00 / 2:30 |
 | 13:30 | C2 Commandes dorées | Cb | 2:30 / 3:08 |
 | *14:30* | *A2 Second pot* | *N* | |
 | 16:00 | A3 La Grande | E | 2:30 / 3:08 |
@@ -262,7 +293,7 @@ Règle du monde (Rv) : 3e axe de rareté, l'**état** : scellée (cadenas dessin
 | A8a | Joueur | R | A4 + pièces ; **carrefour avec A8b** | 4 | maudites 2 fois plus fréquentes, contenu × 6 | 154 |
 | A8b | Prudent | R | idem | 4 | plus aucune maudite, + 1 coin de garde | 154 |
 | T12 | Ouvreur à clé | A | T11 + S1 + pièces | 4 | la machine ouvre les scellées si elle a une clé | 158 |
-| M5 | Long établi | N | M3 + pièces | 3 | 3e poste | 161 |
+| M5 | Trois mains | N | M3 + pièces | 3 | 3 ouvertures à la fois, 3 poupées fermées devant soi | 161 |
 | P★3 | La Mère | Rv | T11 + V3 + pièces + objectif « 3 contrats remplis » | 8 | la poupée finale arrive (§6.5) | 163 |
 
 ### 6.5 La fin : la Mère (≈ 163 à 183 min ; un événement, pas un nœud)
@@ -301,7 +332,7 @@ Chaque nœud des tableaux §4 et §6 a pour condition des **pièces**, parfois u
 ### 8.2 Exigence 2 : ≥ 2 h sans répétition, aucune attente sans choix
 - Durée : ≈ 3 h 03 posé, ≈ 3 h 50 lent (§7) ; 50 nouveautés ; plus grand écart 3:30 au monde 1 (lent 4:22), 4:30 ensuite (lent ≈ 5:40).
 - Prestige : 2 reculs (≈ 55 et 113 min) + la Mère ; arbre de l'atelier remis à zéro, arbre des mains permanent (§6.1).
-- Attente sans choix : une seule place d'attente, rien ne s'accumule ; pendant que l'établi travaille, il reste des choix (secouer, garder, l'arbre) ; critères P3a et P8' (§10).
+- Attente sans choix : au plus 1 poupée fermée devant soi (2 avec M3) plus celle qui arrive, rien ne s'accumule ; pendant qu'une ouverture s'anime, il reste des choix (secouer, garder, l'arbre) ; critères P3a et P8' (§10).
 
 ### 8.3 Exigence 3 : natures des nœuds (68 nœuds ; la Mère est un événement, pas un nœud)
 | Nature | Monde 1 | Monde 2 | Monde 3 | Mains | Total |
@@ -334,15 +365,15 @@ Ces critères remplacent progression-15-min.md §6.4 et §R2.6 à partir de l'é
 | Critère actuel | Décision | Nouveau critère proposé |
 |---|---|---|
 | Boucle de base 1 à 6 (P0 : fixe ≤ 0,9 × optimale, notes mixtes par couche, cases serrées, profondeur, ouvrir ≥ vendre, belles, note seule, couche) | **garder** | inchangé (l'établi ne change ni contenu ni prix) |
-| Boucle de base 7 (socle vide ≤ 5 %, optimale) | **réécrire** | **7'** : établi vide (aucune poupée sur un poste ni en attente) ≤ 5 % du temps, `pose`, A = 4,0 s |
+| Boucle de base 7 (socle vide ≤ 5 %, optimale) | **réécrire** | **7'** : établi vide (aucune poupée fermée devant soi) ≤ 5 % du temps, `pose`, jeu au socle, A = 4,0 s |
 | P1 premier achat (< 60 s pire graine, médiane posé ≤ 35 s) | **garder** | le 1er achat est R1 (Loupe) |
 | P2 nouveautés (0, Loupe, Carnet, Peinture, Dorées, Grande, 15:00 ≤ 5:00) | **réécrire** | **P2'** : politique d'achat « le moins cher d'abord » ; écart entre deux nœuds façon de jouer (tous sauf N) ≤ **5:00** de 0 au 1er recul, ≤ **6:00** ensuite, `pose` et `lent`, pire graine ; et, sur ce chemin, jamais deux nœuds de même type à la suite (contrôle statique des données) |
 | P3a plus longue attente socle vide ≤ intervalle + 0,6 s | **garder** | ≤ **A + 0,6 s** |
 | P3b écart entre deux achats ≤ 2:30 (posé) / 3:30 (lent) | **réécrire** | **P3b'** : mêmes seuils, sur tout le monde (de 0 au recul), tout nœud compté |
-| P4a' (pressé après Tapis rapide), P4b (marteleur, imprimé) | **supprimer** | plus de file ni de Tapis rapide ; remplacés par l'impression **A0** (sans seuil) : nombre maximal de poupées en attente (doit valoir 1) et part du temps avec une poupée en attente, par profil |
+| P4a' (pressé après Tapis rapide), P4b (marteleur, imprimé) | **supprimer** | plus de file ni de Tapis rapide ; remplacés par l'impression **A0** (sans seuil) : nombre maximal de poupées fermées devant soi hors celle qui arrive (doit valoir 1, ou 2 avec M3), écart minimal entre deux départs (doit valoir ≥ A), part du temps avec une poupée qui attend derrière le socle, par profil ; + **A1** : marteleur qui déplace tout = même cadence que marteleur au socle (± 2 %) |
 | P5 (optimale+ ≥ 1,05 × belles+) | **supprimer** | plafond structurel ≈ 1,036 à temps égal (calcul de R3.9 / decisions.md 2026-11-08) ; ce qu'il voulait mesurer est tenu par M2c (statique) et M1 |
 | P6 chaque outil rapporte (loupe + 4 %, commandes + 8 %, peinture + 10 %, dorées + 2 %) | **réécrire** | **P6'** : seuils existants gardés pour ces 4 outils ; chaque autre nœud façon de jouer : gain ≥ **+ 3 %** sur les 10 min qui suivent son achat (pièces espérées, contre la même partie sans lui), ou, pour les nœuds sans gain direct (M1, V1, carrefours, A4), **usage ≥ 1 fois par 5 min** par la politique simulée |
-| P7 choix réels (L1, C1, C2, D1) | **garder et étendre** | + **S1** secouer : ≥ 3 cases (couche, note) où secouer rapporte plus que son temps, ≥ 3 où non (calcul statique, attendu 3 / 7, §4.1) ; + **V1'** vitrine : ≥ 1 couche où garder la Superbe et la vendre sont à ± 15 % (copeau converti à sa valeur au recul) ; + **D2** (deux postes) : après M3, réfléchi + ≥ 15 % de poupées par minute, marteleur ≤ + 2 % |
+| P7 choix réels (L1, C1, C2, D1) | **garder et étendre** | + **S1** secouer : ≥ 3 cases (couche, note) où secouer rapporte plus que son temps, ≥ 3 où non (calcul statique, attendu 3 / 7, §4.1) ; + **V1'** vitrine : ≥ 1 couche où garder la Superbe et la vendre sont à ± 15 % (copeau converti à sa valeur au recul) ; + **D2** (Deux mains) : après M3, réfléchi + ≥ 15 % de poupées par minute, marteleur ≤ + 2 % |
 | P8 l'argent sert (banque < prochaine Grande à 15:00) | **réécrire** | **P8'** : à chaque relevé de 5 min jusqu'au recul (`pose`, médiane), un nœud visible non acheté coûte plus que l'argent en banque, et l'argent en banque < 5 min de revenu à ≥ 80 % des relevés |
 | G1 la Grande est un pari (statique) | **garder** | inchangé |
 | G2 1re Grande avant 13:00 | **supprimer** | absorbé par P2' (la Grande est un nœud façon de jouer) |
@@ -359,17 +390,17 @@ Ces critères remplacent progression-15-min.md §6.4 et §R2.6 à partir de l'é
 | — | **nouveau** (phase Contenu) | **Pr3** durée : cœur de la Mère ouvert entre 2 h 45 et 4 h (`pose`), ≤ 5 h (`lent`), ≥ 2 h pour le plus rapide (`presse`) |
 
 **Ordre de priorité** (remplace R2.6) : M1 > P0 > M2 > P1 > P2' > Ch1 > Pr2 > P8' > P3 > T1 > Pr1 > P7 > G1 > Ch2 > P6' > Pr3.
-**Le simulateur doit savoir** [CODE] : acheter dans un arbre (politique « moins cher d'abord » et variantes « branche X d'abord »), simuler A et les 2 postes, les objectifs, le recul. Taille : à évaluer par le développeur à l'étape 8.
+**Le simulateur doit savoir** [CODE] : acheter dans un arbre (politique « moins cher d'abord » et variantes « branche X d'abord »), simuler la règle d'arrivée (§2.4), Deux mains, la garde hors coin, les objectifs, le recul. Taille : à évaluer par le développeur à l'étape 8.
 
 ## 11. Comment on saura que ça marche (testeur et humain)
 | Mécanique | Mesure du testeur | Question à l'humain (réussi si…) |
 |---|---|---|
-| Établi, gestes (étape 7) | chaque geste faisable souris, clavier, manette ; écart souris − touche ≤ 0,3 s par geste ; poupée posée ≥ 140 px ; textes ≥ 12 px ; GIF de 3 s « prendre, tirer, vendre » | « Prendre la poupée et l'ouvrir à la main, c'est mieux que les boutons ? » (oui) |
-| Arrivée | jamais plus d'1 poupée en attente ; aucun message « file pleine » ; capture de 0:00 à 2:00 | « Au début, t'es-tu senti débordé ? » (non) |
+| Établi, gestes (étape 7) | chaque geste faisable souris, clavier, manette ; écart souris − touche ≤ 0,3 s par geste (double-clic et vendre au comptoir compris) ; 20 ouvertures de suite au socle sans aucun déplacement ; poupée du socle et poupée ouverte ≥ 140 px ; textes ≥ 12 px ; GIF de 3 s « déplacer, double-clic, vendre » | « Déplacer la poupée et l'ouvrir à la main, c'est mieux que les boutons ? » (oui) ; « As-tu déplacé une poupée pour une raison ? Laquelle ? » (oui, avec une raison) |
+| Arrivée | jamais plus d'1 poupée fermée devant soi hors celle qui arrive (2 avec M3) ; écart entre deux départs ≥ A ; aucun message « file pleine » ; capture de 0:00 à 2:00 | « Au début, t'es-tu senti débordé ? » (non) |
 | Arbre | nœuds suivants visibles ; 4 états lisibles en niveaux de gris ; textes ≥ 12 px ; GIF d'un achat | « Savais-tu ce que tu voulais débloquer ensuite, et pourquoi ? » (oui, avec une raison) |
 | Secouer | « ♪ ça sonne / silence » visible en texte ; GIF | « Où as-tu secoué, et où pas ? » (une différence selon la couche) |
 | Coin de garde, vitrine | GIF « ranger une Superbe » ; nombre de rangements par 10 min (partie de 20 min) | « As-tu gardé une poupée au lieu de l'ouvrir ? Pourquoi ? » (oui, avec une raison) |
-| 2e poste | poupées / min avant et après (réfléchi simulé) | « Jouer deux poupées à la fois : agréable ou stressant ? » (agréable) |
+| Deux mains | poupées / min avant et après (réfléchi simulé) | « Jouer deux poupées à la fois : agréable ou stressant ? » (agréable) |
 | Carrefours | les deux options choisies par au moins un profil simulé | « As-tu hésité à un carrefour ? » (oui) |
 | Recul | GIF de 5 s du recul ; temps pour retrouver la minute 20 | « Avais-tu envie de reculer, ou peur de perdre ? » (envie) |
 
@@ -378,24 +409,24 @@ Ces critères remplacent progression-15-min.md §6.4 et §R2.6 à partir de l'é
 Réponse : trois choses l'empêchent : les nœuds à deux parents obligent à choisir **quelles branches** monter ensemble ; 4 carrefours exclusifs (Ch2 vérifie que les deux options se valent à ± 15 %, sinon ce n'est pas un choix) ; et un tiers des nœuds demande un **objectif** qu'on remplit en jouant d'une certaine façon (garder, livrer, peindre). Ch1 vérifie qu'il y a toujours ≥ 2 nœuds possibles dans 2 branches. Si Ch1 échoue, on écarte les prix, on ne revient pas à une liste.
 
 **Objection 2 — « Glisser 600 poupées à la souris, je vais me lasser ; et après le recul, je refais tout. »**
-Réponse : chaque geste a sa touche et son bouton de manette (Espace prend, pose et ouvre) ; la table-machine retire les poupées sans intérêt à partir de 19:30 ; et les gestes portent de l'information (secouer, plus tard crocheter), ils ne sont pas décoratifs. Pour le recul : H1 et H12 ramènent l'état de la minute 20 en 2 à 7 min (Pr1), et la règle nouvelle du monde est sur la toute 1re poupée.
+Réponse : on ne glisse rien si on ne veut pas : la poupée du socle s'ouvre sur place, en boucle (double-clic ou Espace) ; chaque geste a sa touche et son bouton de manette ; la table-machine retire les poupées sans intérêt à partir de 19:30 ; et les gestes portent de l'information (secouer, plus tard crocheter), ils ne sont pas décoratifs. Pour le recul : H1 et H12 ramènent l'état de la minute 20 en 2 à 7 min (Pr1), et la règle nouvelle du monde est sur la toute 1re poupée.
 
 **Objection 3 — « Trois axes de rareté, des coquilles, des familles, des enchères : trop pour un jeu à 5 € de 3 h. »**
 Réponse : un axe par monde, jamais deux nouveautés en même temps, toujours le même vocabulaire (couche, note, puis maison, puis état) ; et le monde 2 et le monde 3 ne sont construits qu'après la porte plaisir du squelette (plan, phase Contenu). Si le test humain dit « trop », on coupe le monde 3, pas le squelette.
 
-## 13. Touche aux Fondations (à trancher par l'utilisateur ; docs/concept.md n'est pas modifié)
+## 13. Touche aux Fondations — **tranché par l'utilisateur le 2026-11-12 : les propositions 1, 2 et 3 sont acceptées** (docs/concept.md mis à jour après validation de cette fiche)
 1. **Fondation 2 (« le joueur choisit vendre ou ouvrir »)** : le squelette ajoute **garder** dès ≈ 4:30 (M1), puis exposer, emboîter, enchères. Vendre / ouvrir reste le choix de chaque poupée ; garder en est la 3e réponse. Proposition d'écriture : « une poupée russe arrive ; le joueur choisit **vendre** (valeur connue), **ouvrir** (dedans : mieux, ou rien) **ou la garder** pour plus tard ». C'est ce que demande l'exigence 7 (« raisons de ne pas toujours ouvrir »), mais la phrase de la fondation change.
 2. **Fondation 3 (« l'enjeu au cœur de chaque ouverture »)** : les ouvertures de la table-machine n'ont pas de suspense (déjà signalé dans table-machine §11). Proposition : « chaque ouverture **à la main** ». Le cœur et la Mère restent à la main.
 3. **Fondation 1 (« 3 à 6 h »)** : estimation ≈ 3 h 03 posé ; un joueur pressé pourrait finir **sous 3 h** (non estimé). Si Pr3 le mesure sous 2 h 45, on allonge le monde 3, la fondation ne change pas.
 4. Hors fondations (corps du concept, pour information du chef de projet) : « Table de la machine… arrivée visée ≈ minute 15 » devient ≈ 19:30 ; « Poupées maudites : malus temporaire » est tenu (A4) ; les 10 améliorations du concept sont toutes placées (1 R1, 2 piège + T5, 3 V1/K3, 4 K2, 5 C1, 6 A1, 7 A4, 8 T1, 9 la Mère, 10 le recul).
 
-## 14. Questions de goût pour l'humain (avec ma recommandation)
-1. **Au recul, l'arbre de l'atelier repart à zéro** (rachat rapide par H1/H12, carrefours rechoisis) **ou reste acquis** (seul le monde change) ? Recommandation : **repart à zéro**, sinon le monde 2 commence avec 28 nœuds et plus rien à vouloir.
-2. **« Garder » comme 3e réponse dès ≈ 4:30** (change la phrase de la Fondation 2) ? Recommandation : **oui** ; c'est la raison la plus simple de ne pas toujours ouvrir.
-3. **Ouvrir à la souris** : tirer la tête vers le haut, ou faire un vrai quart de tour (dévisser) ? Recommandation : **tirer vers le haut** (un seul mouvement, marche au pavé tactile et se traduit en une touche), avec un léger tour visuel dans l'animation.
+## 14. Questions de goût pour l'humain — **répondues le 2026-11-12**
+1. Au recul, l'arbre de l'atelier **repart à zéro** ; l'arbre des mains reste permanent.
+2. **« Garder » est la 3e réponse dès ≈ 4:30** (M1).
+3. ~~Ouvrir à la souris : tirer la tête ou dévisser~~ **remplacée par la correction de l'utilisateur** : double-clic pour ouvrir, maintenir le clic pour déplacer, placement libre, ouverture en boucle au socle (§2.2 à §2.4).
 
 ## 15. Pour le développeur (intentions ; une fiche de construction précise viendra à chaque étape)
-- [RÉGLAGE] `src/data/` : l'arbre (nœuds, parents, nature, prix, objectifs, carrefours) remplace `SHOP` ; `DELIVERY` : `queueSize` remplacé par « 1 place d'attente », `intervalSeconds` devient A (départ à la prise) ; `KEYS` : nouvelles touches §2.3 ; une table « manette ».
-- [CODE] `core/` : établi (postes, coins de garde, place d'attente), objectifs (événements du core : regard, livraison, garde, peinture, Grande ouverte…), carrefours, recul et copeaux, sauvegarde versionnée avec migration (règle d'or 9) depuis la sauvegarde de la boutique.
+- [RÉGLAGE] `src/data/` : l'arbre (nœuds, parents, nature, prix, objectifs, carrefours) remplace `SHOP` ; `DELIVERY` : `queueSize` remplacé par la limite de poupées fermées devant soi (1, puis 2 avec M3), `intervalSeconds` devient A (durée du trajet et écart minimal entre deux départs), + g ; `KEYS` : nouvelles touches §2.3 ; une table « manette » ; seuil de déplacement (6 px) et rayons d'aimant des cibles.
+- [CODE] `core/` : établi (socle, positions libres des poupées sur le feutre, cibles, coins de garde, règle d'arrivée §2.4, une ouverture à la fois), objectifs (événements du core : regard, livraison, garde, peinture, Grande ouverte…), carrefours, recul et copeaux, sauvegarde versionnée avec migration (règle d'or 9) depuis la sauvegarde de la boutique.
 - **Test Vitest obligatoire** : aucun nœud n'a de condition de temps ni de poupées posées.
 - Rien de cette fiche n'est construit à l'étape 6 (fiches seulement).

@@ -50,15 +50,15 @@ Critères du simulateur : arbre §10 (P2', Ch1, M1d, Pr1, Pr2…), qui remplacen
 
 ## Étape 6 — Fiches du squelette (aucun code)
 - `concepteur` : arbre-de-competences.md (établi et gestes, arbre du monde 1 chiffré, prestige, mondes 2 et 3 en squelette, critères du simulateur), table-machine.md révisée, ce plan. Agents sautés : tous les autres.
-- Critère : la fiche contient un nœud par ligne avec nature, condition, prix, effet, « visible avant », pilier ; les tableaux des exigences 1, 2, 3 (arbre §8) n'ont aucune case vide ; aucune condition de temps dans l'arbre ; **l'utilisateur répond aux 3 questions de goût (arbre §14)** avant l'étape 7.
+- Critère : la fiche contient un nœud par ligne avec nature, condition, prix, effet, « visible avant », pilier ; les tableaux des exigences 1, 2, 3 (arbre §8) n'ont aucune case vide ; aucune condition de temps dans l'arbre ; **l'utilisateur répond aux 3 questions de goût (arbre §14)** avant l'étape 7. **Fait le 2026-11-12** : réponses et correction de la manipulation (placement libre, double-clic, ouverture en boucle au socle) intégrées à l'arbre §2.2 à §2.4 et §14.
 
-## Étape 7 — L'établi : prendre, poser, ouvrir, vendre à la main ; nouvelle arrivée
-- core : place d'attente unique, la suivante part à la prise (A = 4,0 s) ; postes (1) ; comptoir. input : gestes de l'arbre §2.3 (prendre-poser, ouvrir, vendre, reposer, regarder, peindre, Grande) à la souris, au clavier, à la manette. render : établi vu de trois quarts, poupée saisie. Les outils et la boutique actuels restent branchés tels quels.
+## Étape 7 — L'établi : déplacer, ouvrir (double-clic), vendre à la main ; nouvelle arrivée
+- core : socle au bout du tapis ; feutre à **placement libre** (positions des poupées, aucun poste) ; cibles (comptoir) ; règle d'arrivée de l'arbre §2.4 (la suivante part quand il reste ≤ 1 poupée fermée devant soi, ≥ A = 4,0 s entre deux départs, glissement g) ; une ouverture à la fois. input : gestes de l'arbre §2.3 (choisir, ouvrir par double-clic, déplacer en maintenant le clic, vendre au comptoir, annuler, regarder, peindre, Grande) à la souris, au clavier, à la manette. render : établi vu de trois quarts, poupée saisie qui suit le curseur. Les outils et la boutique actuels restent branchés tels quels.
 - Agents : `developpeur` → `relecteur` → `testeur` ; `equilibreur` si le critère 7' ou M1 échoue (A).
-- Critère : tests Vitest (une seule poupée en attente ; la suivante part à la prise ; geste et touche donnent le même état) ; `npm run sim` : critères 1 à 6, 7', M1a–c, M2 passent ; testeur : chaque geste réussi à la souris, au clavier et à la manette (Non vérifié : moyen d'envoyer une manette dans Playwright ; sinon test unitaire de la table des actions manette, à dire dans le rapport), écart souris − touche ≤ 0,3 s, poupée posée ≥ 140 px, textes ≥ 12 px, jamais plus d'1 poupée en attente sur une partie de 3 min, GIF de 3 s « prendre, tirer, vendre ».
+- Critère : tests Vitest (au plus 1 poupée fermée devant soi hors celle qui arrive ; écart entre deux départs ≥ A ; une poupée fermée laissée sur le feutre retient la suivante ; ouvrir au socle en boucle sans déplacement ; une 2e ouverture pendant une ouverture est refusée ; geste et touche donnent le même état) ; `npm run sim` : critères 1 à 6, 7', M1a–c, M2 passent, impression A0 et A1 (déplacer ne donne pas de cadence) ; testeur : chaque geste réussi à la souris, au clavier et à la manette (Non vérifié : moyen d'envoyer une manette dans Playwright ; sinon test unitaire de la table des actions manette, à dire dans le rapport), écart souris − touche ≤ 0,3 s (double-clic et vendre au comptoir compris), 20 ouvertures de suite au socle sans déplacement, poupée du socle et poupée ouverte ≥ 140 px, textes ≥ 12 px, règle d'arrivée tenue sur une partie de 3 min, GIF de 3 s « déplacer, double-clic, vendre ».
 
 ## Étape 8 — L'arbre, monde 1 jusqu'à la Grande
-- data : l'arbre remplace `SHOP` (R1, R2, R3, M1, M2, M3, C1, C2, A1, A2, A3) ; suppression de `unlockDolls`, `unlockSeconds`, des verrous de la Grande et du Tapis rapide. core : objectifs, carrefours (structure), sauvegarde migrée (règle d'or 9). ui : panneau de l'arbre (4 états lisibles sans couleur, enfants visibles, silhouettes, 3 objectifs lointains). sim : politique d'achat « moins cher d'abord » et « branche d'abord » ; 2 postes ; Secouer.
+- data : l'arbre remplace `SHOP` (R1, R2, R3, M1, M2, M3, C1, C2, A1, A2, A3) ; suppression de `unlockDolls`, `unlockSeconds`, des verrous de la Grande et du Tapis rapide. core : objectifs, carrefours (structure), sauvegarde migrée (règle d'or 9). ui : panneau de l'arbre (4 états lisibles sans couleur, enfants visibles, silhouettes, 3 objectifs lointains). sim : politique d'achat « moins cher d'abord » et « branche d'abord » ; Deux mains (M3) ; garde hors coin ; Secouer.
 - Agents : `developpeur` → `relecteur` → `testeur` → `equilibreur` (prix pour la chronologie de l'arbre §5).
 - Critère : test Vitest « aucun nœud n'a de condition de temps ni de poupées posées » ; `npm run sim` : P1, P2' jusqu'à 20:00, Ch1, P3, M1 (a à d), D2, S1, G1 passent ; testeur : panneau lisible en niveaux de gris, textes ≥ 12 px, achat possible souris / clavier / manette.
 
@@ -88,7 +88,7 @@ Critères du simulateur : arbre §10 (P2', Ch1, M1d, Pr1, Pr2…), qui remplacen
   2. Note de 1 à 10 (la porte précédente : 5).
   3. As-tu dû attendre pour débloquer quelque chose ? (réussi : non)
   4. Combien de fois as-tu hésité entre deux nœuds de l'arbre ? (réussi : au moins 3)
-  5. Prendre et ouvrir la poupée à la main : mieux que les boutons ? (oui / non)
+  5. Déplacer et ouvrir la poupée à la main (double-clic) : mieux que les boutons ? (oui / non)
   Oui à 1, non à 3, oui à 5 et note ≥ 7 → on s'engage dans la phase Contenu. Sinon : retour au concepteur avec les réponses (règle anti-boucle : le concept ne change pas sans un test raté contre ce critère).
 
 # Phase « Contenu » (à découper après la porte plaisir du squelette)

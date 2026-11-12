@@ -40,3 +40,10 @@
 - **Fin des fiches** : 2026-11-12 01:57 (heure du PC). Quota à la fin : 5 h 10 %, 7 j 2 % (`.claude/usage.json`).
 - Aucun code modifié : `npm test` et `npm run lint` non lancés (rien à tester).
 - En attente : validation de l'utilisateur (porte de validation, 3 questions de goût, 3 points touchant aux Fondations).
+
+## Validation (2026-11-12)
+- L'utilisateur valide le squelette avec une correction prioritaire de la manipulation : placement libre, aucun poste, maintenir le clic pour déplacer, double-clic pour ouvrir, ouverture en boucle au socle sans déplacer, clavier / manette gardés.
+- Intégré par le chef de projet : arbre §2.2 (espace), §2.2 bis (à quoi sert de déplacer), §2.2 ter (recalcul à la main de M1 : cadences 4,0 / 4,7 = 0,85 ; sans écart minimal A entre départs, 3,0 s et 0,64 : M1 casserait), §2.3 (gestes), §2.4 (règle d'arrivée), M3 « Deux mains », §10, §11, §13, §14, §15 ; table-machine R1.1, R1.3, R1.4, R1.11 ; plan étape 7.
+- Vérifié : `src/data/controls.ts` n'a pas de touche de livraison ; « Livrer » prend C.
+- Fondations 1 à 3 acceptées (docs/concept.md mis à jour) ; questions de goût répondues ; décisions de l'utilisateur en haut de docs/decisions.md.
+- Quota au moment de la validation : 5 h 10 %, 7 j 7 %.

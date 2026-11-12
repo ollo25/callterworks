@@ -1,9 +1,9 @@
 # Matriochka (nom provisoire) — concept
 
 ## Fondations (ne changent que sur décision de l'utilisateur)
-- Incrémental **court et actif** (3 à 6 h, vraie fin), solo, 3D stylisée, Steam (+ démo web).
-- Action centrale : une poupée russe arrive ; le joueur choisit **vendre** (valeur connue) ou **ouvrir** (dedans : mieux, ou rien).
-- L'enjeu (risque / suspense / révélation) est au cœur de chaque ouverture.
+- Incrémental **court et actif** (3 à 6 h, vraie fin), solo, 3D stylisée, Steam (+ démo web). Si le critère Pr3 mesure un joueur pressé sous 2 h 45, on allonge le monde 3 (décision de l'utilisateur, 2026-11-12).
+- Action centrale : une poupée russe arrive ; le joueur choisit **vendre** (valeur connue), **ouvrir** (dedans : mieux, ou rien) ou **la garder** pour plus tard (décision de l'utilisateur, 2026-11-12).
+- L'enjeu (risque / suspense / révélation) est au cœur de chaque ouverture **à la main** ; le cœur et la Mère s'ouvrent toujours à la main (décision de l'utilisateur, 2026-11-12).
 - Récompense visible dans le monde : poupées ouvertes, pièces, étagère de collection.
 - Prix visé : 4,99 € à 6,99 €.
 
@@ -29,7 +29,7 @@ Plus on descend dans les couches, plus ça rapporte et plus le risque monte.
 10. Prestige : la caméra recule, le joueur est dans une poupée géante ; on recommence un niveau au-dessus.
 
 ## Table de la machine (après la porte plaisir)
-Idée de l'utilisateur (2026-11-07), hors prototype. À côté de l'arrivée, une table agrandissable où le joueur pose une petite machine (tapis, ouvreurs réglables, aiguillages par note ou couche, caisse, puis loupe, désamorceur, sorties client et étagère). Les poupées arrivent plus vite que la main ne peut les jouer : la machine fait les décisions faciles et envoie à la main celles qui comptent ; le cœur ne s'ouvre qu'à la main, et ce qui se gagne à la main vaut plus. Arrivée visée ≈ minute 15. Fiche, critères et risques : docs/mecaniques/table-machine.md.
+Idée de l'utilisateur (2026-11-07), hors prototype. À côté de l'arrivée, une table agrandissable où le joueur pose une petite machine (tapis, ouvreurs réglables, aiguillages par note ou couche, caisse, puis loupe, désamorceur, sorties client et étagère). Les poupées arrivent plus vite que la main ne peut les jouer : la machine fait les décisions faciles et envoie à la main celles qui comptent ; le cœur ne s'ouvre qu'à la main, et ce qui se gagne à la main vaut plus. Arrivée visée ≈ 19:30 (nœud T1 de l'arbre, révisé le 2026-11-11). Fiche, critères et risques : docs/mecaniques/table-machine.md.
 
 ## Cibles de rythme (de départ, à mesurer)
 Voir le skill design-incremental, section 4. Première ouverture < 10 s ; premier achat < 60 s ; nouveauté « façon de jouer » au plus toutes les 5 min pendant 30 min ; premier prestige 45–90 min.
