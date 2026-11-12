@@ -188,6 +188,8 @@ export function createFeelEvents(): FeelEvents {
   let seenPurchases = 0;
   let seenGrande = 0;
   let seenPeek: string | null = null;
+  /** Numéro de la dernière Grande vue posée sur l'établi (null avant la première image). */
+  let seenLanded: number | null = null;
 
   /** Annonce tout ce qui est échu à `t` ticks de la phase ; `done` = la phase est finie, on annonce le reste. */
   function scan(phase: Phase, t: number, done: boolean): void {
@@ -214,14 +216,6 @@ export function createFeelEvents(): FeelEvents {
             golden: phase.delivery.painted,
           });
         }
-      }
-      return;
-    }
-    if (phase.kind === 'arriving') {
-      // La Grande touche le socle de jeu à la fin de son glissement.
-      if (isGrande(phase.slot) && !flags.land && (done || t >= phase.duration)) {
-        flags.land = true;
-        out.push({ type: 'grandeLand' });
       }
       return;
     }
@@ -327,6 +321,12 @@ export function createFeelEvents(): FeelEvents {
           });
         }
       }
+      // La Grande touche le socle de jeu à la fin de son glissement : elle apparaît alors parmi les poupées posées.
+      const landed = game.table.find((p) => isGrande(p.slot) && p.slot.doll.layer === 1);
+      const landedIndex = landed === undefined ? 0 : landed.slot.index;
+      if (seenLanded === null) seenLanded = landedIndex;
+      if (landedIndex !== 0 && landedIndex !== seenLanded) out.push({ type: 'grandeLand' });
+      seenLanded = landedIndex;
       while (game.purchased.length > seenPurchases) {
         const id = game.purchased[seenPurchases++]!;
         const item = SHOP.find((candidate) => candidate.id === id);
@@ -353,12 +353,12 @@ export function createFeelEvents(): FeelEvents {
       if (phase !== current) {
         // La phase précédente est finie : on annonce ce qui n'a pas été vu entre deux images, puis on repart à zéro.
         if (current !== null) scan(current, Infinity, true);
-        // La chaîne de la Grande est finie quand la phase suivante n'est plus de la même chaîne (même numéro de poupée).
+        // La chaîne de la Grande est finie quand sa dernière vente ou ouverture (sans poupée dedans) est finie.
         if (
           current !== null &&
-          'slot' in current &&
+          current.kind !== 'idle' &&
           isGrande(current.slot) &&
-          (!('slot' in phase) || phase.slot.index !== current.slot.index)
+          (current.kind === 'selling' || current.slot.doll.content.kind !== 'doll')
         ) {
           out.push({ type: 'grandeTrophy', index: game.grande.bought - 1 });
         }
@@ -368,7 +368,7 @@ export function createFeelEvents(): FeelEvents {
         currentAmount = null;
         currentTrapCount = 0;
       }
-      if (phase.kind === 'selling' || phase.kind === 'opening' || phase.kind === 'arriving') {
+      if (phase.kind === 'selling' || phase.kind === 'opening') {
         scan(phase, phaseTime(phase, alpha), false);
       }
       return out;

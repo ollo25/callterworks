@@ -88,6 +88,9 @@ export function worst(values: number[]): number {
   return values.reduce((a, b) => (b > a ? b : a), -Infinity);
 }
 
+/** Série de l'impression A1 : le marteleur qui déplace chaque poupée sur le feutre avant de l'ouvrir. */
+export const A1_MOVED = 'marteleur déplace';
+
 /** Étiquettes des séries de M1 (fiche §R1.3) : 100 graines chacune. */
 export const M1_REFLECHIE = 'M1 réfléchie';
 export const M1_MARTELER = 'M1 marteler';
@@ -100,7 +103,7 @@ export function runSuite(seed: number = SIM.seed): Suite {
     label: string,
     profile: ProfileName,
     policy: Policy,
-    extra: { exclude?: readonly string[]; instantWhenEmpty?: boolean; seeds?: number } = {},
+    extra: { exclude?: readonly string[]; moveAll?: boolean; seeds?: number } = {},
   ): Series => {
     const { seeds, ...options } = extra;
     return {
@@ -123,8 +126,7 @@ export function runSuite(seed: number = SIM.seed): Suite {
     make('presse sans grande', 'presse', 'optimale+', { exclude: [GRANDE_BUY_ID] }),
     make('presse belles+ sans grande', 'presse', 'belles+', { exclude: [GRANDE_BUY_ID] }),
     make('pose sans loupe', 'pose', 'optimale+', { exclude: LOUPE_ITEMS }),
-    make('presse instantané', 'presse', 'optimale+', { instantWhenEmpty: true }),
-    make('presse belles+ instantané', 'presse', 'belles+', { instantWhenEmpty: true }),
+    make(A1_MOVED, 'marteleur', 'ouvrir', { moveAll: true }),
     make('pose sans commandes', 'pose', 'optimale+', { exclude: ORDER_ITEMS }),
     make('pose sans peinture', 'pose', 'optimale+', { exclude: PAINT_ITEMS }),
     make('pose sans dorées', 'pose', 'optimale+', { exclude: [GOLDEN_ORDERS_ID] }),
@@ -155,35 +157,6 @@ const fmt = (x: number, digits = 1): string => (Number.isFinite(x) ? x.toFixed(d
 const pct = (x: number): string => `${fmt(x * 100, 1)} %`;
 const clock = (s: number): string =>
   Number.isFinite(s) ? `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}` : '—';
-
-/** Intervalle du tapis (s) après l'achat de Tapis rapide, lu dans la boutique. */
-const BELT_AFTER_TAPIS: number = (() => {
-  for (const item of SHOP) if (item.change.type === 'beltInterval') return item.change.seconds;
-  return DELIVERY.intervalSeconds;
-})();
-
-/**
- * Attente du joueur après Tapis rapide (progression-15-min §R2.6, P4a') : de son achat à la fin (toute la partie s'il n'est
- * pas acheté). `gameSeconds` = temps de jeu par poupée posée = (temps − temps socle vide) / poupées posées ; `floor` = ce
- * que le tapis seul impose, max(0 ; 1 − s_jeu / intervalle) ; `excess` = socle vide mesuré − plancher (ce que la file fait perdre).
- */
-export function pressureAfterTapis(report: ProgressReport): {
-  idle: number;
-  gameSeconds: number;
-  floor: number;
-  excess: number;
-} {
-  const buy = report.buys.find((b) => b.id === 'tapis-rapide');
-  const from = buy?.tick ?? 0;
-  const ticks = report.ticks - from;
-  const idleTicks = report.idle[report.ticks]! - report.idle[from]!;
-  const dolls = report.dollsPlaced - (buy?.dolls ?? 0);
-  const interval = buy === undefined ? DELIVERY.intervalSeconds : BELT_AFTER_TAPIS;
-  const gameSeconds = dolls > 0 ? (ticks - idleTicks) / TICKS_PER_SECOND / dolls : NaN;
-  const floor = Math.max(0, 1 - gameSeconds / interval);
-  const idle = ticks > 0 ? idleTicks / ticks : 0;
-  return { idle, gameSeconds, floor, excess: idle - floor };
-}
 
 /** Pièces `reel`les (celles que le joueur voit) ou `espere`es (la Grande lue compte son résultat espéré, §R3.2). */
 type Kind = 'reel' | 'espere';
@@ -360,32 +333,8 @@ export function checkProgressCriteria(
     detail: `(a) ${longest.map((l) => `${l.label} ${fmt(l.seconds)} s`).join(', ')} ${okA ? 'OK' : 'ÉCHEC'} ; (b) posé ${clock(poseGap)}, lent ${clock(lentGap)} ${okB ? 'OK' : 'ÉCHEC'} (achats de la boutique ; avec les Grandes : posé ${clock(poseGapG)}, lent ${clock(lentGapG)})`,
   });
 
-  // P4a' : attente du joueur pressé après Tapis rapide = ce que la file fait perdre au-delà du plancher du tapis.
-  type Pressure = ReturnType<typeof pressureAfterTapis>;
-  const med = (list: Pressure[], pick: keyof Pressure): number => median(list.map((p) => p[pick]));
-  const presseP = presse.reports.map(pressureAfterTapis);
-  const martP = marteleur.reports.map(pressureAfterTapis);
-  const beforeTapis = (s: Series): number =>
-    median(
-      s.reports.map((r) => {
-        const t = buyTick(r, 'tapis-rapide');
-        return t === null ? idleShareBetween(r, 0, r.ticks) : idleShareBetween(r, 0, t);
-      }),
-    );
-  const pressureText = (list: Pressure[], s: Series): string =>
-    `médiane : s_jeu ${fmt(med(list, 'gameSeconds'), 2)} s, plancher ${pct(med(list, 'floor'))}, socle vide ${pct(med(list, 'idle'))} (avant l'achat ${pct(beforeTapis(s))}), excès ${fmt(med(list, 'excess') * 100, 1)} points`;
-  out.push({
-    id: "P4a'",
-    title: `Attente du joueur pressé (presse + optimale+, après Tapis rapide) : socle vide ≤ plancher du tapis + ${fmt(P.presseExcessMax * 100, 0)} points, plancher = max(0 ; 1 − s_jeu / intervalle)`,
-    ok: med(presseP, 'excess') <= P.presseExcessMax,
-    detail: pressureText(presseP, presse),
-  });
-  out.push({
-    id: 'P4b',
-    title: "Attente du marteleur après Tapis rapide (imprimée, sans seuil : c'est le frein voulu)",
-    ok: null,
-    detail: pressureText(martP, marteleur),
-  });
+  // A0 et A1 : règle d'arrivée (fiche arbre-de-competences.md §2.4), voir `arrivalLines` et `checkA1`.
+  out.push(checkA1(suite));
 
   // P5 : lire sert sur 15 minutes.
   const ratio = (a: Series, b: Series, kind: Kind = 'espere'): number =>
@@ -712,16 +661,48 @@ export function paintVariantGap(v: PaintVariants): {
   };
 }
 
-/** Ligne d'information sans seuil : livraison immédiate (§3.2) et rapport belles/optimale par minute du joueur pressé. */
+/**
+ * A1 (arbre §2.4, 10) : déplacer ne donne aucune cadence. Le marteleur qui déplace chaque poupée sur le feutre avant de
+ * l'ouvrir pose autant de poupées que le marteleur qui joue au socle, à `PROGRESS_CRITERIA.a1Gap` près (médiane des graines).
+ */
+export function checkA1(suite: Suite): ProgressCriterion {
+  const dolls = (s: Series): number => median(s.reports.map((r) => r.dollsPlaced));
+  const moved = suite[A1_MOVED]!;
+  const base = suite['marteleur']!;
+  const ratio = dolls(moved) / dolls(base);
+  const ok = Math.abs(ratio - 1) <= PROGRESS_CRITERIA.a1Gap;
+  return {
+    id: 'A1',
+    title: `Déplacer ne donne pas de cadence : marteleur qui déplace tout / marteleur au socle = 1 ± ${fmt(PROGRESS_CRITERIA.a1Gap * 100, 0)} % (poupées posées en 15 min, médiane)`,
+    ok,
+    detail: `${fmt(dolls(moved), 1)} / ${fmt(dolls(base), 1)} = ${fmt(ratio, 3)} (geste de déplacement instantané : le cas le plus favorable au déplacement)`,
+  };
+}
+
+/**
+ * A0 (arbre §10, impression sans seuil) : par profil, plus grand nombre de poupées fermées devant soi juste avant un départ
+ * (hors celle qui part ; doit valoir 1), plus petit écart entre deux départs (doit valoir ≥ A), part du temps avec une
+ * poupée qui attend derrière le socle (médiane des graines).
+ */
+export function arrivalLines(suite: Suite): string[] {
+  const labels = ['pose', 'lent', 'presse', 'marteleur', A1_MOVED, M1_REFLECHIE];
+  return labels.map((label) => {
+    const s = suite[label]!;
+    const maxClosed = Math.max(...s.reports.map((r) => r.maxClosedAhead));
+    const minGap = Math.min(...s.reports.map((r) => r.minDepartGap));
+    const early = s.reports.reduce((sum, r) => sum + r.earlyDeparts, 0);
+    const behind = median(s.reports.map((r) => r.behindTicks / r.ticks));
+    return `A0 ${label.padEnd(16)} : poupées fermées devant soi avant un départ (max) ${maxClosed} ; écart minimal entre deux départs ${fmt(seconds(minGap), 2)} s (A = ${DELIVERY.intervalSeconds} s, plus bas après Tapis rapide), départs avant A : ${early} ; poupée derrière le socle ${pct(behind)} du temps`;
+  });
+}
+
+/** Ligne d'information sans seuil : rapport belles/optimale par minute du joueur pressé. */
 export function infoLines(suite: Suite): string[] {
   const rate = (s: Series): number => median(earnedAtEnd(s)) / SIM_PROGRESS.minutes;
   const presse = suite['presse']!;
   const belles = suite['presse belles+']!;
-  const instOpt = suite['presse instantané']!;
-  const instBelles = suite['presse belles+ instantané']!;
   return [
     `pièces/min à 15:00 (médiane, pressé) : optimale+ ${fmt(rate(presse), 0)}, belles+ ${fmt(rate(belles), 0)} (belles+/optimale+ = ${fmt(rate(belles) / rate(presse), 3)})`,
-    `avec livraison immédiate (instantWhenEmpty) : optimale+ ${fmt(rate(instOpt), 0)}, belles+ ${fmt(rate(instBelles), 0)} (belles+/optimale+ = ${fmt(rate(instBelles) / rate(instOpt), 3)})`,
   ];
 }
 
@@ -777,7 +758,7 @@ export function m1Lines(suite: Suite): string[] {
       `  pièces par minute, minutes 1 à ${P.m1Minutes} : ${perMinute.join(' / ')} ; total à 15:00 : ${fmt(earned / n, 0)} (${fmt(earned / n / SIM_PROGRESS.minutes, 0)} par minute)`,
     );
     lines.push(
-      `  socle vide ${pct(sum((r) => idleShareBetween(r, 0, r.ticks)) / n)} · file pleine ${pct(sum((r) => r.queueFullTicks) / (n * ticks))} · trésors ${fmt(sum((r) => r.treasures) / n, 2)} · pièges ouverts ${fmt(sum((r) => r.trapsOpened) / n, 1)}, amendes payées ${fmt(sum((r) => r.finesPaid) / n, 1)} (${fmt(sumMoney((r) => r.finesTotal) / n, 0)} pièces) · renoncé cumulé ${fmt(sumMoney((r) => r.forgoneTotal) / n, 0)} pièces (${fmt(sum((r) => r.forgoneCount) / n, 1)} fois)`,
+      `  établi vide ${pct(sum((r) => idleShareBetween(r, 0, r.ticks)) / n)} · poupée derrière le socle ${pct(sum((r) => r.behindTicks) / (n * ticks))} · trésors ${fmt(sum((r) => r.treasures) / n, 2)} · pièges ouverts ${fmt(sum((r) => r.trapsOpened) / n, 1)}, amendes payées ${fmt(sum((r) => r.finesPaid) / n, 1)} (${fmt(sumMoney((r) => r.finesTotal) / n, 0)} pièces) · renoncé cumulé ${fmt(sumMoney((r) => r.forgoneTotal) / n, 0)} pièces (${fmt(sum((r) => r.forgoneCount) / n, 1)} fois)`,
     );
     if (s !== marteler) {
       lines.push(

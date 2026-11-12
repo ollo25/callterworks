@@ -3,12 +3,14 @@ import { describe, expect, it } from 'vitest';
 import { drawDoll, salePrice, type Doll } from '../src/core/doll.ts';
 import {
   act,
-  approachingDoll,
+  beltProgress,
   createGame,
+  kindOf,
   openingTimeline,
   phaseRate,
   phaseTime,
   readableSlot,
+  readAge,
   step,
   ticksFor,
   type Game,
@@ -16,15 +18,13 @@ import {
 import { num } from '../src/core/numbers.ts';
 import { DELIVERY } from '../src/data/balance.ts';
 import { DURATIONS, INPUT } from '../src/data/feel.ts';
+import { GUARD, putAtSocle, readyToAct, run } from './helpers.ts';
 
-function run(game: Game, ticks: number): void {
-  for (let i = 0; i < ticks; i++) step(game);
-}
-
-/** Joue jusqu’à la prochaine livraison du tapis si le socle est vide (au plus un intervalle). */
-function awaitDelivery(game: Game): void {
-  for (let i = 0; i <= ticksFor(DELIVERY.intervalSeconds) && game.phase.kind === 'idle'; i++)
+/** Joue jusqu'à la prochaine poupée posée si l'établi est vide (au plus un tour de tapis). */
+function awaitLanding(game: Game): void {
+  for (let i = 0; i <= ticksFor(DELIVERY.intervalSeconds) * 2 && readableSlot(game) === null; i++) {
     step(game);
+  }
 }
 
 /** Première graine dont la poupée n°0 vérifie `ok`. */
@@ -33,11 +33,11 @@ function seedWhere(ok: (d: Doll) => boolean): number {
   throw new Error('aucune graine trouvée');
 }
 
-/** Partie dont la première poupée est posée et prête (phase choice). */
+/** Partie dont la première poupée est posée au socle et prête (le délai de lecture est passé). */
 function ready(seed: number): Game {
   const game = createGame(seed);
-  run(game, ticksFor(DURATIONS.startDeliver));
-  expect(game.phase.kind).toBe('choice');
+  readyToAct(game);
+  expect(kindOf(game)).toBe('choice');
   return game;
 }
 
@@ -46,20 +46,22 @@ const withCoins = seedWhere((d) => d.content.kind === 'coins');
 const withEmpty = seedWhere((d) => d.content.kind === 'empty');
 
 describe('départ', () => {
-  it('argent Decimal à 0, file de départ de DELIVERY.startQueue poupées, une arrive sur le socle', () => {
+  it('argent Decimal à 0, aucune poupée en réserve : la première arrive vite sur le tapis', () => {
     const game = createGame(1);
     expect(game.money instanceof Decimal).toBe(true);
     expect(game.money.eq(0)).toBe(true);
-    expect(game.queue.length).toBe(DELIVERY.startQueue);
-    expect(game.phase.kind).toBe('arriving');
-    expect(game.beltTicks).toBe(0);
+    expect(game.table.length).toBe(0);
+    expect(game.belt.length).toBe(1);
+    expect(game.belt[0]!.slot.index).toBe(0);
+    expect(game.phase.kind).toBe('idle');
   });
 
   it('la première poupée est posée en moins d’1 s : l’action est alors possible (< 2 s)', () => {
     const game = createGame(1);
     run(game, ticksFor(DURATIONS.startDeliver));
     expect(ticksFor(DURATIONS.startDeliver) / 20).toBeLessThan(1);
-    expect(game.phase.kind).toBe('choice');
+    expect(kindOf(game)).toBe('choice');
+    run(game, GUARD);
     expect(act(game, 'sell')).toBe('executed');
   });
 
@@ -79,10 +81,12 @@ describe('départ', () => {
 describe('actions', () => {
   it('juste après l’apparition de la poupée (délai de lecture), les actions sont ignorées', () => {
     const game = createGame(1);
+    expect(act(game, 'sell')).toBe('ignored'); // rien n'est encore posé
+    run(game, ticksFor(DURATIONS.startDeliver));
     expect(act(game, 'sell')).toBe('ignored');
     expect(act(game, 'open')).toBe('ignored');
     expect(game.pending).toBeNull();
-    expect(game.phase.kind).toBe('arriving');
+    expect(kindOf(game)).toBe('choice');
   });
 
   it('vendre : l’argent reçoit le prix (à la fin de l’animation), puis la poupée suivante arrive', () => {
@@ -98,11 +102,9 @@ describe('actions', () => {
     expect(game.money.eq(salePrice(first.layer, first.note))).toBe(true);
     expect(game.money instanceof Decimal).toBe(true);
     // Livraison suivante : poupée n°1.
-    awaitDelivery(game); // file de départ vide (DELIVERY.startQueue = 0) : la suivante arrive avec le tapis
-    expect(game.phase.kind).toBe('arriving');
-    run(game, ticksFor(DURATIONS.deliver));
-    expect(game.phase.kind).toBe('choice');
-    if (game.phase.kind === 'choice') expect(game.phase.slot.index).toBe(1);
+    awaitLanding(game);
+    expect(kindOf(game)).toBe('choice');
+    expect(readableSlot(game)!.index).toBe(1);
   });
 
   it('ouvrir une poupée qui en contient une : nouveau choix sur la couche suivante, en 1,0 s, sans argent', () => {
@@ -115,12 +117,12 @@ describe('actions', () => {
     run(game, total - 1);
     expect(game.phase.kind).toBe('opening');
     step(game);
-    expect(game.phase.kind).toBe('choice');
-    if (game.phase.kind === 'choice' && outer.content.kind === 'doll') {
-      expect(game.phase.slot.doll).toEqual(outer.content.doll);
-      expect(game.phase.slot.doll.layer).toBe(2);
-      expect(game.phase.slot.index).toBe(0);
-    }
+    expect(game.phase.kind).toBe('idle');
+    expect(kindOf(game)).toBe('choice');
+    const inner = readableSlot(game)!;
+    if (outer.content.kind === 'doll') expect(inner.doll).toEqual(outer.content.doll);
+    expect(inner.doll.layer).toBe(2);
+    expect(inner.index).toBe(0);
     expect(game.money.eq(0)).toBe(true);
   });
 
@@ -133,10 +135,8 @@ describe('actions', () => {
     expect(game.money.eq(0)).toBe(true);
     step(game);
     if (outer.content.kind === 'coins') expect(game.money.eq(outer.content.amount)).toBe(true);
-    awaitDelivery(game); // file de départ vide (DELIVERY.startQueue = 0) : la suivante arrive avec le tapis
-    expect(game.phase.kind).toBe('arriving');
-    run(game, ticksFor(DURATIONS.deliver));
-    expect(game.phase.kind).toBe('choice');
+    awaitLanding(game);
+    expect(kindOf(game)).toBe('choice');
   });
 
   it('ouvrir une poupée vide : rien n’est crédité, la suivante arrive', () => {
@@ -144,8 +144,8 @@ describe('actions', () => {
     expect(act(game, 'open')).toBe('executed');
     run(game, openingTimeline('empty').total);
     expect(game.money.eq(0)).toBe(true);
-    awaitDelivery(game); // file de départ vide (DELIVERY.startQueue = 0) : la suivante arrive avec le tapis
-    expect(game.phase.kind).toBe('arriving');
+    awaitLanding(game);
+    expect(kindOf(game)).toBe('choice');
   });
 
   it('ouvrir ne crédite jamais le prix de la poupée ouverte', () => {
@@ -158,12 +158,12 @@ describe('actions', () => {
     }
   });
 
-  it('socle vide (file vide) : l’action est sans effet', () => {
+  it('établi vide : l’action est sans effet', () => {
     const game = ready(1);
-    game.queue.length = 0;
     act(game, 'sell');
     run(game, ticksFor(DURATIONS.sell));
-    expect(game.phase.kind).toBe('idle');
+    // La poupée suivante est encore sur le tapis : rien n'est posé.
+    expect(game.table.length).toBe(0);
     expect(act(game, 'sell')).toBe('ignored');
     expect(act(game, 'open')).toBe('ignored');
     expect(game.pending).toBeNull();
@@ -173,13 +173,10 @@ describe('actions', () => {
 describe('trésor du cœur', () => {
   it('ouvrir un trésor : montant crédité à la fin de la longue ouverture (2,4 s), puis la suivante arrive', () => {
     const game = ready(1);
-    game.phase = {
-      kind: 'choice',
-      slot: {
-        index: 0,
-        doll: { layer: 5, note: 1, content: { kind: 'treasure', amount: num(400) } },
-      },
-    };
+    putAtSocle(game, {
+      index: 0,
+      doll: { layer: 5, note: 1, content: { kind: 'treasure', amount: num(400) } },
+    });
     expect(act(game, 'open')).toBe('executed');
     const total = openingTimeline('treasure').total;
     expect(total).toBe(
@@ -192,26 +189,22 @@ describe('trésor du cœur', () => {
     step(game);
     expect(game.money.eq(400)).toBe(true);
     expect(game.money instanceof Decimal).toBe(true);
-    awaitDelivery(game); // file de départ vide (DELIVERY.startQueue = 0) : la suivante arrive avec le tapis
-    expect(game.phase.kind).toBe('arriving');
+    awaitLanding(game);
+    expect(kindOf(game)).toBe('choice');
   });
 
   it('vendre le cœur ne crédite que son prix, jamais le trésor caché dedans', () => {
     const game = ready(1);
-    game.phase = {
-      kind: 'choice',
-      slot: {
-        index: 0,
-        doll: { layer: 5, note: 3, content: { kind: 'treasure', amount: num(500) } },
-      },
-    };
+    putAtSocle(game, {
+      index: 0,
+      doll: { layer: 5, note: 3, content: { kind: 'treasure', amount: num(500) } },
+    });
     act(game, 'sell');
     run(game, ticksFor(DURATIONS.sell));
     expect(game.money.eq(salePrice(5, 3))).toBe(true);
   });
 });
 
-const GUARD = ticksFor(INPUT.minReadSeconds); // 5 ticks
 const RUSH = INPUT.rushRate; // 3
 
 /** Partie dont la poupée n°0 contient une poupée, déjà en train de s'ouvrir (phase `opening`, elapsed 0). */
@@ -228,46 +221,23 @@ function toReveal(game: Game): void {
   while (readableSlot(game) === null) step(game);
   expect(game.phase.kind).toBe('opening');
   expect(game.phase.kind === 'opening' && game.phase.elapsed).toBe(tl.shake + tl.split);
-  expect(game.readTick).toBe(game.tick);
+  expect(readAge(game)).toBe(0);
 }
 
-describe('appui retenu pendant la fenêtre de lecture', () => {
+describe('appui retenu pendant la révélation de la poupée intérieure', () => {
   it('le délai de lecture est de 0,25 s : un appui plus tôt est ignoré, rien n’est retenu', () => {
     expect(GUARD).toBe(5);
-    const game = createGame(1); // arrivée de la poupée, étiquette visible dès le tick 0
+    const game = createGame(1);
+    run(game, ticksFor(DURATIONS.startDeliver)); // la poupée vient d'être posée, étiquette visible
     run(game, GUARD - 1);
-    expect(game.tick - game.readTick).toBe(GUARD - 1);
+    expect(readAge(game)).toBe(GUARD - 1);
     expect(act(game, 'sell')).toBe('ignored');
     expect(game.pending).toBeNull();
     step(game);
-    expect(act(game, 'sell')).toBe('held');
-    expect(game.pending).toBe('sell');
+    expect(act(game, 'sell')).toBe('executed');
   });
 
-  it('pendant l’arrivée : l’appui est retenu puis exécuté dans le même tick que le début du choix', () => {
-    const game = createGame(1);
-    run(game, GUARD);
-    expect(act(game, 'open')).toBe('held');
-    run(game, ticksFor(DURATIONS.startDeliver) - GUARD - 1);
-    expect(game.phase.kind).toBe('arriving');
-    expect(game.pending).toBe('open');
-    step(game); // fin de l'arrivée : le choix commence et pending est joué tout de suite
-    expect(game.phase.kind).toBe('opening');
-    expect(game.phase.kind === 'opening' && game.phase.elapsed).toBe(0);
-    expect(game.pending).toBeNull();
-  });
-
-  it('un second appui remplace le premier', () => {
-    const game = createGame(1);
-    run(game, GUARD);
-    act(game, 'open');
-    expect(act(game, 'sell')).toBe('held');
-    expect(game.pending).toBe('sell');
-    run(game, ticksFor(DURATIONS.startDeliver) - GUARD);
-    expect(game.phase.kind).toBe('selling');
-  });
-
-  it('pendant la révélation d’une poupée intérieure : lisible, délai de 0,25 s, retenu, joué au début du choix', () => {
+  it('pendant la révélation d’une poupée intérieure : lisible, délai de 0,25 s, retenu, joué quand l’ouverture est finie', () => {
     const game = opening(withDoll);
     const outer = drawDoll(withDoll, 0);
     expect(readableSlot(game)).toBeNull(); // tremblement : pas de fenêtre de lecture
@@ -285,41 +255,26 @@ describe('appui retenu pendant la fenêtre de lecture', () => {
     expect(game.pending).toBeNull();
   });
 
-  it('pendant le choix : exécution immédiate ; le délai de lecture court depuis l’apparition de la poupée', () => {
-    const game = ready(1);
-    expect(game.phase.kind).toBe('choice');
-    expect(act(game, 'sell')).toBe('executed');
-    // Révélation écourtée (× 3) : le choix commence à 3 ticks de la lecture, soit moins de 0,25 s.
-    const fresh = opening(withDoll);
-    act(fresh, 'open');
-    toReveal(fresh);
-    while (fresh.phase.kind === 'opening') step(fresh);
-    expect(fresh.phase.kind).toBe('choice');
-    expect(fresh.tick - fresh.readTick).toBeLessThan(GUARD);
-    expect(act(fresh, 'sell')).toBe('ignored');
-    run(fresh, GUARD - (fresh.tick - fresh.readTick));
-    expect(act(fresh, 'sell')).toBe('executed');
+  it('un second appui remplace le premier', () => {
+    const game = opening(withDoll);
+    toReveal(game);
+    run(game, GUARD);
+    expect(act(game, 'open')).toBe('held');
+    expect(act(game, 'sell')).toBe('held');
+    expect(game.pending).toBe('sell');
+    while (game.phase.kind === 'opening') step(game);
+    expect(game.phase.kind).toBe('selling');
   });
 
   it('une poupée qui vient d’arriver après une vente : même délai', () => {
     const game = ready(1);
     act(game, 'sell');
-    while (game.phase.kind !== 'arriving') step(game);
-    expect(game.readTick).toBe(game.tick);
+    awaitLanding(game);
+    expect(readAge(game)).toBe(0);
     run(game, GUARD - 1);
     expect(act(game, 'open')).toBe('ignored');
     step(game);
-    expect(act(game, 'open')).toBe('held');
-  });
-
-  it('socle vide : aucun effet', () => {
-    const game = ready(1);
-    game.queue.length = 0;
-    act(game, 'sell');
-    run(game, ticksFor(DURATIONS.sell));
-    expect(game.phase.kind).toBe('idle');
-    expect(act(game, 'open')).toBe('ignored');
-    expect(game.pending).toBeNull();
+    expect(act(game, 'open')).toBe('executed');
   });
 });
 
@@ -337,7 +292,7 @@ describe('appui qui écourte une phase', () => {
       step(game);
       ticks++;
     }
-    expect(game.phase.kind).toBe('choice'); // rien n’a été exécuté
+    expect(kindOf(game)).toBe('choice'); // rien n’a été exécuté
     expect(ticks).toBe(Math.ceil((total - elapsed) / RUSH));
     expect(1 + ticks).toBeLessThanOrEqual(0.45 * 20);
     expect(game.money.eq(0)).toBe(true);
@@ -385,35 +340,22 @@ describe('appui qui écourte une phase', () => {
     expect(act(game, 'sell')).toBe('ignored'); // dans la fenêtre mais moins de 0,25 s : règle 1
   });
 
-  it('livraison : jamais écourtée (fenêtre de lecture), le tapis non plus', () => {
-    const game = createGame(1);
-    run(game, GUARD);
-    act(game, 'open');
-    const belt = game.beltTicks;
-    expect(phaseRate(game.phase)).toBe(1);
-    step(game);
-    expect(game.phase.kind === 'arriving' && game.phase.elapsed).toBe(GUARD + 1);
-    expect(game.beltTicks).toBe(belt + 1);
-  });
-
   it('le tapis n’est jamais accéléré, même quand une phase l’est', () => {
     const game = ready(1);
     act(game, 'sell');
     act(game, 'sell'); // écourte la vente
-    const belt = game.beltTicks;
+    const belt = game.belt[0]!;
+    const before = belt.ticks;
     run(game, 2);
-    expect(game.beltTicks).toBe(belt + 2);
+    expect(belt.ticks).toBe(before + 2);
   });
 
   it('trésor : écourté jusqu’à la queue, puis la queue (1,4 s) se joue à vitesse normale', () => {
     const game = ready(1);
-    game.phase = {
-      kind: 'choice',
-      slot: {
-        index: 0,
-        doll: { layer: 5, note: 1, content: { kind: 'treasure', amount: num(400) } },
-      },
-    };
+    putAtSocle(game, {
+      index: 0,
+      doll: { layer: 5, note: 1, content: { kind: 'treasure', amount: num(400) } },
+    });
     act(game, 'open');
     step(game);
     expect(act(game, 'open')).toBe('rushed');
@@ -443,109 +385,56 @@ describe('appui qui écourte une phase', () => {
     step(game);
     const elapsed = game.phase.kind === 'opening' ? game.phase.elapsed : 0;
     expect(phaseTime(game.phase, 0.5)).toBeCloseTo(elapsed + 0.5 * RUSH, 10);
-    expect(phaseTime({ kind: 'choice', slot: { index: 0, doll: drawDoll(1, 0) } }, 0.5)).toBe(0);
+    expect(phaseTime({ kind: 'idle' }, 0.5)).toBe(0);
   });
 
-  it('l’état reste sérialisable (readTick, pending)', () => {
-    const game = createGame(1);
+  it('l’état reste sérialisable (poupées posées, appui retenu)', () => {
+    const game = opening(withDoll);
+    toReveal(game);
     run(game, GUARD);
     act(game, 'open');
-    const copy = JSON.parse(JSON.stringify({ readTick: game.readTick, pending: game.pending }));
-    expect(copy).toEqual({ readTick: 0, pending: 'open' });
+    const copy = JSON.parse(
+      JSON.stringify({ table: game.table.map((p) => p.id), pending: game.pending }),
+    ) as { table: number[]; pending: string };
+    expect(copy.pending).toBe('open');
+    expect(copy.table.length).toBe(1);
   });
 });
 
-describe('poupée en approche', () => {
-  it('est la prochaine poupée du tapis : celle qui entrera ensuite dans la file', () => {
+describe('poupée sur le tapis', () => {
+  it('est la prochaine poupée du tirage : celle qui se posera ensuite', () => {
     const game = createGame(9);
-    const before = approachingDoll(game);
-    expect(before.index).toBe(game.nextIndex);
-    expect(before.doll).toEqual(drawDoll(9, game.nextIndex));
-    expect(before.stopped).toBe(false);
-    const queued = game.nextIndex;
-    run(game, ticksFor(DELIVERY.intervalSeconds));
-    const entered = game.queue.find((s) => s.index === queued);
-    expect(entered?.doll).toEqual(before.doll);
-    expect(approachingDoll(game).index).toBe(queued + 1);
+    run(game, ticksFor(DURATIONS.startDeliver) + 1); // la 1re est posée, la 2e est partie
+    const coming = game.belt[0]!;
+    expect(coming.slot.index).toBe(1);
+    expect(coming.slot.doll).toEqual(drawDoll(9, 1));
+    expect(game.nextIndex).toBe(2);
   });
 
-  it('la progression va de 0 à 1 puis repart de 0', () => {
+  it('la progression va de 0 à 1 le long du tapis', () => {
     const game = createGame(9);
-    expect(approachingDoll(game).progress).toBe(0);
-    let last = 0;
-    const interval = ticksFor(DELIVERY.intervalSeconds);
-    for (let i = 1; i < interval; i++) {
-      step(game);
-      const p = approachingDoll(game).progress;
+    run(game, ticksFor(DURATIONS.startDeliver) + 1);
+    const coming = game.belt[0]!;
+    let last = -1;
+    while (coming.ticks < coming.duration) {
+      const p = beltProgress(coming);
       expect(p).toBeGreaterThan(last);
       expect(p).toBeLessThan(1);
       last = p;
-    }
-    step(game);
-    expect(approachingDoll(game).progress).toBe(0);
-  });
-
-  it('file pleine : tapis arrêté, progression immobile', () => {
-    const game = ready(1);
-    run(game, 4000);
-    const a = approachingDoll(game);
-    expect(a.stopped).toBe(true);
-    run(game, 100);
-    const b = approachingDoll(game);
-    expect(b.progress).toBe(a.progress);
-    expect(b.index).toBe(a.index);
-  });
-});
-
-describe('file et tapis', () => {
-  it('une poupée est livrée toutes les 3,6 s (file non pleine)', () => {
-    const game = createGame(1);
-    const interval = ticksFor(DELIVERY.intervalSeconds);
-    expect(interval).toBe(72);
-    const start = game.nextIndex;
-    run(game, interval - 1);
-    expect(game.nextIndex).toBe(start);
-    step(game);
-    expect(game.nextIndex).toBe(start + 1);
-  });
-
-  it('la file ne dépasse jamais 3 et le tapis s’arrête quand elle est pleine', () => {
-    const game = ready(1); // le joueur ne fait rien
-    for (let i = 0; i < 4000; i++) {
       step(game);
-      expect(game.queue.length).toBeLessThanOrEqual(DELIVERY.queueSize);
     }
-    expect(game.queue.length).toBe(DELIVERY.queueSize);
-    const frozen = game.nextIndex;
-    expect(game.beltTicks).toBe(0);
-    run(game, 1000);
-    expect(game.nextIndex).toBe(frozen);
-    expect(game.beltTicks).toBe(0);
-  });
-
-  it('une place libérée : le minuteur repart de 0 et une poupée arrive 3,65 s plus tard', () => {
-    const game = ready(1);
-    run(game, 4000);
-    const frozen = game.nextIndex;
-    act(game, 'sell');
-    run(game, ticksFor(DURATIONS.sell)); // une poupée quitte la file (arrivée sur le socle)
-    expect(game.queue.length).toBe(DELIVERY.queueSize - 1);
-    const interval = ticksFor(DELIVERY.intervalSeconds);
-    const beforeLoop = game.beltTicks;
-    run(game, interval - beforeLoop - 1);
-    expect(game.nextIndex).toBe(frozen);
-    step(game);
-    expect(game.nextIndex).toBe(frozen + 1);
-    expect(game.queue.length).toBe(DELIVERY.queueSize);
+    expect(beltProgress(coming)).toBe(1);
   });
 
   it('les poupées passent dans l’ordre de livraison', () => {
     const game = ready(3);
     const seen: number[] = [];
     for (let k = 0; k < 6; k++) {
-      if (game.phase.kind === 'choice') seen.push(game.phase.slot.index);
+      awaitLanding(game);
+      run(game, GUARD);
+      seen.push(readableSlot(game)!.index);
       act(game, 'sell');
-      run(game, 100);
+      run(game, ticksFor(DURATIONS.sell) + 2);
     }
     expect(seen).toEqual([0, 1, 2, 3, 4, 5]);
   });

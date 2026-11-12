@@ -3,26 +3,34 @@
 // N'importe jamais render/ ni ui/.
 import {
   act,
+  atSocle,
+  benchEmpty,
   buy,
   buyGrande,
   canBuy,
   canBuyGrande,
   canPaint,
+  closedAhead,
   createGame,
+  dropGrab,
   forgone,
+  grabPlaced,
   grandeOffer,
   isGrande,
   isRushable,
   isUnlocked,
   loupeMax,
+  moveGrab,
   owns,
   paint,
   paintMax,
   peek,
   peekedContent,
+  readAge,
   readableSlot,
   slotKey,
   step,
+  targetPlaced,
   ticksFor,
   visibleShop,
   type Game,
@@ -40,7 +48,6 @@ import {
 import { num, type Num } from '../core/numbers.ts';
 import { createRng, deriveSeed } from '../core/rng.ts';
 import {
-  DELIVERY,
   LOUPE,
   NOTES,
   PAINT,
@@ -97,8 +104,11 @@ export interface ProgressOptions {
   readonly minutes?: number;
   /** Articles jamais achetés (mesure « sans cet outil » du critère P6). */
   readonly exclude?: readonly string[];
-  /** Option de mesure : livraison immédiate si le socle et la file sont vides. */
-  readonly instantWhenEmpty?: boolean;
+  /**
+   * Critère A1 : chaque poupée qui arrive au socle est déplacée sur le feutre (geste instantané : le cas le plus favorable à
+   * ce déplacement) avant d'être jouée là. Ne change ni la règle d'arrivée ni les décisions.
+   */
+  readonly moveAll?: boolean;
   /** Articles possédés dès le départ (critère D1 : la peinture sans passer par la boutique). */
   readonly owned?: readonly string[];
   /** Aucun achat en boutique (critère D1). */
@@ -131,9 +141,9 @@ export interface ProgressReport {
   readonly firstTrapTick: number | null;
   /** Pièces gagnées (argent + dépenses) après chaque tick ; l'indice 0 = début. */
   readonly earned: Float64Array;
-  /** Nombre de ticks de socle vide jusqu'à chaque tick (somme cumulée). */
+  /** Nombre de ticks d'établi vide (main libre, aucune poupée fermée devant soi) jusqu'à chaque tick (somme cumulée). */
   readonly idle: Uint32Array;
-  /** Plus longue attente continue du socle vide (ticks). */
+  /** Plus longue attente continue de l'établi vide (ticks). */
   readonly longestIdle: number;
   /** Usage de la loupe : regards, ticks passés pleine, pièges évités (vus puis vendus) et ouverts. */
   readonly peeks: number;
@@ -146,11 +156,21 @@ export interface ProgressReport {
   readonly presses: number;
   /** Temps de lecture tirés (ticks) par le profil `reflechie`, un par poupée lisible ; vide pour les autres profils. */
   readonly readDraws: readonly number[];
-  /** Trésors ouverts, amendes de piège réellement payées (nombre et total en pièces), ticks passés avec la file pleine. */
+  /** Trésors ouverts, amendes de piège réellement payées (nombre et total en pièces). */
   readonly treasures: number;
   readonly finesPaid: number;
   readonly finesTotal: Num;
-  readonly queueFullTicks: number;
+  /**
+   * Règle d'arrivée (critère A0) : départs du tapis ; plus grand nombre de poupées fermées devant soi juste avant un
+   * départ (hors celle qui part) ; plus petit écart entre deux départs (ticks, Infinity s'il y en a moins de deux) ;
+   * ticks où une poupée attend derrière le socle.
+   */
+  readonly departs: number;
+  readonly maxClosedAhead: number;
+  readonly minDepartGap: number;
+  /** Départs faits avant que A soit écoulé depuis le précédent (doit valoir 0). */
+  readonly earlyDeparts: number;
+  readonly behindTicks: number;
   /** « Renoncé » cumulé : somme des prix de vente renoncés (`forgone`) à la fin des ouvertures, et leur nombre. */
   readonly forgoneTotal: Num;
   readonly forgoneCount: number;
@@ -453,7 +473,6 @@ export function runProgress(options: ProgressOptions): ProgressReport {
   const profile: PlayerProfile = PLAYER_PROFILES[options.profile];
   const total = ticksFor((options.minutes ?? SIM_PROGRESS.minutes) * 60);
   const game: Game = createGame(options.seed, {
-    instantWhenEmpty: options.instantWhenEmpty,
     owned: options.owned,
   });
   const exclude = new Set(options.exclude ?? []);
@@ -501,7 +520,14 @@ export function runProgress(options: ProgressOptions): ProgressReport {
   let treasures = 0;
   let finesPaid = 0;
   let finesTotal: Num = num(0);
-  let queueFullTicks = 0;
+  let departs = 0;
+  let maxClosedAhead = 0;
+  let minDepartGap = Infinity;
+  let earlyDeparts = 0;
+  let behindTicks = 0;
+  let lastNextIndex = game.nextIndex;
+  let lastDepart = game.lastDepartTick;
+  let movedKey = '';
   let forgoneTotal: Num = num(0);
   let forgoneCount = 0;
   let trapCounted: Game['phase'] | null = null;
@@ -577,7 +603,18 @@ export function runProgress(options: ProgressOptions): ProgressReport {
   for (let t = 1; t <= total; t++) {
     const wasPainted = game.painted;
     const before = game.phase;
+    const closedBefore = closedAhead(game);
     step(game);
+    if (game.nextIndex !== lastNextIndex) {
+      // Un départ du tapis (critère A0) : `closedBefore` est ce qui restait devant soi, hors la poupée qui part.
+      lastNextIndex = game.nextIndex;
+      departs++;
+      maxClosedAhead = Math.max(maxClosedAhead, closedBefore);
+      minDepartGap = Math.min(minDepartGap, game.lastDepartTick - lastDepart);
+      if (game.lastDepartTick - lastDepart < game.beltInterval) earlyDeparts++;
+      lastDepart = game.lastDepartTick;
+    }
+    if (game.belt.some((b) => b.waited)) behindTicks++;
     buyAll();
     trackUnlocks();
 
@@ -600,11 +637,8 @@ export function runProgress(options: ProgressOptions): ProgressReport {
         }
       }
     }
-    if (game.queue.length >= DELIVERY.queueSize) queueFullTicks++;
     if (
       before.kind !== 'idle' &&
-      before.kind !== 'choice' &&
-      before.kind !== 'arriving' &&
       before.slot.index < 0 &&
       game.phase !== before &&
       (before.kind === 'selling' || before.slot.doll.content.kind !== 'doll')
@@ -623,7 +657,7 @@ export function runProgress(options: ProgressOptions): ProgressReport {
     }
 
     // Première lecture d'une Grande (sa couche 1, sur le socle) : E = valeur de la stratégie sur sa chaîne (§R3.2).
-    const onSocle = game.phase.kind === 'idle' ? null : game.phase.slot;
+    const onSocle = readableSlot(game) ?? (game.phase.kind === 'idle' ? null : game.phase.slot);
     if (onSocle !== null && isGrande(onSocle) && !tracks.has(onSocle.index)) {
       const track: GrandeTrack = {
         n: -onSocle.index,
@@ -653,7 +687,7 @@ export function runProgress(options: ProgressOptions): ProgressReport {
       paintedGain = paintedGain.add(game.money.add(spent).sub(paintStartEarned));
     }
 
-    if (game.phase.kind === 'idle') {
+    if (benchEmpty(game)) {
       idleRun++;
       longestIdle = Math.max(longestIdle, idleRun);
     } else idleRun = 0;
@@ -680,6 +714,22 @@ export function runProgress(options: ProgressOptions): ProgressReport {
       act(game, 'open');
     }
 
+    if (options.moveAll === true) {
+      // Critère A1 : la poupée qui vient d'arriver au socle est déplacée sur le feutre (même suite de commandes qu'à la souris).
+      const arrived = targetPlaced(game);
+      if (
+        arrived !== null &&
+        atSocle(arrived) &&
+        !arrived.emerging &&
+        movedKey !== slotKey(arrived.slot)
+      ) {
+        movedKey = slotKey(arrived.slot);
+        if (grabPlaced(game, arrived.id)) {
+          moveGrab(game, SIM_PROGRESS.moveAllSpot.x, SIM_PROGRESS.moveAllSpot.z);
+          dropGrab(game);
+        }
+      }
+    }
     const slot = readableSlot(game);
     if (slot !== null) {
       const key = slotKey(slot);
@@ -700,7 +750,7 @@ export function runProgress(options: ProgressOptions): ProgressReport {
           fullDolls = owns(game, PAINT_ID) && game.paint.pots >= paintMax(game) ? fullDolls + 1 : 0;
         }
       }
-      const age = game.tick - game.readTick;
+      const age = readAge(game);
       if (!decided) {
         // Outils : dès que la poupée est lisible depuis le délai minimal ; lire le résultat prend du temps.
         if (!looked && age >= readTicks) {
@@ -768,7 +818,7 @@ export function runProgress(options: ProgressOptions): ProgressReport {
             .sub(active.price)
             .sub(game.money.add(spent).sub(active.startEarned))
             .toNumber());
-    idle[t] = idle[t - 1]! + (game.phase.kind === 'idle' ? 1 : 0);
+    idle[t] = idle[t - 1]! + (benchEmpty(game) ? 1 : 0);
   }
 
   return {
@@ -795,7 +845,11 @@ export function runProgress(options: ProgressOptions): ProgressReport {
     treasures,
     finesPaid,
     finesTotal,
-    queueFullTicks,
+    departs,
+    maxClosedAhead,
+    minDepartGap,
+    earlyDeparts,
+    behindTicks,
     forgoneTotal,
     forgoneCount,
     paintUses: game.paint.uses,

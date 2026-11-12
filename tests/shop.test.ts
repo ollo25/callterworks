@@ -3,10 +3,10 @@ import { describe, expect, it } from 'vitest';
 import { salePrice, type Doll } from '../src/core/doll.ts';
 import {
   act,
-  approachingDoll,
   buy,
   canPeek,
   createGame,
+  kindOf,
   loupeMax,
   loupeRechargeDolls,
   openingTimeline,
@@ -20,6 +20,7 @@ import {
   type Game,
   type Slot,
 } from '../src/core/game.ts';
+import { clearBench, putAtSocle, run, setReadAge } from './helpers.ts';
 import { num } from '../src/core/numbers.ts';
 import { DELIVERY, LOUPE, ORDERS, PAINT } from '../src/data/balance.ts';
 import { DURATIONS, INPUT } from '../src/data/feel.ts';
@@ -36,10 +37,6 @@ const BEFORE_TAPIS = SHOP.slice(
 const TAPIS_PRICE = SHOP.find((item) => item.id === 'tapis-rapide')!.price;
 const TAPIS_UNLOCK_DOLLS = SHOP.find((item) => item.id === 'tapis-rapide')!.unlockDolls;
 
-function run(game: Game, ticks: number): void {
-  for (let i = 0; i < ticks; i++) step(game);
-}
-
 function doll(layer: number, content: Doll['content'], note = 3): Doll {
   return { layer, note, content };
 }
@@ -49,8 +46,7 @@ function withChoice(d: Doll, money = 0): Game {
   const game = createGame(1);
   game.money = num(money);
   const slot: Slot = { index: 0, doll: d };
-  game.phase = { kind: 'choice', slot };
-  game.readTick = game.tick - 100;
+  putAtSocle(game, slot);
   return game;
 }
 
@@ -170,7 +166,7 @@ describe('boutique', () => {
     expect(game.money.toNumber()).toBe(SHOP[0]!.price + SHOP[1]!.price);
   });
 
-  it('Tapis rapide : intervalle 3,6 s -> 3,3 s, lu par le tapis et par la poupée en approche', () => {
+  it('Tapis rapide : A 4,0 s -> 3,3 s, lu par les départs du tapis', () => {
     const game = createGame(1, { owned: BEFORE_TAPIS });
     expect(game.beltInterval).toBe(ticksFor(DELIVERY.intervalSeconds));
     game.money = num(TAPIS_PRICE);
@@ -178,35 +174,16 @@ describe('boutique', () => {
     buy(game, 0); // Tapis rapide (6e de la liste) est le 1er visible
     expect(game.purchased).toEqual([...BEFORE_TAPIS, 'tapis-rapide']);
     expect(game.beltInterval).toBe(ticksFor(3.3));
-    expect(ticksFor(3.3)).toBeLessThan(ticksFor(3.6));
-    expect(approachingDoll(game).ticksLeft).toBe(game.beltInterval - game.beltTicks);
-    // Le tapis livre au bout de 3,3 s.
+    expect(ticksFor(3.3)).toBeLessThan(ticksFor(DELIVERY.intervalSeconds));
+    // Une poupée qui part ensuite met A = 3,3 s à venir.
     const g = createGame(2, { owned: BEFORE_TAPIS });
     g.money = num(TAPIS_PRICE);
     g.dollsPlaced = TAPIS_UNLOCK_DOLLS;
     buy(g, 0);
-    g.queue.length = 0;
-    g.beltTicks = 0;
-    g.phase = { kind: 'idle' };
     const next = g.nextIndex;
-    run(g, g.beltInterval - 1);
-    expect(g.nextIndex).toBe(next);
-    step(g);
+    for (let i = 0; i < 400 && g.nextIndex === next; i++) step(g);
     expect(g.nextIndex).toBe(next + 1);
-  });
-
-  it('livraison immédiate (option de mesure) : seulement si activée, socle et file vides', () => {
-    const off = createGame(3);
-    off.queue.length = 0;
-    off.phase = { kind: 'idle' };
-    step(off);
-    expect(off.phase.kind).toBe('idle');
-    const on = createGame(3, { instantWhenEmpty: true });
-    on.queue.length = 0;
-    on.phase = { kind: 'idle' };
-    step(on);
-    expect(on.phase.kind).toBe('arriving');
-    expect(createGame(3).instantWhenEmpty).toBe(DELIVERY.instantWhenEmpty);
+    expect(g.belt[g.belt.length - 1]!.duration).toBe(ticksFor(3.3));
   });
 });
 
@@ -254,7 +231,7 @@ describe('loupe', () => {
 
   it('jamais avant 0,25 s de lecture, jamais au cœur, jamais sans charge', () => {
     const early = owned();
-    early.readTick = early.tick;
+    setReadAge(early, 0);
     expect(peek(early)).toBe(false);
     run(early, ticksFor(INPUT.minReadSeconds));
     // le tick d'écart est atteint : la poupée posée reste en phase de choix
@@ -330,24 +307,16 @@ describe('loupe', () => {
   });
 });
 
-/** Type de la phase, relu à chaque appel (TypeScript rétrécit le type après une affectation). */
-const kind = (game: Game): Game['phase']['kind'] => game.phase.kind;
-
-/** Fait poser `n` poupées de la file sur le socle (en vendant chaque poupée dès qu'elle est lisible). */
+/** Fait poser `n` poupées du tapis sur le socle (en vendant chaque poupée dès qu'elle est lisible). */
 function placeDolls(game: Game, n: number): void {
-  let placed = 0;
-  let lastRead = -1;
-  game.phase = { kind: 'idle' };
-  for (let guard = 0; guard < 100000 && placed < n; guard++) {
+  const start = game.dollsPlaced;
+  clearBench(game);
+  for (let guard = 0; guard < 100000 && game.dollsPlaced - start < n; guard++) {
     step(game);
-    if (kind(game) === 'arriving' && game.readTick !== lastRead) {
-      lastRead = game.readTick;
-      placed++;
-      if (placed >= n) break;
-    }
-    if (kind(game) === 'choice') act(game, 'sell');
+    if (game.dollsPlaced - start >= n) break;
+    if (kindOf(game) === 'choice') act(game, 'sell');
   }
-  expect(placed).toBe(n);
+  expect(game.dollsPlaced - start).toBe(n);
 }
 
 describe('textes dérivés des réglages', () => {

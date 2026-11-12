@@ -6,6 +6,7 @@ import {
   buy,
   canPaint,
   createGame,
+  kindOf,
   openedContent,
   openingTimeline,
   paint,
@@ -22,6 +23,7 @@ import { PAINT } from '../src/data/balance.ts';
 import { PAINT_ID, SHOP } from '../src/data/shop.ts';
 import { DURATIONS, INPUT } from '../src/data/feel.ts';
 import { createFeelEvents } from '../src/render/feelEvents.ts';
+import { clearBench, deliverNext, putAtSocle, run, setReadAge } from './helpers.ts';
 
 const coins = (amount: number): Doll['content'] => ({ kind: 'coins', amount: num(amount) });
 
@@ -34,19 +36,14 @@ function withChoice(d: Doll, owned: string[] = ['peinture-doree'], money = 0): G
   const game = createGame(1, { owned });
   game.money = num(money);
   const slot: Slot = { index: 0, doll: d };
-  game.phase = { kind: 'choice', slot };
-  game.readTick = game.tick - 100;
+  putAtSocle(game, slot);
   return game;
-}
-
-function run(game: Game, ticks: number): void {
-  for (let i = 0; i < ticks; i++) step(game);
 }
 
 /** Pose une poupée sur le socle vide (comme le tapis). */
 function place(game: Game): void {
-  game.phase = { kind: 'idle' };
-  game.queue = [{ index: 900 + game.tick, doll: doll(1, coins(5)) }];
+  clearBench(game);
+  deliverNext(game, { index: 900 + game.tick, doll: doll(1, coins(5)) });
   step(game);
 }
 
@@ -99,9 +96,9 @@ describe('peinture dorée : règle du core (fiche peinture-doree.md §2)', () =>
 
   it('avant 0,25 s de lecture ou sans poupée lisible : sans effet', () => {
     const game = withChoice(doll(5, coins(10)));
-    game.readTick = game.tick - ticksFor(INPUT.minReadSeconds) + 1;
+    setReadAge(game, ticksFor(INPUT.minReadSeconds) - 1);
     expect(paint(game)).toBe(false);
-    game.readTick = game.tick - ticksFor(INPUT.minReadSeconds);
+    setReadAge(game, ticksFor(INPUT.minReadSeconds));
     expect(paint(game)).toBe(true);
     const idle = createGame(1, { owned: ['peinture-doree'] });
     idle.phase = { kind: 'idle' };
@@ -142,9 +139,9 @@ describe('peinture dorée : règle du core (fiche peinture-doree.md §2)', () =>
     expect(readableSlot(game)!.doll.layer).toBe(5);
     expect(game.painted).toBe(true); // la peinture suit la chaîne
     run(game, tl.total - tl.shake - tl.split);
-    expect(game.phase.kind).toBe('choice');
+    expect(kindOf(game)).toBe('choice');
     expect(game.painted).toBe(true);
-    game.readTick = game.tick - 100;
+    setReadAge(game, 100);
     act(game, 'open');
     const phase = game.phase as Extract<Game['phase'], { kind: 'opening' }>;
     expect(phase.painted).toBe(true);

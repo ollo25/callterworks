@@ -26,6 +26,8 @@ function opening(content: Content, layer = MAX_LAYER): Game {
   game.phase = {
     kind: 'opening',
     slot: { index: 0, doll },
+    x: 0,
+    z: 0,
     elapsed: 0,
     duration: openingTimeline(content.kind).total,
     rushed: false,

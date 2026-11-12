@@ -1,14 +1,16 @@
 // Joue une stratégie avec le même core que le jeu (tapis, file, animations comptées en ticks).
 import {
   act,
+  benchEmpty,
   createGame,
   readableSlot,
+  readAge,
   slotPrice,
   step,
   ticksFor,
   trapLoss,
 } from '../core/game.ts';
-import { DELIVERY, MAX_LAYER } from '../data/balance.ts';
+import { MAX_LAYER } from '../data/balance.ts';
 import { INPUT } from '../data/feel.ts';
 import { TICKS_PER_SECOND } from '../data/timing.ts';
 import { num, type Num } from '../core/numbers.ts';
@@ -40,7 +42,7 @@ export interface RunReport {
   readonly traps: number;
   /** Nombre de poupées qui atteignent chaque couche (position 0 = couche 1). */
   readonly reach: readonly number[];
-  readonly fullTicks: number;
+  /** Ticks où l'établi est vide : la main est libre et il ne reste aucune poupée fermée devant soi. */
   readonly waitTicks: number;
 }
 
@@ -56,7 +58,6 @@ export function runStrategy(strategy: Strategy, options: RunOptions): RunReport 
   let zero = 0;
   let treasures = 0;
   let traps = 0;
-  let fullTicks = 0;
   let waitTicks = 0;
   let lastKey = '';
   let decided = true;
@@ -73,14 +74,9 @@ export function runStrategy(strategy: Strategy, options: RunOptions): RunReport 
   // On joue jusqu'à `dolls` chaînes terminées, puis jusqu'à ce que le dernier gain soit crédité (appui retenu compris).
   // Le joueur simulé commence à lire quand l'étiquette apparaît (`readTick`) et appelle `act` après `decisionSeconds` :
   // pendant la fenêtre de lecture l'appui est retenu par le core, exactement comme en jeu. Il n'écourte jamais.
-  while (
-    chains < options.dolls ||
-    game.pending !== null ||
-    (game.phase.kind !== 'arriving' && game.phase.kind !== 'idle')
-  ) {
+  while (chains < options.dolls || game.pending !== null || game.phase.kind !== 'idle') {
     step(game);
-    if (game.queue.length >= DELIVERY.queueSize) fullTicks++;
-    if (game.phase.kind === 'idle') waitTicks++;
+    if (benchEmpty(game)) waitTicks++;
     const slot = chains >= options.dolls ? null : readableSlot(game);
     if (slot === null) continue;
     const key = `${slot.index}:${slot.doll.layer}`;
@@ -89,7 +85,7 @@ export function runStrategy(strategy: Strategy, options: RunOptions): RunReport 
       decided = false;
       reach[slot.doll.layer - 1]!++; // les couches atteintes se comptent à l'apparition de l'étiquette
     }
-    if (decided || game.tick - game.readTick < decisionTicks) continue;
+    if (decided || readAge(game) < decisionTicks) continue;
     decided = true;
     const action = strategy.decide(slot.doll);
     act(game, action);
@@ -116,7 +112,6 @@ export function runStrategy(strategy: Strategy, options: RunOptions): RunReport 
     treasures,
     traps,
     reach,
-    fullTicks,
     waitTicks,
   };
 }

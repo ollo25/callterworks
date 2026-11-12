@@ -1,21 +1,34 @@
-// Clavier -> commandes du jeu. Toute commande passe par une Command (vendre, ouvrir, loupe, peinture, achat 1 à 3, Grande).
+// Clavier -> commandes du jeu. Toute commande passe par une Command (règle d'or 8).
 import type { Command } from '../core/game.ts';
 import { KEYS } from '../data/controls.ts';
 
 const ACTION_BY_CODE = new Map<string, Command>();
 for (const code of KEYS.sell) ACTION_BY_CODE.set(code, 'sell');
 for (const code of KEYS.open) ACTION_BY_CODE.set(code, 'open');
+for (const code of KEYS.left) ACTION_BY_CODE.set(code, 'left');
+for (const code of KEYS.right) ACTION_BY_CODE.set(code, 'right');
+for (const code of KEYS.up) ACTION_BY_CODE.set(code, 'up');
+for (const code of KEYS.down) ACTION_BY_CODE.set(code, 'down');
+for (const code of KEYS.select) ACTION_BY_CODE.set(code, 'selectNext');
+for (const code of KEYS.grab) ACTION_BY_CODE.set(code, 'grabToggle');
+for (const code of KEYS.cancel) ACTION_BY_CODE.set(code, 'cancel');
 for (const code of KEYS.peek) ACTION_BY_CODE.set(code, 'peek');
 for (const code of KEYS.paint) ACTION_BY_CODE.set(code, 'paint');
 for (const code of KEYS.grande) ACTION_BY_CODE.set(code, 'buyGrande');
 KEYS.buy.forEach((code, i) => ACTION_BY_CODE.set(code, `buy${i + 1}` as Command));
 
+/** La commande d'une touche (Maj + Tab = poupée précédente), ou null si la touche ne fait rien. */
+export function commandForKey(code: string, shift: boolean): Command | null {
+  const command = ACTION_BY_CODE.get(code) ?? null;
+  return command === 'selectNext' && shift ? 'selectPrev' : command;
+}
+
 /** Écoute le clavier de `target` et appelle `dispatch` pour chaque commande. Renvoie la fonction qui retire l'écoute. */
 export function bindControls(target: Window, dispatch: (action: Command) => void): () => void {
   const onKeyDown = (event: KeyboardEvent): void => {
-    const action = ACTION_BY_CODE.get(event.code);
-    if (action === undefined || event.ctrlKey || event.altKey || event.metaKey) return;
-    event.preventDefault(); // Espace et flèches ne font pas défiler la page
+    const action = commandForKey(event.code, event.shiftKey);
+    if (action === null || event.ctrlKey || event.altKey || event.metaKey) return;
+    event.preventDefault(); // Espace, Tab et flèches ne font pas défiler la page ni changer le focus
     if (event.repeat) return; // une touche maintenue ne déclenche pas d'ouverture à l'aveugle
     dispatch(action);
   };

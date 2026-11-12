@@ -49,7 +49,7 @@
 
 .hud .inside {
   position: absolute;
-  top: 26%;
+  top: 11%;
   right: 24px;
   width: 340px;
   font-size: var(--fs-panel);
@@ -171,6 +171,7 @@
 }
 /* Points de note au-dessus de chaque poupée de la file (L2) et mot « tapis arrêté » à l'entrée du tapis (L4). */
 .hud .note-tag,
+.hud .counter-tag,
 .hud .belt-note {
   position: absolute;
   top: 0;
@@ -183,11 +184,13 @@
   font-size: var(--fs-arrival-note);
   letter-spacing: 0.08em;
 }
-.hud .belt-note {
+.hud .belt-note,
+.hud .counter-tag {
   padding: 3px 10px;
   font-size: var(--fs-arrival-belt);
 }
 .hud .note-tag.off,
+.hud .counter-tag.off,
 .hud .belt-note.off {
   display: none;
 }

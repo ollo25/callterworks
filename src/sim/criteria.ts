@@ -1,5 +1,5 @@
 // Critères « aucune stratégie unique ne domine » (fiche §6.4) : 7 conditions, chacune OK / ÉCHEC avec ses chiffres.
-import { MAX_LAYER, SIM_CRITERIA } from '../data/balance.ts';
+import { DELIVERY, MAX_LAYER, SIM_CRITERIA } from '../data/balance.ts';
 import { minutesPerTreasure, perMinute, type RunReport } from './run.ts';
 import { fixedNames, layerSensitiveNotes, noteOnlyNames, type OptimalEntry } from './strategies.ts';
 
@@ -124,9 +124,9 @@ export function checkCriteria(
   const idle = optimal.waitTicks / optimal.ticks;
   results.push({
     id: 7,
-    title: `Pas d'attente morte : socle vide ≤ ${SIM_CRITERIA.idleShareMax * 100} % du temps avec l'optimale`,
+    title: `7' Pas d'attente morte : établi vide (aucune poupée fermée devant soi) ≤ ${SIM_CRITERIA.idleShareMax * 100} % du temps avec l'optimale, jeu au socle, A = ${DELIVERY.intervalSeconds} s`,
     ok: idle <= SIM_CRITERIA.idleShareMax,
-    detail: `socle vide ${fmt(idle * 100, 1)} % du temps`,
+    detail: `établi vide ${fmt(idle * 100, 1)} % du temps`,
   });
 
   return results;

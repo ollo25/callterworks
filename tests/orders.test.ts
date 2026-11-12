@@ -5,6 +5,7 @@ import {
   buy,
   createGame,
   matchingOrder,
+  readableSlot,
   sellGain,
   step,
   ticksFor,
@@ -18,6 +19,7 @@ import { ORDERS } from '../src/data/balance.ts';
 import { ORDERS_ID, SHOP } from '../src/data/shop.ts';
 import { DURATIONS } from '../src/data/feel.ts';
 import { createFeelEvents, type FeelEvent } from '../src/render/feelEvents.ts';
+import { clearBench, deliverNext, putAtSocle } from './helpers.ts';
 
 const coins = (amount: number): Doll['content'] => ({ kind: 'coins', amount: num(amount) });
 
@@ -43,15 +45,14 @@ function withOrder(id: string, d: Doll, remaining = 10): Game {
   const game = createGame(1, { owned: ['carnet'] });
   game.orders.active = { order: order(id), remaining };
   const slot: Slot = { index: 0, doll: d };
-  game.phase = { kind: 'choice', slot };
-  game.readTick = game.tick - 100;
+  putAtSocle(game, slot);
   return game;
 }
 
 /** Pose la prochaine poupée sur le socle vide (comme le tapis) : un tick de logique. */
 function place(game: Game, d: Doll = doll(1, 1)): void {
-  game.phase = { kind: 'idle' };
-  game.queue = [{ index: 500 + game.orders.count + game.tick, doll: d }];
+  clearBench(game);
+  deliverNext(game, { index: 500 + game.orders.count + game.tick, doll: d });
   step(game);
 }
 
@@ -129,7 +130,7 @@ describe('carnet de commandes : règle du core', () => {
     expect(game.money.toNumber()).toBe(0);
     for (let i = 0; i < 400; i++) {
       step(game);
-      for (const slot of game.queue) {
+      for (const slot of [...game.belt.map((b) => b.slot), ...game.table.map((p) => p.slot)]) {
         expect(JSON.stringify(slot.doll)).toBe(JSON.stringify(drawDoll(1, slot.index)));
       }
     }
@@ -137,7 +138,7 @@ describe('carnet de commandes : règle du core', () => {
 
   it('Vendre devient Livrer : gain = arrondi(M × prix) en Decimal, commande remplie', () => {
     const game = withOrder('o2', doll(3, 4)); // Très belle de couche 3 : 56 pièces, × M (data/balance.ts)
-    const slot = game.phase.kind === 'choice' ? game.phase.slot : null;
+    const slot = readableSlot(game);
     expect(matchingOrder(game, slot!)?.id).toBe('o2');
     expect(salePrice(3, 4).toNumber()).toBe(56);
     const deliveredGain = Math.round(56 * order('o2').mult);
@@ -155,7 +156,7 @@ describe('carnet de commandes : règle du core', () => {
   it('une poupée qui ne correspond pas se vend à son prix, la commande reste', () => {
     for (const d of [doll(3, 2), doll(2, 5), doll(4, 5)]) {
       const game = withOrder('o2', d);
-      const slot = (game.phase as { slot: Slot }).slot;
+      const slot = readableSlot(game)!;
       expect(matchingOrder(game, slot)).toBeNull();
       act(game, 'sell');
       for (let i = 0; i < ticksFor(DURATIONS.sell); i++) step(game);
@@ -175,7 +176,7 @@ describe('carnet de commandes : règle du core', () => {
   it('commande dorée : il faut que la chaîne soit peinte ; la peinture est perdue après la livraison', () => {
     const game = withOrder('g2', doll(3, 4)); // × M de g2 (data/balance.ts)
     const goldenGain = Math.round(56 * order('g2').mult);
-    const slot = (game.phase as { slot: Slot }).slot;
+    const slot = readableSlot(game)!;
     expect(matchingOrder(game, slot)).toBeNull();
     expect(sellGain(game, slot).toNumber()).toBe(56);
     game.painted = true;

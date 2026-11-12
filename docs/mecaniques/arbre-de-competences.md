@@ -48,7 +48,7 @@ Fiches liées : [table-machine.md](table-machine.md) (devient la branche Atelier
 
 ### 2.2 L'espace de jeu (de gauche à droite = sens du flux)
 - **Tapis** (gauche) : il amène les poupées jusqu'au **socle**, au bout du tapis. Le socle est un lieu de jeu complet : on y ouvre, on y vend, la poupée intérieure y reste.
-- **Établi** (le **feutre**, l'espace principal, vu de trois quarts) : **placement libre**, aucun poste. Une poupée lâchée sur le feutre reste exactement où on l'a lâchée. Seules les **cibles** (comptoir, coins de garde, carte du client, vitrine, entrée de la machine) ont un **aimant doux** (rayon [RÉGLAGE]) qui aide à viser ; ailleurs, aucun aimant.
+- **Établi** (le **feutre**, l'espace principal, vu de trois quarts) : **placement libre**, aucun poste. Une poupée lâchée sur le feutre reste exactement où on l'a lâchée. Seules les **cibles** (socle, comptoir, coins de garde, carte du client, vitrine, entrée de la machine) ont un **aimant doux** (le socle ajouté le 2026-11-12 à l'étape 7 : lâchée dans son rayon, la poupée se pose en son centre ; refusée s'il est occupé) (rayon [RÉGLAGE]) qui aide à viser ; ailleurs, aucun aimant.
 - **Comptoir** : collé à droite du socle (le geste vendre depuis le socle est court, §2.3). **Outils** posés comme des objets (loupe, pinceau, dès qu'on les possède).
 - **Coins de garde** (zones dessinées au bord du feutre, nœuds M1, M2) ; **carte du client** (C1) ; **vitrine** (au fond, V1) ; **table-machine** (entre le tapis et l'établi, branche Atelier) ; **trophées** de la Grande (fiche la-grande §3).
 - **Coquilles** : après une chaîne, les moitiés ouvertes vont en pile sur le côté de l'établi (récompense visible, PC) ; au monde 2 elles deviennent une ressource (K1).

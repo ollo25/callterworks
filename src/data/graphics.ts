@@ -27,8 +27,8 @@ export const CAMERA = {
   fov: 40,
   near: 0.1,
   far: 100,
-  position: [-1.2, 7, 10],
-  target: [-1.2, 0, 0],
+  position: [-0.4, 7, 10],
+  target: [-0.4, 0, 0],
 } as const;
 
 /**

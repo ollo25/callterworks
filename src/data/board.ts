@@ -59,7 +59,7 @@ export const BELT_SLATS = {
   width: 0.1,
   height: 0.03,
   speed: 1.5,
-  noteX: -5.2,
+  noteX: -4.4,
   noteZ: 1.3,
 } as const;
 
@@ -130,4 +130,21 @@ export const TEXTURE_SIZES = {
   dollHeight: 512,
   ground: 1024,
   bump: 256,
+} as const;
+
+/**
+ * Tapis, bout visible : abscisse où une poupée arrivée attend derrière le socle (centre de la poupée) et écart entre deux
+ * poupées qui attendent. Établi : épaisseur du feutre (son dessus reste sous le dessus du socle) et du comptoir (dessus à
+ * hauteur du socle), anneau de sélection (rayon en hauteurs de poupée, épaisseur) et hauteur dont la poupée saisie est soulevée.
+ */
+export const WORKBENCH_LOOK = {
+  beltWait: { x: -2.0, spacing: 1.4 },
+  feltThickness: 0.16,
+  counterThickness: 0.2,
+  ring: { radius: 0.5, margin: 0.12, tube: 0.035, lift: 0.01 },
+  grabLift: 0.35,
+  /** Hauteur (au-dessus du dessus du socle) du plan où le curseur saisit la poupée : à mi-hauteur, elle reste sous le curseur. */
+  grabPlane: 0.7,
+  /** Lissage (par seconde) du déplacement d'une poupée posée vers sa place : elle glisse au lieu de sauter. */
+  settleRate: 22,
 } as const;

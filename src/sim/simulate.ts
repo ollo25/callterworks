@@ -4,6 +4,7 @@ import { contentOdds, drawDoll, trapFine } from '../core/doll.ts';
 import { MAX_LAYER, NOTES, SIM, SIM_DEMO, SIM_PROGRESS } from '../data/balance.ts';
 import { checkCriteria } from './criteria.ts';
 import {
+  arrivalLines,
   checkProgressCriteria,
   impressionLines,
   infoLines,
@@ -48,8 +49,7 @@ console.log(
     'pièges/poup'.padStart(12),
     'min/trésor'.padStart(11),
     's/poupée'.padStart(9),
-    'file pleine%'.padStart(13),
-    'attente%'.padStart(9),
+    'étab. vide%'.padStart(11),
   ].join(' '),
 );
 for (const [name, r] of Object.entries(reports)) {
@@ -66,8 +66,7 @@ for (const [name, r] of Object.entries(reports)) {
       (r.traps / r.dolls).toFixed(3).padStart(12),
       (r.treasures === 0 ? '—' : minutesPerTreasure(r).toFixed(1)).padStart(11),
       secondsPerDoll(r).toFixed(2).padStart(9),
-      pct(r.fullTicks / r.ticks).padStart(13),
-      pct(r.waitTicks / r.ticks).padStart(9),
+      pct(r.waitTicks / r.ticks).padStart(11),
     ].join(' '),
   );
   if (!r.chainTotal.eq(r.money)) {
@@ -147,6 +146,9 @@ console.log('');
 console.log('Pour information (sans seuil) :');
 for (const line of infoLines(suite)) console.log(`  ${line}`);
 for (const line of impressionLines(suite)) console.log(`  ${line}`);
+console.log('');
+console.log("Règle d'arrivée (A0, sans seuil) :");
+for (const line of arrivalLines(suite)) console.log(`  ${line}`);
 console.log('');
 console.log('Critères de progression :');
 let progressFailures = 0;

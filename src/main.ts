@@ -13,6 +13,9 @@ import {
 import { bindGameAudio } from './audio/gameAudio.ts';
 import { cueLog } from './audio/index.ts';
 import { bindControls } from './input/controls.ts';
+import { createPadPoller } from './input/gamepad.ts';
+import { createGestures } from './input/gestures.ts';
+import { enqueue } from './input/queue.ts';
 import { pace } from './platform/pacing.ts';
 import { TICKS_PER_SECOND } from './data/timing.ts';
 import { Vector3 } from 'three';
@@ -23,6 +26,10 @@ import type { FeelEvent } from './render/feelEvents.ts';
 import { createJuice, type Intensity } from './render/juice.ts';
 import { createScene } from './render/scene.ts';
 import { createStyleKit } from './render/styleKit.ts';
+import { feltAt, pickPlaced } from './render/workbench.ts';
+import { WORKBENCH_LOOK } from './data/board.ts';
+import { UI_HINT } from './data/ui.ts';
+import { COUNTER, SOCLE } from './data/workbench.ts';
 import { createHud, type ArrivalFrame } from './ui/hud.ts';
 
 const container = document.getElementById('app');
@@ -73,9 +80,34 @@ bindGameAudio((listener) => juice.subscribe(listener));
 // (core) qui décide de leur effet : joué, retenu, écourtant la phase ou ignoré (choix), ou achat / loupe.
 const requested: Command[] = [];
 const request = (action: Command): void => {
-  if (requested.length < MAX_QUEUED_ACTIONS) requested.push(action);
+  enqueue(requested, action, MAX_QUEUED_ACTIONS);
 };
 bindControls(window, request);
+const pollPad = createPadPoller(request);
+
+// Souris : clic = sélectionner, double-clic = ouvrir, maintenir et déplacer = déplacer (src/input/gestures.ts).
+const canvas = kit.renderer.domElement;
+canvas.style.touchAction = 'none';
+const viewRect = (): { left: number; top: number; width: number; height: number } => {
+  const r = canvas.getBoundingClientRect();
+  return { left: r.left, top: r.top, width: r.width, height: r.height };
+};
+const gestures = createGestures({
+  pick: (px, py) => pickPlaced(game, kit.camera, viewRect(), px, py),
+  toFelt: (px, py) => feltAt(kit.camera, viewRect(), px, py),
+  dispatch: request,
+});
+canvas.addEventListener('pointerdown', (e) => {
+  if (e.button !== 0) return;
+  e.preventDefault();
+  canvas.setPointerCapture(e.pointerId);
+  gestures.down(e.clientX, e.clientY, e.timeStamp);
+});
+canvas.addEventListener('pointermove', (e) => gestures.move(e.clientX, e.clientY));
+canvas.addEventListener('pointerup', (e) => {
+  if (e.button === 0) gestures.up();
+});
+canvas.addEventListener('pointercancel', () => gestures.abort());
 const hud = createHud(container, request, style);
 
 // Mode debug (/?debug) : expose les compteurs du rendu et la partie aux outils de mesure.
@@ -113,6 +145,20 @@ function arrivalFrame(): ArrivalFrame {
     queue: arrival.queue.map(at),
     approaching: arrival.approaching === null ? null : at(arrival.approaching),
     belt: ndcOf(kit.camera, arrival.beltEntrance, projected),
+    hint: ndcOf(
+      kit.camera,
+      {
+        x: SOCLE.x,
+        y: WORKBENCH_LOOK.counterThickness,
+        z: SOCLE.z + SOCLE.radius + UI_HINT.frontOffset,
+      },
+      projected,
+    ),
+    counter: ndcOf(
+      kit.camera,
+      { x: COUNTER.x, y: WORKBENCH_LOOK.counterThickness, z: COUNTER.z + COUNTER.depth / 2 },
+      projected,
+    ),
   };
 }
 
@@ -133,6 +179,7 @@ function frame(now: number): void {
   const pacing = pace(now, nextDue, minFrameInterval(), FRAME_INTERVAL_TOLERANCE_MS);
   nextDue = pacing.nextDue;
   if (!pacing.draw) return;
+  pollPad();
   advance(clock, (now - last) / 1000, () => {
     for (const command of requested.splice(0)) perform(game, command);
     step(game);

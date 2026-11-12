@@ -44,7 +44,16 @@ export const UI_LOCK = { barHeight: 8, border: 3 } as const;
  * Arrivée des poupées (fiche progression-15-min §R2.5) : notes au-dessus de la file et de la poupée en approche (taille
  * de police px, décalage vers le haut en px au-dessus de la tête), attente ancrée (px, ≥ 16) et mot « tapis arrêté » (px, ≥ 12).
  */
-export const UI_ARRIVAL = { noteFont: 16, noteLift: 10, waitLift: 40, beltFont: 14 } as const;
+export const UI_ARRIVAL = {
+  noteFont: 16,
+  noteLift: 10,
+  waitLift: 40,
+  beltFont: 14,
+  tags: 8,
+} as const;
+
+/** Étiquette d'aide sous la poupée du socle : masquée après `maxOpenings` ouvertures ; `frontOffset` = écart (unités de la scène) devant le bord du socle. */
+export const UI_HINT = { maxOpenings: 3, frontOffset: 0.5 } as const;
 
 /** Carte de commande : durée (s) du message « Livré » ou « Le client est parti » avant le retour de la carte. */
 export const UI_ORDER = {

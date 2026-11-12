@@ -13,13 +13,15 @@ import {
   type Content,
 } from '../core/doll.ts';
 import {
+  atSocle,
   canAfford,
+  closedAhead,
+  heldByFelt,
   canPaint,
   canPeek,
   forgone,
   grandeOffer,
   isGrande,
-  isRushable,
   isUnlocked,
   loupeMax,
   loupeRechargeDolls,
@@ -30,19 +32,16 @@ import {
   paintMax,
   peekedContent,
   readableSlot,
-  sellGain,
   slotKey,
-  slotPrice,
   ticksFor,
   unlockProgress,
   visibleShop,
-  type Action,
   type Command,
   type Game,
   type Slot,
 } from '../core/game.ts';
 import { formatNum, num, roundHalfUp } from '../core/numbers.ts';
-import { DELIVERY, LOUPE, MAX_LAYER, NOTES, PAINT } from '../data/balance.ts';
+import { LOUPE, MAX_LAYER, NOTES, PAINT } from '../data/balance.ts';
 import {
   DELIVERY_FX,
   DURATIONS,
@@ -62,6 +61,7 @@ import {
   UI_BAR,
   UI_BUBBLE,
   UI_FLOAT,
+  UI_HINT,
   UI_LOCK,
   UI_LOSS_SHAKE,
   UI_ORDER,
@@ -86,6 +86,10 @@ export interface ArrivalFrame {
   approaching: ArrivalLabel | null;
   /** Entrée du tapis, où le mot « tapis arrêté » se pose. */
   belt: { x: number; y: number };
+  /** Le comptoir, où l'étiquette « Comptoir : vendre ici » se pose. */
+  counter: { x: number; y: number };
+  /** Devant le socle, où l'étiquette d'aide « Double-clic ou Espace : ouvrir » se pose. */
+  hint: { x: number; y: number };
 }
 
 export interface Hud {
@@ -248,37 +252,20 @@ export function createHud(
   const wait = el('div', 'wait panel fade off');
   // Arrivée (L2 à L4) : points de note au-dessus de chaque poupée de la file et de celle en approche, mot « tapis arrêté ».
   const noteTags: HTMLElement[] = [];
-  for (let i = 0; i < DELIVERY.queueSize + 2; i++) {
+  for (let i = 0; i < UI_ARRIVAL.tags; i++) {
     const tag = el('div', 'note-tag panel off');
     noteTags.push(tag);
   }
-  const beltNote = el('div', 'belt-note panel off', TEXTS.queueFull);
+  const beltNote = el('div', 'belt-note panel off');
+  const counterTag = el('div', 'counter-tag panel', TEXTS.counterTag);
+  const hintTag = el('div', 'counter-tag panel off', TEXTS.openHint);
 
   const inside = el('div', 'inside panel fade off');
   const list = el('ul');
   const insideTitle = el('h2', undefined, TEXTS.inside);
   inside.append(insideTitle, list);
 
-  const queue = el('div', 'queue panel');
-  const queueText = el('div');
-  const bar = el('div', 'bar');
-  const fill = el('div', 'fill');
-  bar.append(fill);
-  const nextText = el('div');
-  queue.append(queueText, bar, nextText);
-
   const actions = el('div', 'actions');
-  const sellButton = el('button');
-  const openButton = el('button');
-  for (const [button, action] of [
-    [sellButton, 'sell'],
-    [openButton, 'open'],
-  ] as const) {
-    button.type = 'button';
-    button.tabIndex = -1; // jamais focalisé : Espace ne doit pas cliquer deux fois
-    button.addEventListener('mousedown', (e) => e.preventDefault());
-    button.addEventListener('click', () => onAction(action));
-  }
   // Loupe : bouton à gauche de « Vendre », caché tant qu'elle n'est pas achetée.
   const peekButton = el('button', 'peek');
   peekButton.type = 'button';
@@ -293,7 +280,7 @@ export function createHud(
   paintButton.style.display = 'none';
   paintButton.addEventListener('mousedown', (e) => e.preventDefault());
   paintButton.addEventListener('click', () => onAction('paint'));
-  actions.append(peekButton, sellButton, openButton, paintButton);
+  actions.append(peekButton, paintButton);
 
   // Carte de commande (sous le compteur) : cachée tant que le carnet n'est pas acheté.
   const order = el('div', 'order');
@@ -329,9 +316,10 @@ export function createHud(
     label,
     ...noteTags,
     beltNote,
+    counterTag,
+    hintTag,
     wait,
     inside,
-    queue,
     actions,
   );
 
@@ -421,7 +409,6 @@ export function createHud(
     flash: '',
     flashColor: -1,
   };
-  let buttonSignature = '';
   let shopSignature = '';
   let grandeSignature = '';
   let seenGrandeBought = 0;
@@ -453,6 +440,7 @@ export function createHud(
   /** Nombre d'achats déjà vus (une bulle d'aide à l'achat d'une nouveauté) et bulles déjà montrées. */
   let seenPurchases = 0;
   const tipped = { trap: false };
+  let seenRefusal = -1;
   let lastPhase: Game['phase'] | null = null;
   /** Ouverture dont les textes qui jaillissent (« +N », « Vide », « TRÉSOR ») ont déjà été lancés. */
   let floatsFor: Game['phase'] | null = null;
@@ -488,15 +476,22 @@ export function createHud(
    * Remplit l'étiquette et le panneau « Dedans » pour cette poupée (seulement si elle change). Poupée regardée à la
    * loupe (`seen`) : titre « Loupe : … », la ligne du contenu est encadrée et les autres sont barrées (jamais la couleur seule).
    */
-  function setInfo(slot: Slot, seen: Content | null, painted: boolean, matches: boolean): void {
-    const key = `${slotKey(slot)}|${seen === null ? '' : seen.kind}|${painted ? 1 : 0}|${matches ? 1 : 0}`;
+  function setInfo(
+    slot: Slot,
+    seen: Content | null,
+    painted: boolean,
+    matches: boolean,
+    held: boolean,
+  ): void {
+    const key = `${slotKey(slot)}|${seen === null ? '' : seen.kind}|${painted ? 1 : 0}|${matches ? 1 : 0}|${held ? 1 : 0}`;
     if (key === shown.slotKey) return;
     shown.slotKey = key;
     const { layer, note } = slot.doll;
     const marks =
       (seen === null ? '' : ` ${TEXTS.iconPeeked}`) +
       (painted ? ` [${TEXTS.paintBadge}]` : '') +
-      (matches ? ` ${TEXTS.orderMatch}` : '');
+      (matches ? ` ${TEXTS.orderMatch}` : '') +
+      (held ? ` — ${TEXTS.held}` : '');
     noteLine.textContent = `${NOTES[note - 1]!.name} ${noteDots(note)}${marks}`;
     const scale = slot.scale;
     insideTitle.textContent =
@@ -551,58 +546,6 @@ export function createHud(
         return item;
       }),
     );
-  }
-
-  /**
-   * Boutons (fiche §R2.1). `slot` = poupée lisible (fenêtre de lecture ou choix) : boutons normaux avec son prix ;
-   * `held` = appui retenu (bouton enfoncé, sous-titre « retenu »). Sans poupée lisible : « » plus vite » si
-   * un appui peut écourter la phase, sinon « … » grisé (queue du trésor, socle vide).
-   */
-  function setButtons(game: Game, slot: Slot | null, held: Action | null, rushable: boolean): void {
-    const price = slot === null ? '' : formatNum(slotPrice(slot));
-    const mode = slot !== null ? 'read' : rushable ? 'rush' : 'busy';
-    // Commande remplie par cette poupée : « Vendre » devient « Livrer » (prix de la commande, contour double).
-    const delivery = slot === null ? null : matchingOrder(game, slot);
-    const gain = slot === null || delivery === null ? price : formatNum(sellGain(game, slot));
-    const loses = game.painted && delivery === null;
-    const signature = `${mode}|${price}|${held ?? ''}|${gain}|${delivery === null ? '' : delivery.mult}|${loses ? 1 : 0}`;
-    if (signature === buttonSignature) return;
-    buttonSignature = signature;
-    if (mode === 'read') {
-      const sellSub =
-        held === 'sell'
-          ? TEXTS.held
-          : delivery !== null
-            ? `${TEXTS.deliverSub} ${times(delivery.mult)}`
-            : loses
-              ? TEXTS.paintLosesSub
-              : '';
-      sellButton.replaceChildren(
-        el(
-          'span',
-          undefined,
-          `[${TEXTS.keySell}] ${delivery === null ? TEXTS.sell : TEXTS.deliver} ${gain}`,
-        ),
-        el('span', 'sub', sellSub),
-      );
-      openButton.replaceChildren(
-        el('span', undefined, `[${TEXTS.keyOpen}] ${TEXTS.open}`),
-        el('span', 'sub', held === 'open' ? TEXTS.held : `${TEXTS.giveUp} ${price}`),
-      );
-    } else if (mode === 'rush') {
-      for (const button of [sellButton, openButton]) {
-        button.replaceChildren(el('span', undefined, TEXTS.rush), el('span', 'sub', TEXTS.rushSub));
-      }
-    } else {
-      for (const button of [sellButton, openButton]) {
-        button.replaceChildren(el('span', undefined, TEXTS.busy));
-      }
-    }
-    sellButton.classList.toggle('held', mode === 'read' && held === 'sell');
-    sellButton.classList.toggle('deliver', mode === 'read' && delivery !== null);
-    openButton.classList.toggle('held', mode === 'read' && held === 'open');
-    sellButton.disabled = mode === 'busy';
-    openButton.disabled = mode === 'busy';
   }
 
   interface FloatOptions {
@@ -1248,23 +1191,38 @@ export function createHud(
     // cachés dès que le choix est joué.
     const shownSlot = readableSlot(game);
     const matched = shownSlot === null ? null : matchingOrder(game, shownSlot);
-    if (shownSlot !== null) setInfo(shownSlot, peekedContent(game), game.painted, matched !== null);
+    if (shownSlot !== null) {
+      setInfo(
+        shownSlot,
+        peekedContent(game),
+        game.painted,
+        matched !== null,
+        game.pending !== null,
+      );
+    }
     setVisible(label, shownSlot !== null);
     setVisible(inside, shownSlot !== null);
 
-    // Socle vide : temps avant la prochaine poupée (le tapis tourne, la file est vide).
-    const interval = game.beltInterval;
-    const toBelt = interval - game.beltTicks;
-    if (phase.kind === 'idle') {
-      const text = `${TEXTS.nextIn} ${seconds(toBelt + ticksFor(DURATIONS.deliver))} ${TEXTS.secondsUnit}`;
+    // Établi vide : temps avant la prochaine poupée, ancré sur celle qui avance sur le tapis.
+    const coming = game.belt.find(
+      (b) => b.slot.index >= 0 && b.ticks < b.duration && b.glide === 0,
+    );
+    const waiting = phase.kind === 'idle' && game.table.length === 0 && coming !== undefined;
+    if (waiting) {
+      const text = `${TEXTS.nextIn} ${seconds(coming.duration - coming.ticks)} ${TEXTS.secondsUnit}`;
       if (text !== shown.wait) {
         shown.wait = text;
         wait.textContent = text;
       }
     }
-    setVisible(wait, phase.kind === 'idle');
+    setVisible(wait, waiting);
 
-    setButtons(game, shownSlot, game.pending, isRushable(phase));
+    // Ordre refusé : une ouverture ou une vente s'anime déjà.
+    if (game.lastRefusal !== null && game.lastRefusal.tick !== seenRefusal) {
+      seenRefusal = game.lastRefusal.tick;
+      spawnTip(TEXTS.oneHand, DURATIONS.tipBuy);
+    }
+
     stampPurchases(game);
     updateShop(game);
     updateGrande(game);
@@ -1285,23 +1243,22 @@ export function createHud(
       if (bought !== undefined) spawnTip(bought, DURATIONS.tipBuy);
     }
 
-    const full = game.queue.length >= DELIVERY.queueSize;
-    // « File pleine : tapis arrêté » s'affiche à l'entrée du tapis (L4), pas dans ce panneau.
-    beltNote.classList.toggle('off', !full);
-    const queueLabel = `${TEXTS.queue} ${Math.min(game.queue.length, DELIVERY.queueSize)}/${DELIVERY.queueSize}`;
-    if (queueLabel !== shown.queue) {
-      shown.queue = queueLabel;
-      queueText.textContent = queueLabel;
-    }
-    const nextLabel = full ? '' : `${TEXTS.nextShort} : ${seconds(toBelt)} ${TEXTS.secondsUnit}`;
-    if (nextLabel !== shown.next) {
-      shown.next = nextLabel;
-      nextText.textContent = nextLabel;
-    }
-    const width = Math.round((full ? 0 : game.beltTicks / interval) * UI_BAR.width);
-    if (width !== shown.fill) {
-      shown.fill = width;
-      fill.style.width = `${width}px`;
+    // Aide à l'ouverture : sous la poupée du socle, jusqu'à ce que le joueur ait ouvert quelques poupées.
+    const hintShown =
+      game.opens < UI_HINT.maxOpenings &&
+      game.phase.kind === 'idle' &&
+      game.table.some((p) => atSocle(p) && !p.emerging);
+    hintTag.classList.toggle('off', !hintShown);
+
+    // Une poupée fermée laissée sur le feutre retient la suivante : une information (texte et icône), pas une alarme.
+    const held = heldByFelt(game);
+    beltNote.classList.toggle('off', !held);
+    if (held) {
+      const text = `${TEXTS.holdIcon} ${TEXTS.holdNext} : ${closedAhead(game)} ${TEXTS.holdClosed}`;
+      if (text !== shown.next) {
+        shown.next = text;
+        beltNote.textContent = text;
+      }
     }
   }
 
@@ -1328,6 +1285,8 @@ export function createHud(
       placeAt(wait, frame.approaching.x, frame.approaching.y, UI_ARRIVAL.waitLift);
     }
     placeAt(beltNote, frame.belt.x, frame.belt.y, UI_ARRIVAL.noteLift);
+    placeAt(counterTag, frame.counter.x, frame.counter.y, UI_ARRIVAL.noteLift);
+    placeAt(hintTag, frame.hint.x, frame.hint.y, 0);
   }
 
   return {

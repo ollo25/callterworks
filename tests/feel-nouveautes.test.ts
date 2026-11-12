@@ -12,6 +12,7 @@ import {
   type Game,
 } from '../src/core/game.ts';
 import { num } from '../src/core/numbers.ts';
+import { putAtSocle } from './helpers.ts';
 import { DOLL_CUT, DOLL_PROFILE } from '../src/data/board.ts';
 import { DELIVERY_FX, PAINT_FX, PEEK_FX, PURCHASE_FX, TRAP_FX } from '../src/data/feel.ts';
 import { createFeelEvents, type FeelEvent } from '../src/render/feelEvents.ts';
@@ -37,6 +38,8 @@ function opening(content: Content, layer: number, painted = false): Game {
   game.phase = {
     kind: 'opening',
     slot: { index: 0, doll },
+    x: 0,
+    z: 0,
     elapsed: 0,
     duration: openingTimeline(content.kind).total,
     rushed: false,
@@ -111,11 +114,7 @@ describe('loupe : événement, translucidité, lentille', () => {
   it('peek est annoncé une fois, avec le contenu regardé, et pas avant l’appui', () => {
     const game = createGame(1);
     game.purchased.push('loupe');
-    game.phase = {
-      kind: 'choice',
-      slot: { index: 0, doll: { layer: 3, note: 2, content: coins(24) } },
-    };
-    game.readTick = -100;
+    putAtSocle(game, { index: 0, doll: { layer: 3, note: 2, content: coins(24) } });
     const detector = createFeelEvents();
     expect(detector.update(game, 0)).toEqual([]);
     expect(peek(game)).toBe(true);
@@ -144,6 +143,8 @@ describe('commande livrée, achat, peinture', () => {
     kind: 'selling',
     slot: { index: 0, doll: { layer: 3, note: 3, content: coins(10) } },
     gain: num(66),
+    x: 0,
+    z: 0,
     elapsed: 0,
     duration: ticksFor(0.4),
     rushed: false,

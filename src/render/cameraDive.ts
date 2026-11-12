@@ -3,16 +3,17 @@
 // Lit l'état du jeu, ne le modifie jamais. Réglages dans data/graphics.ts (CAMERA, CAMERA_DIVE).
 import type { PerspectiveCamera } from 'three';
 import { dollHeight } from '../core/doll.ts';
-import { openingTimeline, phaseTime, ticksFor, type Game } from '../core/game.ts';
+import { openingTimeline, phaseTime, targetPlaced, ticksFor, type Game } from '../core/game.ts';
 import { BOARD } from '../data/board.ts';
+import { SOCLE } from '../data/workbench.ts';
 import { CAMERA, CAMERA_DIVE } from '../data/graphics.ts';
 import { TICKS_PER_SECOND } from '../data/timing.ts';
 
 export interface CameraDive {
   /** Place la caméra pour l'image à dessiner (`alpha` = fraction de tick écoulée). */
   update(game: Game, alpha: number): void;
-  /** Place la caméra à une couche (réelle, ≥ 1) donnée ; sert aux mesures. */
-  setLayer(layer: number): void;
+  /** Place la caméra à une couche (réelle, ≥ 1) donnée, au socle ou à la place (cx, cz) ; sert aux mesures. */
+  setLayer(layer: number, cx?: number, cz?: number): void;
 }
 
 function clamp01(x: number): number {
@@ -34,52 +35,50 @@ export function createCameraDive(camera: PerspectiveCamera): CameraDive {
   let returnStart: number | null = null;
   let returnFrom = 1;
 
-  function setLayer(layer: number): void {
+  /** Place où la poupée se joue (le socle, ou sa place sur le feutre) : la caméra plonge vers elle. */
+  let at: { x: number; z: number } = { x: SOCLE.x, z: SOCLE.z };
+
+  function setLayer(layer: number, cx = at.x, cz = at.z): void {
     const k = CAMERA_DIVE.perLayer ** (layer - 1);
     // Centre de la poupée posée de cette couche : dessus du socle + demi-hauteur.
-    const cx = BOARD.pedestal.x;
     const cy = BOARD.pedestal.height + dollHeight(layer) / 2;
-    camera.position.set(cx + (px - cx) * k, cy + (py - cy) * k, 0 + (pz - 0) * k);
-    camera.lookAt(tx + (cx - tx) * (1 - k), ty + (cy - ty) * (1 - k), tz + (0 - tz) * (1 - k));
+    camera.position.set(cx + (px - cx) * k, cy + (py - cy) * k, cz + (pz - cz) * k);
+    camera.lookAt(tx + (cx - tx) * (1 - k), ty + (cy - ty) * (1 - k), tz + (cz - tz) * (1 - k));
   }
 
   function update(game: Game, alpha: number): void {
     const time = (game.tick + alpha) / TICKS_PER_SECOND;
     const phase = game.phase;
+    const target = targetPlaced(game);
     let layer = rest;
-    switch (phase.kind) {
-      case 'choice':
-        rest = layer = phase.slot.doll.layer;
-        returnStart = null;
-        break;
-      case 'selling':
-        rest = layer = phase.slot.doll.layer;
-        returnStart = null;
-        break;
-      case 'opening': {
-        const d = phase.slot.doll.layer;
-        rest = layer = d;
-        returnStart = null;
-        if (phase.slot.doll.content.kind === 'doll') {
-          // Dès le début de la révélation, la caméra avance vers la poupée intérieure (même progression que la phase).
-          const tl = openingTimeline('doll');
-          const u =
-            (phaseTime(phase, alpha) - tl.shake - tl.split) / ticksFor(CAMERA_DIVE.inSeconds);
-          layer = d + easeInOut(clamp01(u));
-        }
-        break;
+    if (phase.kind === 'selling') {
+      rest = layer = phase.slot.doll.layer;
+      at = { x: phase.x, z: phase.z };
+      returnStart = null;
+    } else if (phase.kind === 'opening') {
+      const d = phase.slot.doll.layer;
+      rest = layer = d;
+      at = { x: phase.x, z: phase.z };
+      returnStart = null;
+      if (phase.slot.doll.content.kind === 'doll') {
+        // Dès le début de la révélation, la caméra avance vers la poupée intérieure (même progression que la phase).
+        const tl = openingTimeline('doll');
+        const u = (phaseTime(phase, alpha) - tl.shake - tl.split) / ticksFor(CAMERA_DIVE.inSeconds);
+        layer = d + easeInOut(clamp01(u));
       }
-      case 'arriving':
-      case 'idle': {
-        // Livraison suivante ou socle vide : retour à la couche 1.
-        if (returnStart === null) {
-          returnStart = time;
-          returnFrom = rest;
-        }
-        const u = clamp01((time - returnStart) / CAMERA_DIVE.outSeconds);
-        layer = 1 + (returnFrom - 1) * (1 - easeInOut(u));
-        break;
+    } else if (target !== null) {
+      // Une poupée est posée : la caméra se tient à sa couche, vers sa place.
+      rest = layer = target.slot.doll.layer;
+      at = { x: target.x, z: target.z };
+      returnStart = null;
+    } else {
+      // Socle vide : retour à la couche 1.
+      if (returnStart === null) {
+        returnStart = time;
+        returnFrom = rest;
       }
+      const u = clamp01((time - returnStart) / CAMERA_DIVE.outSeconds);
+      layer = 1 + (returnFrom - 1) * (1 - easeInOut(u));
     }
     setLayer(layer);
   }

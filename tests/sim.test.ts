@@ -88,13 +88,13 @@ describe('simulateur', () => {
     expect(c4.openValue.toNumber()).toBeCloseTo(0.62 * w5 + 0.12 * 24.5, 8);
   });
 
-  it('la décision est comptée depuis l’apparition de l’étiquette : appui retenu pendant l’arrivée, joué au début du choix', () => {
-    // Poupée n° 0 : arrivée de 10 ticks (lisible dès le tick 0). Décision à 0,4 s (8 ticks) : retenue, jouée au tick 10,
-    // vente de 8 ticks => argent crédité au tick 18. Décision à 0,8 s (16 ticks) : exécutée au tick 16 => tick 24.
+  it('la décision est comptée depuis l’apparition de l’étiquette (la poupée se pose au tick 10)', () => {
+    // Poupée n° 0 : posée au tick 10 (lisible dès lors). Décision à 0,4 s (8 ticks) : jouée au tick 18,
+    // vente de 8 ticks => argent crédité au tick 26. Décision à 0,8 s (16 ticks) : jouée au tick 26 => tick 34.
     const held = runStrategy(STRATEGIES.vendre!, { seed: 7, dolls: 1, decisionSeconds: 0.4 });
     const direct = runStrategy(STRATEGIES.vendre!, { seed: 7, dolls: 1, decisionSeconds: 0.8 });
-    expect(held.ticks).toBe(18);
-    expect(direct.ticks).toBe(24);
+    expect(held.ticks).toBe(26);
+    expect(direct.ticks).toBe(34);
     const first = drawDoll(7, 0);
     for (const r of [held, direct]) {
       expect(r.money.eq(salePrice(first.layer, first.note))).toBe(true);

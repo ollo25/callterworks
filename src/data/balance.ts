@@ -45,16 +45,17 @@ export const COINS_RANGE = { min: 0.4, max: 0.8 } as const;
 export const TREASURE_RANGE = { min: 1.4, max: 2.3 } as const;
 
 /**
- * Tapis de livraison : une poupée toutes les `intervalSeconds`, dans une file de `queueSize` places.
- * `instantWhenEmpty` : option de MESURE du simulateur (fiche progression-15-min §3.2) : si le socle et la file sont
- * vides, la poupée suivante est livrée tout de suite. Jamais activée en jeu (défaut faux).
+ * Arrivée des poupées (fiche arbre-de-competences.md §2.4, étape 7). Une poupée part du début du tapis quand il reste au
+ * plus `maxClosedAhead` poupées fermées devant soi (socle, feutre, tapis ; la Grande ne compte pas) ET qu'il s'est écoulé
+ * au moins `intervalSeconds` (= A) depuis le départ précédent. Elle met A secondes à venir. Si le socle est occupé, elle
+ * s'arrête derrière lui et glisse dessus en `glideSeconds` (= g) dès qu'il se libère. « Tapis rapide » (boutique) abaisse A.
+ * Début de partie : aucune poupée en réserve ; la 1re est posée au bout de DURATIONS.startDeliver.
  */
 export const DELIVERY: {
   readonly intervalSeconds: number;
-  readonly queueSize: number;
-  readonly startQueue: number;
-  readonly instantWhenEmpty: boolean;
-} = { intervalSeconds: 3.6, queueSize: 3, startQueue: 0, instantWhenEmpty: false };
+  readonly glideSeconds: number;
+  readonly maxClosedAhead: number;
+} = { intervalSeconds: 4.0, glideSeconds: 0.3, maxClosedAhead: 1 };
 
 /**
  * Loupe (fiche loupe.md) : charges au départ, maximum, poupées posées entre deux recharges, et dernière couche où l'on
@@ -127,6 +128,8 @@ export const SIM = { dolls: 10000, seed: 20261107, decisionSeconds: 0.8 } as con
  */
 export const SIM_PROGRESS = {
   minutes: 15,
+  /** Critère A1 : place du feutre où le marteleur déplace chaque poupée avant de l'ouvrir. */
+  moveAllSpot: { x: 0.5, z: 1.8 },
   seeds: 20,
   m1Seeds: 100,
   reflechieSalt: 0x726566,
@@ -208,11 +211,8 @@ export const PROGRESS_CRITERIA = {
   /** P3b : plus long écart entre deux achats (s) : pose (médiane), lent (pire graine). */
   buyGapPoseSeconds: 150,
   buyGapLentSeconds: 210,
-  /**
-   * P4a' (progression-15-min §R2.6) : après Tapis rapide, presse + optimale+ : socle vide ≤ plancher + cette marge, où le
-   * plancher = max(0 ; 1 − s_jeu / intervalle du tapis). Le marteleur (P4b) est imprimé sans seuil.
-   */
-  presseExcessMax: 0.03,
+  /** A1 (arbre §10) : écart relatif maximal des poupées posées entre le marteleur qui déplace tout et celui qui joue au socle. */
+  a1Gap: 0.02,
   /**
    * G1 (la-grande.md §7, calcul statique) : valeur de la Grande ouverte et jouée au mieux / prix payé dans [min ; max] ;
    * valeur de la Grande ouverte à l'aveugle / prix payé ≤ blindMax. G2 : 1re Grande achetée avant ce temps (s), `pose`, pire graine.

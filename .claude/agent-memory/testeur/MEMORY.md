@@ -13,3 +13,7 @@
 - GIF par cas : enregistrer tout le parcours (ouvrir à chaque 'choice' via setInterval en page, journal Date.now() des phases), puis découper la fenêtre autour d'un repère (choice du contenu voulu) ; Pillow 128 couleurs 20 i/s ≈ 5 s = 3-6 Mo.
 - Piège : ne pas enchaîner deux fois la même mesure dans une boucle (timeout 120 s) ; lancer les mesures longues en une fois par commande.
 - Build de prod (vite preview) : pas d'import('/src/...') ; money Decimal = `new g.money.constructor(1e9)`. Poser la Grande : ?debug, g.money énorme, g.dollsPlaced=185, touche KeyG, bot qui ouvre tout (la poupée en cours passe d'abord). GIF 5 s : 1280x720, 15 i/s, quantize(96) = 5,5 Mo (20 i/s/128 = 9,4 Mo, trop).
+- Étape 7 (établi) : le HUD (cartes de boutique, x ≥ 996 px) recouvre le coin bas-droit du feutre (x ≥ 2,1, z ≥ 1,6) : tester le feutre avec elementFromPoint avant de viser (poupée à (3,2) intouchable). Choisir (3,1).
+- Souris Playwright : down + move (sleep 8 ms) + up ; `game.selected` reste sur la dernière poupée saisie : cliquer le socle avant une touche si on veut viser le socle. Bot clavier : ≥ 3 ticks entre deux séquences (la file 8 appuis perd les Entrée).
+- `taskkill //IM chrome.exe` refusé (tue le Chrome de l'utilisateur) : ne jamais le tenter ; les scripts ferment leur navigateur.
+- Latence : journal performance.now() des pointerdown/keydown + rAF qui note le changement de game.phase.kind ; écart = durée du geste. GIF 2 gestes+ouverture : capture jpeg parallèle 24 i/s, Pillow 15 i/s/96 couleurs = 5,7 Mo (12 i/s/64 = 4,3 Mo).

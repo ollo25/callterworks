@@ -14,6 +14,7 @@ import {
 } from '../src/core/doll.ts';
 import { createRng, deriveSeed } from '../src/core/rng.ts';
 import { CONTENT_ODDS, MAX_LAYER, NOTES } from '../src/data/balance.ts';
+import { DOLL_HEIGHT } from '../src/data/feel.ts';
 
 // Table de prix (facteurs 0,1 / 0,2 / 1,3 / 2,2 / 5, équilibrage du 2026-11-08) : lignes = couches 1 à 5, colonnes = notes 1 à 5.
 const PRICE_TABLE = [
@@ -76,10 +77,14 @@ describe('prix de vente', () => {
     expect(NOTES.reduce((s, n) => s + n.weight, 0)).toBeCloseTo(1, 10);
   });
 
-  it('la hauteur affichée suit 1,6 × 0,85^(couche − 1)', () => {
-    expect(dollHeight(1)).toBeCloseTo(1.6, 10);
-    expect(dollHeight(2)).toBeCloseTo(1.36, 10);
-    expect(dollHeight(5)).toBeCloseTo(0.8352, 3);
+  it('la hauteur affichée suit first × shrink^(couche − 1) (data/feel.ts)', () => {
+    for (let layer = 1; layer <= 5; layer++) {
+      expect(dollHeight(layer)).toBeCloseTo(
+        DOLL_HEIGHT.first * DOLL_HEIGHT.shrink ** (layer - 1),
+        10,
+      );
+    }
+    expect(dollHeight(2)).toBeLessThan(dollHeight(1));
   });
 });
 

@@ -11,6 +11,7 @@ import {
   type Slot,
 } from '../src/core/game.ts';
 import { num } from '../src/core/numbers.ts';
+import { putAtSocle } from './helpers.ts';
 import { NOTES, TRAP } from '../src/data/balance.ts';
 import { SHOP } from '../src/data/shop.ts';
 
@@ -28,8 +29,7 @@ function openIt(d: Doll, options: { painted?: boolean; money?: number } = {}): G
   const game = createGame(1, { owned: options.painted === true ? ['peinture-doree'] : [] });
   game.money = num(options.money ?? 1000);
   const slot: Slot = { index: 0, doll: d };
-  game.phase = { kind: 'choice', slot };
-  game.readTick = game.tick - 100;
+  putAtSocle(game, slot);
   if (options.painted === true) paint(game);
   act(game, 'open');
   const phase = game.phase;
@@ -87,11 +87,12 @@ describe('forgone : ce qu’on a laissé en vente', () => {
     const game = createGame(1);
     expect(forgone({ kind: 'idle' })).toBeNull();
     const slot: Slot = { index: 0, doll: doll(1, 3, coins(5)) };
-    expect(forgone({ kind: 'choice', slot })).toBeNull();
     expect(
       forgone({
         kind: 'selling',
         slot,
+        x: 0,
+        z: 0,
         gain: num(10),
         elapsed: 0,
         duration: 8,

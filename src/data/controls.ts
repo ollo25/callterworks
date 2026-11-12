@@ -1,9 +1,21 @@
 // Touches associées aux actions (valeurs de KeyboardEvent.code). Données pures.
-// Manette (plus tard) : A = ouvrir, X = vendre. Loupe : L ; peinture dorée : P ; boutique : touches 1, 2, 3 (les 3 articles montrés) ; la Grande : G.
+// Manette : table PAD dans data/workbench.ts (A ouvrir, X vendre, B annuler, LB / RB sélection, gâchette droite saisir,
+// croix ↑ loupe, croix ↓ peinture, croix → Grande). Boutique : touches 1, 2, 3 (les 3 articles montrés).
 
 export const KEYS = {
-  sell: ['KeyV', 'ArrowLeft'],
-  open: ['Space', 'KeyO', 'ArrowRight'],
+  sell: ['KeyV'],
+  open: ['Space', 'KeyO'],
+  /** Flèches : vendre (←) et ouvrir (→) ; en mode saisie, déplacer la poupée d'un pas (le core décide). */
+  left: ['ArrowLeft'],
+  right: ['ArrowRight'],
+  up: ['ArrowUp'],
+  down: ['ArrowDown'],
+  /** Tab : poupée suivante ; Maj + Tab : précédente. */
+  select: ['Tab'],
+  /** Entrée : saisit la poupée sélectionnée, puis la pose. */
+  grab: ['Enter', 'NumpadEnter'],
+  /** Échap : annule le déplacement en cours. */
+  cancel: ['Escape'],
   peek: ['KeyL'],
   paint: ['KeyP'],
   /** Dans l'ordre : article 1, 2, 3 de la boutique. */

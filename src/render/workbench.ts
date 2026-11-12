@@ -1,0 +1,96 @@
+// L'établi vu par la souris : projection du curseur sur le feutre et choix de la poupée sous le curseur.
+// Lit l'état et la caméra, ne modifie rien. Les formes viennent de data/board.ts, data/graphics.ts et data/workbench.ts.
+import { Vector3, type PerspectiveCamera } from 'three';
+import { dollHeight } from '../core/doll.ts';
+import { isGrande, type Game } from '../core/game.ts';
+import { BOARD, DOLL_PROFILE, WORKBENCH_LOOK } from '../data/board.ts';
+import { GRANDE_VISUAL } from '../data/graphics.ts';
+
+/** Zone d'affichage de la scène dans la page (pixels). */
+export interface ViewRect {
+  readonly left: number;
+  readonly top: number;
+  readonly width: number;
+  readonly height: number;
+}
+
+const ground = BOARD.pedestal.height;
+/** Plan horizontal que le curseur vise (à mi-hauteur d'une poupée). */
+const grabY = ground + WORKBENCH_LOOK.grabPlane;
+/** Rayon maximal du profil de la poupée, en hauteur de poupée. */
+const MAX_RADIUS = Math.max(...DOLL_PROFILE.map(([r]) => r));
+const tmp = new Vector3();
+const tmp2 = new Vector3();
+
+function ndcOfPixel(rect: ViewRect, px: number, py: number): [number, number] {
+  return [((px - rect.left) / rect.width) * 2 - 1, 1 - ((py - rect.top) / rect.height) * 2];
+}
+
+/** Le point du feutre (plan du dessus du socle) que le curseur vise, ou null s'il vise au-dessus de l'horizon. */
+export function feltAt(
+  camera: PerspectiveCamera,
+  rect: ViewRect,
+  px: number,
+  py: number,
+): { x: number; z: number } | null {
+  camera.updateMatrixWorld();
+  const [nx, ny] = ndcOfPixel(rect, px, py);
+  tmp.set(nx, ny, 0.5).unproject(camera);
+  const origin = camera.position;
+  const dy = tmp.y - origin.y;
+  if (dy >= 0) return null;
+  const k = (grabY - origin.y) / dy;
+  return { x: origin.x + (tmp.x - origin.x) * k, z: origin.z + (tmp.z - origin.z) * k };
+}
+
+/** Pixels d'un point de la scène. */
+function toPixel(
+  camera: PerspectiveCamera,
+  rect: ViewRect,
+  x: number,
+  y: number,
+  z: number,
+): { px: number; py: number } {
+  tmp2.set(x, y, z).project(camera);
+  return {
+    px: rect.left + (tmp2.x * 0.5 + 0.5) * rect.width,
+    py: rect.top + (0.5 - tmp2.y * 0.5) * rect.height,
+  };
+}
+
+/**
+ * La poupée posée sous le curseur : le rectangle qu'elle occupe à l'écran (pied, tête, largeur du ventre). Si plusieurs se
+ * recouvrent, la plus proche de la caméra l'emporte. Une poupée qui sort de sa chaîne se vise aussi (un double-clic devient un appui retenu), mais ne se saisit pas.
+ */
+export function pickPlaced(
+  game: Game,
+  camera: PerspectiveCamera,
+  rect: ViewRect,
+  px: number,
+  py: number,
+): { id: number; x: number; z: number } | null {
+  camera.updateMatrixWorld();
+  let best: { id: number; x: number; z: number } | null = null;
+  for (const placed of game.table) {
+    const height =
+      dollHeight(placed.slot.doll.layer) * (isGrande(placed.slot) ? GRANDE_VISUAL.scale : 1);
+    const foot = toPixel(camera, rect, placed.x, ground, placed.z);
+    const head = toPixel(camera, rect, placed.x, ground + height, placed.z);
+    const side = toPixel(
+      camera,
+      rect,
+      placed.x + MAX_RADIUS * height,
+      ground + height * 0.3,
+      placed.z,
+    );
+    const halfWidth = Math.abs(side.px - foot.px);
+    const inside =
+      px >= foot.px - halfWidth &&
+      px <= foot.px + halfWidth &&
+      py >= Math.min(foot.py, head.py) &&
+      py <= Math.max(foot.py, head.py);
+    if (!inside) continue;
+    if (best === null || placed.z >= best.z) best = { id: placed.id, x: placed.x, z: placed.z };
+  }
+  return best;
+}

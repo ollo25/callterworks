@@ -75,7 +75,13 @@ export const AMPLITUDES = {
 } as const;
 
 /** Taille des poupées : hauteur de la couche 1 et facteur par couche (hauteur = first × shrink^(d−1)). */
-export const DOLL_HEIGHT = { first: 1.6, shrink: 0.85 } as const;
+/**
+ * Refus « une main à la fois » : la poupée visée frémit (secousse horizontale amortie) ; durée (s), amplitude (unités de la
+ * scène) et nombre d'oscillations par seconde.
+ */
+export const REFUSAL_FX = { seconds: 0.35, amplitude: 0.12, hz: 14 } as const;
+
+export const DOLL_HEIGHT = { first: 1.8, shrink: 0.85 } as const;
 
 /**
  * Appuis pendant les animations (fiche §R2.1) : délai de lecture minimal après l'apparition de la poupée lisible (s),

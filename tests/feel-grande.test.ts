@@ -32,6 +32,8 @@ function openingGrande(content: Content): Game {
   game.phase = {
     kind: 'opening',
     slot,
+    x: 0,
+    z: 0,
     elapsed: 0,
     duration: openingTimeline(content.kind).total,
     rushed: false,
@@ -144,6 +146,8 @@ describe('la Grande : événements', () => {
     game.phase = {
       kind: 'opening',
       slot: { index: 0, doll: { layer: 1, note: 3, content } },
+      x: 0,
+      z: 0,
       elapsed: 0,
       duration: openingTimeline('coins').total,
       rushed: false,
@@ -166,7 +170,7 @@ describe('la Grande : événements', () => {
     const outer: Doll = { layer: 1, note: 3, content: coins(600) };
     const slot: Slot = { index: -1, doll: outer, scale: num(K), outerPrice: num(2500) };
     game.grande.bought = 1;
-    game.phase = { kind: 'arriving', slot, elapsed: 0, duration: 12 };
+    game.belt.unshift({ slot, duration: 0, ticks: 0, waited: true, glide: 12, glideTotal: 12 });
     const detector = createFeelEvents();
     const lands: number[] = [];
     for (let i = 0; i < 20; i++) {

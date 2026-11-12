@@ -21,6 +21,7 @@ import {
   grandeOffer,
   isGrande,
   isUnlocked,
+  kindOf,
   matchingOrder,
   perform,
   readableSlot,
@@ -33,19 +34,16 @@ import {
   type Slot,
 } from '../src/core/game.ts';
 import { num, roundHalfUp } from '../src/core/numbers.ts';
-import { DELIVERY } from '../src/data/balance.ts';
 import { GRANDE, SHOP } from '../src/data/shop.ts';
+import { GUARD, run } from './helpers.ts';
 
-const kind = (game: Game): Game['phase']['kind'] => game.phase.kind;
-
-function run(game: Game, ticks: number): void {
-  for (let i = 0; i < ticks; i++) step(game);
-}
+const kind = kindOf;
 
 /** Avance jusqu'à ce que la phase soit `wanted` (garde-fou : 5 000 ticks). */
-function runUntil(game: Game, wanted: Game['phase']['kind']): void {
+function runUntil(game: Game, wanted: ReturnType<typeof kindOf>): void {
   for (let guard = 0; guard < 5000 && kind(game) !== wanted; guard++) step(game);
   expect(kind(game)).toBe(wanted);
+  if (wanted === 'choice') run(game, GUARD); // la poupée est lisible depuis assez longtemps
 }
 
 /** Partie dont la Grande n° 1 est offerte et payable. */
@@ -192,13 +190,13 @@ describe('la Grande : prix et verrou', () => {
 });
 
 describe('la Grande : chaîne et prix', () => {
-  it('achat : en tête de la file (même pleine), numéro −n, prix payé en `outerPrice`, couche 1 = Belle', () => {
+  it('achat : en tête du tapis (même avec des poupées qui attendent), numéro −n, prix payé en `outerPrice`, couche 1 = Belle', () => {
     const game = rich();
-    run(game, ticksFor(DELIVERY.intervalSeconds) * (DELIVERY.queueSize + 2));
-    expect(game.queue.length).toBe(DELIVERY.queueSize);
+    run(game, ticksFor(10)); // une poupée au socle, la suivante attend derrière
+    const waiting = game.belt.length;
     expect(buyGrande(game)).toBe(true);
-    expect(game.queue.length).toBe(DELIVERY.queueSize + 1);
-    const slot = game.queue[0]!;
+    expect(game.belt.length).toBe(waiting + 1);
+    const slot = game.belt[0]!.slot;
     expect(slot.index).toBe(-1);
     expect(isGrande(slot)).toBe(true);
     expect(slot.outerPrice!.toNumber()).toBe(GRANDE.firstPrice);
@@ -219,8 +217,9 @@ describe('la Grande : chaîne et prix', () => {
         step(game);
         if (withGrande && t === 100) buyGrande(game);
         if (kind(game) === 'choice') act(game, 'sell');
-        for (const slot of game.queue) note(slot);
-        if (game.phase.kind !== 'idle' && game.phase.kind !== 'choice') note(game.phase.slot);
+        for (const b of game.belt) note(b.slot);
+        for (const p of game.table) note(p.slot);
+        if (game.phase.kind !== 'idle') note(game.phase.slot);
       }
       return dolls;
     };
@@ -276,13 +275,12 @@ describe('la Grande : chaîne et prix', () => {
     const game = rich();
     buyGrande(game);
     expect(game.money.toNumber()).toBe(0);
-    game.phase = { kind: 'idle' };
     runUntil(game, 'choice');
     const slot = readableSlot(game)!;
     expect(slot.index).toBe(-1);
     expect(slotPrice(slot).toNumber()).toBe(GRANDE.firstPrice);
     act(game, 'sell');
-    runUntil(game, 'idle');
+    run(game, 20);
     expect(game.money.toNumber()).toBe(GRANDE.firstPrice);
     expect(game.money.gte(0)).toBe(true);
   });
@@ -290,7 +288,7 @@ describe('la Grande : chaîne et prix', () => {
   it('jamais « Livrer » : une commande qui irait à la poupée ne la prend pas', () => {
     const game = rich();
     buyGrande(game);
-    const slot = game.queue[0]!;
+    const slot = game.belt[0]!.slot;
     const doll = slot.doll;
     game.orders.active = {
       order: {
@@ -319,8 +317,7 @@ describe('la Grande : chaîne et prix', () => {
       content: { kind: 'coins', amount: scaleAmount(num(10), scale) },
     };
     const outer: Doll = { layer: 1, note: 3, content: { kind: 'doll', doll: inner } };
-    game.queue[0] = { ...game.queue[0]!, doll: outer };
-    game.phase = { kind: 'idle' };
+    game.belt[0] = { ...game.belt[0]!, slot: { ...game.belt[0]!.slot, doll: outer } };
     runUntil(game, 'choice');
     act(game, 'open');
     for (let guard = 0; guard < 500; guard++) {
@@ -342,8 +339,10 @@ describe('la Grande : chaîne et prix', () => {
   it('ouvrir la Grande et finir sous le prix payé : « renoncé » = prix payé', () => {
     const game = rich();
     buyGrande(game);
-    game.queue[0] = { ...game.queue[0]!, doll: { layer: 1, note: 3, content: { kind: 'empty' } } };
-    game.phase = { kind: 'idle' };
+    game.belt[0] = {
+      ...game.belt[0]!,
+      slot: { ...game.belt[0]!.slot, doll: { layer: 1, note: 3, content: { kind: 'empty' } } },
+    };
     runUntil(game, 'choice');
     act(game, 'open');
     for (let guard = 0; guard < 200 && kind(game) !== 'opening'; guard++) step(game);
@@ -354,9 +353,8 @@ describe('la Grande : chaîne et prix', () => {
     const game = rich();
     const before = game.dollsPlaced;
     buyGrande(game);
-    game.phase = { kind: 'idle' };
-    run(game, 1);
+    runUntil(game, 'choice');
     expect(game.dollsPlaced).toBe(before + 1);
-    expect(game.queue.every((s) => s.index >= 0)).toBe(true);
+    expect(game.belt.every((b) => b.slot.index >= 0)).toBe(true);
   });
 });

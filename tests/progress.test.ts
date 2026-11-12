@@ -10,7 +10,16 @@ import {
   trapFine,
   treasureBounds,
 } from '../src/core/doll.ts';
-import { act, createGame, grandeOffer, step, ticksFor, type Slot } from '../src/core/game.ts';
+import {
+  act,
+  createGame,
+  grandeOffer,
+  kindOf,
+  readAge,
+  step,
+  ticksFor,
+  type Slot,
+} from '../src/core/game.ts';
 import { num } from '../src/core/numbers.ts';
 import { INPUT } from '../src/data/feel.ts';
 import { orderOf } from '../src/core/orders.ts';
@@ -24,10 +33,8 @@ import {
 } from '../src/data/balance.ts';
 import {
   buyTick,
-  expectedBetween,
   expectedValueAfterPeek,
   grandeReserve,
-  idleShareBetween,
   runProgress,
   runSeeds,
   valueNow,
@@ -42,7 +49,8 @@ import {
   median,
   orderChoiceCells,
   paintVariantGap,
-  pressureAfterTapis,
+  checkA1,
+  A1_MOVED,
   runPaintVariants,
   worst,
   type Suite,
@@ -182,24 +190,39 @@ describe('mode progression', () => {
     expect(PLAYER_PROFILES.marteleur.pressSeconds).toBe(0.15);
     expect(hammer.peeks).toBe(0);
     const pressed = runProgress({ seed: SEED, profile: 'presse', policy: 'optimale+' });
-    expect(idleShareBetween(pressed, 0, pressed.ticks)).toBeGreaterThan(
-      idleShareBetween(pose, 0, pose.ticks),
-    );
+    // Le joueur pressé joue plus vite : il passe moins de temps avec une poupée qui attend derrière le socle.
+    expect(pressed.behindTicks).toBeLessThan(pose.behindTicks);
   });
 
-  it('livraison immédiate (option de mesure) : plus aucune attente de socle vide', () => {
-    const instant = runProgress({
+  it('A0 : règle d’arrivée tenue pendant une partie complète (au plus 1 poupée fermée avant un départ, écart ≥ A)', () => {
+    for (const profile of ['pose', 'presse', 'marteleur'] as const) {
+      const r = runProgress({
+        seed: SEED,
+        profile,
+        policy: profile === 'marteleur' ? 'ouvrir' : 'optimale+',
+        minutes: 5,
+      });
+      expect(r.departs).toBeGreaterThan(50);
+      expect(r.maxClosedAhead).toBeLessThanOrEqual(1);
+      expect(r.earlyDeparts).toBe(0);
+      expect(r.minDepartGap).toBeGreaterThanOrEqual(ticksFor(3.3)); // A, abaissé par Tapis rapide au plus à 3,3 s
+    }
+  });
+
+  it('A1 : le marteleur qui déplace chaque poupée sur le feutre pose autant de poupées (± 2 %)', () => {
+    const base = runProgress({ seed: SEED, profile: 'marteleur', policy: 'ouvrir', minutes: 3 });
+    const moved = runProgress({
       seed: SEED,
-      profile: 'presse',
-      policy: 'optimale+',
-      instantWhenEmpty: true,
+      profile: 'marteleur',
+      policy: 'ouvrir',
+      minutes: 3,
+      moveAll: true,
     });
-    expect(instant.longestIdle).toBe(0);
-    const normal = runProgress({ seed: SEED, profile: 'presse', policy: 'optimale+' });
-    // En pièces espérées : le tirage de la Grande (±50 000 sur une graine) ne doit pas décider d'un test sur le tapis.
-    expect(expectedBetween(instant, 0, instant.ticks)).toBeGreaterThan(
-      expectedBetween(normal, 0, normal.ticks),
-    );
+    expect(base.dollsPlaced).toBeGreaterThan(30);
+    expect(moved.dollsPlaced / base.dollsPlaced).toBeGreaterThan(0.98);
+    expect(moved.dollsPlaced / base.dollsPlaced).toBeLessThan(1.02);
+    expect(typeof checkA1).toBe('function');
+    expect(A1_MOVED).toBe('marteleur déplace');
   });
 
   it('les pièces gagnées comptent les amendes en négatif et les achats ne les diminuent pas', () => {
@@ -493,15 +516,6 @@ describe('verrous et Grande dans le simulateur (progression-15-min §R2.8, la-gr
     expect(pose.nextGrandePrice.toNumber()).toBe(grandePrice(pose.grandeBought + 1).toNumber());
   });
 
-  it('P4a’ : plancher = max(0 ; 1 − s_jeu / intervalle), excès = socle vide − plancher', () => {
-    const p = pressureAfterTapis(
-      runProgress({ seed: SEED, profile: 'presse', policy: 'optimale+' }),
-    );
-    expect(p.floor).toBeCloseTo(Math.max(0, 1 - p.gameSeconds / 3.3), 10);
-    expect(p.excess).toBeCloseTo(p.idle - p.floor, 10);
-    expect(p.gameSeconds).toBeGreaterThan(1);
-  });
-
   it('G1 statique : optimale / prix ≈ 1,147 et aveugle / prix ≈ 0,494 (fiche la-grande.md §4)', () => {
     const optimal = optimalTable()[0]![GRANDE.outerNote - 1]!.openValue;
     expect(optimal.div(GRANDE.innerDivisor).toNumber()).toBeCloseTo(1.147, 2);
@@ -635,9 +649,9 @@ describe('pièces espérées et réserve pour la Grande (progression-15-min §R3
   describe('réserve : un pot et une charge gardés pour la Grande', () => {
     const readingGame = (): ReturnType<typeof createGame> => {
       const game = createGame(SEED, { owned: [LOUPE_ID, PAINT_ID] });
-      for (let i = 0; i < 400 && game.phase.kind !== 'choice'; i++) step(game);
-      while (game.tick - game.readTick < ticksFor(INPUT.minReadSeconds)) step(game);
-      expect(game.phase.kind).toBe('choice');
+      for (let i = 0; i < 400 && kindOf(game) !== 'choice'; i++) step(game);
+      while (readAge(game) < ticksFor(INPUT.minReadSeconds)) step(game);
+      expect(kindOf(game)).toBe('choice');
       return game;
     };
     const normal: Slot = { index: 5, doll: { layer: 4, note: 3, content: { kind: 'empty' } } };
