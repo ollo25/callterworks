@@ -13,6 +13,8 @@
 
 - [agent] 9a, developpeur (copiées dans docs/decisions.md) : flux des maudites lu par le numéro de la poupée (aucun compteur sauvegardé) ; × 4 de la chaîne maudite avant l'arrondi (Belle de couche 2 = 83) ; sauvegarde version 3 ; coûts des malus et Superbes vues par minute mesurés au simulateur ; le joueur simulé poursuit les objectifs (secouer tout pour R4, garder la 1re Superbe pour V1, ouvrir la Grande pour A4) ; « clients absents » fait partir la commande par `endOrder('left')` (relecteur) ; le nombre de pots rendus par le vernis est dans `PAINT_VARIANTS.varnish.refundPots`.
 
+- 9a commitée : 4bbcce8.
+
 ## Problèmes rencontrés
 - 9a, developpeur : (1) `heredoc` Bash avec apostrophes et backticks refusé (« unexpected EOF »), scripts de substitution écrits avec l'outil Write ; (2) A4 s'achetait jusqu'à 33:42 selon la graine (le joueur simulé vendait la Grande au lieu de l'ouvrir) : règle d'objectif ajoutée (P2' posé 12:15 → 4:51) ; (3) R4 jusqu'à 19:47 (peu de poupées secouées avec R3 : 3 cases où le gain atteint le seuil) : le joueur secoue toute poupée tant que l'objectif de R4 n'est pas rempli ; (4) MA1 à 95,7 % avec les coûts de la fiche : coûts mesurés (voir decisions.md), 77 % ; (5) C4 + 2,8 % avec les Superbes vues estimées par la fiche : mesurées, + 7 à + 9 % ; (6) le test `comparaison D1` dépassait 5 s sous charge : délai 30 s ; (7) les prix de src/data/tree.ts ont été changés par l'équilibreur pendant la mission (V1 1 300, A4 1 340, C3 1 380, A5 1 420, C4 1 460 à la dernière lecture) : tests de prix remplacés par l'ordre croissant, sim relancé avec ces prix.
 - `numFromString('abc')` vaut 0 (break_eternity) : la validation de sauvegarde ne rejette pas toute chaîne non numérique ; non corrigé, noté dans docs/environnement.md.
@@ -36,3 +38,36 @@
 - 9a, developpeur : src/core/collection.ts (nouveau), game.ts, orders.ts, save.ts ; src/data/balance.ts, tree.ts, controls.ts, workbench.ts, save.ts, texts.ts ; src/input/controls.ts, gamepad.ts ; src/main.ts ; src/ui/hud.ts, keepModel.ts, shakeText.ts (nouveau) ; src/sim/progress.ts, progressCriteria.ts, strategies.ts, simulate.ts, etape9Criteria.ts (nouveau) ; tests/etape-09.test.ts et tests/sim-etape9.test.ts (nouveaux), tests/tree.test.ts, arbre-ui.test.ts, sim-arbre.test.ts, progress.test.ts, save.test.ts ; docs/architecture.md, decisions.md, environnement.md.
 
 ## Commit
+
+## 9b, interface (developpeur, 2026-11-13)
+
+### Décisions
+- Vitrine : colonne de 5 cases à droite du comptoir (x 3,7), hors du feutre ; le fond du feutre est pris par le socle de la Grande offerte et la plongée de la caméra pousse tout ce qui est loin du socle vers le bord (couche 3 : case 3 à 1 172 px sur 1 280). Lâcher une Superbe sur n'importe quelle case la range dans la case de sa couche. Les copies de ces décisions sont dans docs/decisions.md.
+- Carte du collectionneur : HTML en bas au centre (à droite elle cachait trois cases sous « Dedans »). Rangée de boutons du bas alignée à droite (296 px du bord) : avec « Ranger » elle passait sous la carte de la Grande et le bouton « Arbre ».
+- Carrefour : 2e temps dans le panneau (`ui/confirmModel.ts`) ; les touches 1 à 3 sur un carrefour ouvrent le panneau et demandent la confirmation (`hud.intercept`) ; Échap / B annule d'abord l'attente. Statuts : « ✓ Choisi », « Fermé : tu as choisi X · rechoisi au recul ».
+- Croissant ☾ : élément `.moon` ; le glyphe s'affiche ici (capture s2-vitrine.png), le repli CSS dessiné existe (`glyphAvailable`, classe `moon-drawn`, rendu vérifié dans la page, capture s13-croissant.png).
+- Pastille de note (défaut de l'étape 8) : règle générale `placeBelowObstacles` (marge 6 px) pour les points de note et la ligne des gardées ; mesuré à la marge de 4 px : 4 px sous la carte de commande (ligne « gardée convient » et bouton « Livrer » compris).
+- Aucun prix, aucun réglage d'équilibrage changé.
+
+### Problèmes rencontrés
+- La plongée de la caméra (couche ≥ 2) repoussait les étiquettes de la vitrine hors de l'écran : étiquette ramenée dans l'écran (`edgeMargin`). Aux couches 4 et 5 la vitrine sort quand la poupée est au socle ; elle revient quand on glisse la poupée vers elle (la plongée s'atténue loin du socle). Non mesuré aux couches 4 et 5 pendant un glisser.
+- Le rayon visé par la souris coupe le plan de saisie (0,9 au-dessus du sol) : en visant la case 3 on tombe à z = 0,87, donc dans la zone de la case 4. Sans conséquence (une Superbe va dans la case de sa couche), mais l'étiquette « Ranger ici » suit la case de la couche, pas celle du curseur.
+- `heredoc` / `node -e` avec apostrophes ou backticks : scripts d'édition écrits avec l'outil Write (déjà noté dans la mémoire).
+- Le navigateur MCP tourne à 1 image/s (même partie neuve) : images/s non mesurables ici ; après un changement d'état attendre 1,5 s.
+
+### Résultats mesurés
+- `npm test` : 610 tests (35 fichiers) ; `npm run lint`, `npx tsc --noEmit`, `npm run build` sans erreur.
+- Appels de rendu (`?debug`) : 23 partie neuve, 29 à 35 avec 19 nœuds, vitrine pleine et maudite (budget 40).
+- Contraste du bandeau maudite : 8,7:1 et 10,1:1 (≥ 4,5:1). Polices ≥ 13 px (bandeau 14, étiquettes de case 14, carte du collectionneur 15 à 18, malus 14, « Ensuite » 13).
+- Quatre résultats de Secouer (R4) écrits sur le bouton sans débordement (scrollWidth = clientWidth) : « ♪ cliquetis : des pièces », « ♪ toc : une poupée », « ⚠ tic-tac : un piège », « silence : vide ».
+- Panneau de l'arbre : 1 519 px de contenu pour 772 px ; il défile, le curseur reste visible (6 cartes du bas mesurées, toutes entre 12 et 788 px).
+- Ranger et céder vérifiés dans le navigateur : souris (glisser sur une case, glisser sur la carte), clavier (E, D), manette simulée (Y tenu, bouton 11).
+- Captures : .playwright-mcp/etape-09b/ (s2-vitrine, s4-rangee, s5-maudite, s7-carrefour-arme, s8-carrefour-choisi, s9-arbre-bas-gris, s10-maudite-gris, s6-gardee-apres, s13-croissant).
+
+### Fichiers modifiés (9b)
+- src/core/{bench,game}.ts ; src/data/{texts,tree,ui,workbench}.ts ; src/input/gestures.ts ; src/main.ts ; src/render/{board,workbench}.ts ; src/ui/{hud.ts,hud.css,keepModel,treeModel,treePanel}.ts ; nouveaux : src/ui/{confirmModel,placement,showcaseModel}.ts ; tests : etape-09-ui, placement, vitrine-glisser (nouveaux), arbre-ui ; docs : architecture, decisions, environnement.
+
+## Reprendre ici (2026-11-13 17:26, quota 5 h 95 %, 7 j 64 %)
+- Arrêt quota (5 h ≥ 90 %). 9b construite par le developpeur (vitrine, maudites, collectionneur, R4, carrefours en 2 temps, P★, pastille de note, panneau de l'arbre qui défile) ; `npm test` 610 tests OK (35 fichiers), lint propre (relancés par le chef de projet à 17:27). Commitée sans relecture ni mesure du testeur.
+- Prochaine action : `relecteur` sur le commit 9b, puis `testeur` (§7 de la fiche : GIF vitrine, gris, ≥ 12 px, images/s hors MCP), puis `joueur-critique`. Points connus : plongée de la caméra qui sort la vitrine de l'écran aux couches 4 et 5 ; marge de la pastille passée à 6 px non remesurée au navigateur ; P3b fragile sur les graines 777000 et 31415926.
+- Captures du developpeur : .playwright-mcp/etape-09b/.

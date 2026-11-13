@@ -91,11 +91,11 @@
   background: var(--ui-bar);
 }
 
+/* Rangée alignée à droite, juste avant la carte de la Grande et le bouton « Arbre » (x ≥ 996 à 1280) : elle ne passe jamais dessous. */
 .hud .actions {
   position: absolute;
   bottom: 28px;
-  left: 50%;
-  transform: translateX(-50%);
+  right: var(--actions-right);
   display: flex;
   align-items: flex-end;
   gap: 12px;
@@ -765,4 +765,198 @@
 .hud .tree-card.cursor {
   outline: var(--tree-cursor) double var(--ui-border);
   outline-offset: 2px;
+}
+
+/* Étape 9 : vitrine, collectionneur, maudites, carrefours. Jamais la couleur seule : texte, coche, double contour, rayures. */
+
+/* Rangée du bas : bouton « Ranger » (V1). */
+.hud button.store {
+  width: var(--store-width);
+  height: auto;
+  min-height: var(--button-height);
+  padding: 4px 8px;
+  box-sizing: border-box;
+  font-size: var(--fs-action);
+  white-space: nowrap;
+}
+.hud button.store .sub {
+  font-size: var(--fs-action-sub);
+}
+
+/* Vitrine : étiquette à droite de chaque case ; pleine = coche ET double contour ; case sous la poupée saisie = contour épais. */
+.hud .vitrine-tag {
+  font-size: var(--fs-vitrine);
+  max-width: none;
+  white-space: nowrap;
+  text-align: left;
+}
+.hud .vitrine-tag.full {
+  border-style: double;
+  border-width: 5px;
+}
+.hud .vitrine-tag.here {
+  border-width: 6px;
+}
+.hud .vitrine-head {
+  white-space: pre-line;
+  text-align: left;
+}
+
+/* Carte du collectionneur : on peut y glisser la Superbe de la case demandée. */
+.hud .collector {
+  position: absolute;
+  left: 50%;
+  bottom: 124px;
+  transform: translateX(-50%);
+  width: var(--collector-width);
+  box-sizing: border-box;
+  border-style: double;
+  border-width: 6px;
+  line-height: 1.25;
+  display: grid;
+  grid-template-columns: 1fr 200px;
+  column-gap: 14px;
+  align-items: center;
+}
+.hud .collector .collector-text {
+  min-width: 0;
+}
+.hud .collector .collector-title {
+  font-size: var(--fs-collector-title);
+  font-weight: 700;
+}
+.hud .collector .collector-leaves {
+  margin: 2px 0 0;
+  font-size: var(--fs-collector-gain);
+  font-weight: 700;
+}
+.hud .collector .collector-hint {
+  margin-top: 4px;
+  font-size: var(--fs-malus);
+  text-align: center;
+}
+.hud .collector.off {
+  display: none;
+}
+.hud button.cede {
+  width: 100%;
+  height: auto;
+  min-height: 44px;
+  padding: 4px 8px;
+  box-sizing: border-box;
+  font-size: var(--fs-action);
+  border-style: double;
+  border-width: var(--deliver-border);
+}
+
+/* Malus des maudites : à gauche sous la carte de commande, une ligne par malus (croissant, nom, poupées restantes). */
+.hud .malus-panel {
+  position: absolute;
+  left: 20px;
+  top: 84px;
+  width: var(--malus-width);
+  box-sizing: border-box;
+  font-size: var(--fs-malus);
+  line-height: 1.3;
+}
+.hud .malus-panel.off {
+  display: none;
+}
+.hud .malus-panel .malus-title {
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.hud .malus-panel .malus-row {
+  font-weight: 700;
+}
+
+/* Maudite : bandeau rayé sombre ET croissant ET mot « maudite » ; la même rayure sur le point de note au-dessus de la poupée. */
+.hud .curse-banner,
+.hud .note-tag.cursed {
+  color: var(--ui-panel);
+  background: repeating-linear-gradient(
+    135deg,
+    var(--ui-border) 0 8px,
+    color-mix(in srgb, var(--ui-border) 70%, var(--ui-text)) 8px 16px
+  );
+}
+.hud .curse-banner {
+  margin-top: 4px;
+  padding: 3px 8px;
+  border-radius: 4px;
+  font-size: var(--fs-curse);
+  font-weight: 700;
+  line-height: 1.25;
+}
+.hud .curse-banner.off,
+.hud .store-line.off {
+  display: none;
+}
+.hud .note-tag.cursed {
+  border-color: var(--ui-border);
+}
+.hud .store-line {
+  margin-top: 4px;
+  font-size: var(--fs-panel);
+  font-weight: 700;
+}
+
+/* Le croissant ☾ : un élément à part pour pouvoir le dessiner si la police n'a pas le glyphe (classe `moon-drawn`). */
+.hud .moon {
+  font-family:
+    'Segoe UI Symbol', 'Noto Sans Symbols', 'Noto Sans Symbols 2', 'Apple Symbols', var(--ui-font),
+    sans-serif;
+  font-weight: 900;
+  font-size: 1.15em;
+}
+.hud.moon-drawn .moon {
+  display: inline-block;
+  width: 0.85em;
+  height: 0.85em;
+  overflow: hidden;
+  white-space: nowrap;
+  text-indent: 200%;
+  border-radius: 50%;
+  box-shadow: inset 0.3em 0 0 0 currentColor;
+  vertical-align: -0.08em;
+}
+
+/* Carte de commande : « Ensuite : … » (C3a). */
+.hud .order .order-next {
+  margin-top: 3px;
+  font-size: var(--fs-order-left);
+  font-weight: 700;
+}
+
+/* Arbre : carrefour. « ⇄ » + texte avant le choix ; en attente de confirmation : contour double épais ET texte ; effet sur plusieurs lignes (P★). */
+.hud .tree-card .effect {
+  white-space: pre-line;
+}
+.hud .tree-card .fork {
+  font-size: var(--fs-tree-effect);
+  font-weight: 700;
+}
+.hud .tree-card.armed {
+  border-style: double;
+  border-width: 6px;
+  padding: 0 2px;
+}
+.hud .tree-card {
+  scroll-margin: 10px;
+}
+
+/* L'étiquette de la poupée visée reste entre la carte de commande (à gauche) et le panneau « Dedans » (à droite) : le bandeau passe à la ligne. */
+.hud .label {
+  max-width: var(--label-max-width);
+}
+
+/* Le panneau défile (19 nœuds et les objectifs lointains) : le rappel des touches reste collé en bas. */
+.hud .tree-keys {
+  position: sticky;
+  bottom: -10px;
+  margin: 8px -10px -10px;
+  padding: 6px 10px;
+  background: var(--ui-panel);
+  border-top: 2px solid var(--ui-border);
 }

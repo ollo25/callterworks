@@ -6,10 +6,11 @@
 // « Acheter »), trop cher (contour fin, « encore N »), objectif ou parent manquant (contour pointillé, texte, barre) ;
 // enfants cachés = silhouette « ? » avec la lettre de leur nature en cadre.
 import { canBuyNode } from '../core/tree.ts';
-import type { Command, Game } from '../core/game.ts';
+import { copeaux, listedNodes, type Command, type Game } from '../core/game.ts';
 import { TEXTS } from '../data/texts.ts';
 import { nodeById } from '../data/tree.ts';
 import type { UiCommand } from '../input/tree.ts';
+import { needsConfirm, pressBuy, pressCancel, stillArmed } from './confirmModel.ts';
 import {
   buildTreeModel,
   countAvailable,
@@ -32,6 +33,7 @@ interface CardView {
   readonly bar: HTMLElement;
   readonly fill: HTMLElement;
   readonly path: HTMLElement;
+  readonly fork: HTMLElement;
   /** Dernier modèle écrit (on ne touche au DOM que si ça change). */
   shown: string;
 }
@@ -45,6 +47,11 @@ export interface TreePanel {
   setOpen(open: boolean): void;
   /** Commande du clavier ou de la manette (voir `input/tree.ts`). */
   command(command: UiCommand): void;
+  /**
+   * Touche 1, 2 ou 3 (nœud n° `position` de la liste minimale) : un carrefour ne s'achète jamais en un appui (le panneau s'ouvre et
+   * demande confirmation) ; renvoie vrai si la touche est traitée ici (le jeu ne doit pas acheter).
+   */
+  shortcutBuy(position: number): boolean;
   /** Rectangle écran où tamponner « Acheté » : la carte du nœud si le panneau est ouvert, sinon le bouton. */
   anchorFor(id: string): DOMRect;
   dispose(): void;
@@ -96,6 +103,8 @@ export function createTreePanel(onAction: (command: Command) => void): TreePanel
   let layoutKey = '';
   let buildKey = '';
   let lastGame: Game | null = null;
+  /** Carrefour dont le 1er appui est fait : il attend le 2e (voir `confirmModel.ts`). */
+  let armed: string | null = null;
   const views = new Map<string, CardView>();
   const cardsById = new Map<string, CardModel>();
 
@@ -113,14 +122,16 @@ export function createTreePanel(onAction: (command: Command) => void): TreePanel
     top.append(mark, shortcut, nature, name, price);
     const effect = el('div', 'effect');
     const path = el('div', 'path');
+    const fork = el('div', 'fork');
     const status = el('div', 'status');
     const bar = el('div', 'bar');
     const fill = el('span', 'fill');
     bar.append(fill);
-    root.append(top, effect, path, status, bar);
+    root.append(top, effect, fork, path, status, bar);
     root.addEventListener('pointerenter', () => {
       cursor = id;
       paintCursor();
+      checkArmed();
     });
     root.addEventListener('click', () => {
       cursor = id;
@@ -139,6 +150,7 @@ export function createTreePanel(onAction: (command: Command) => void): TreePanel
       bar,
       fill,
       path,
+      fork,
       shown: '',
     };
     views.set(id, view);
@@ -146,11 +158,11 @@ export function createTreePanel(onAction: (command: Command) => void): TreePanel
   }
 
   function paintCard(view: CardView, card: CardModel): void {
-    const key = `${card.kind}|${card.state}|${card.name}|${card.price}|${card.status}|${card.progress ?? ''}|${card.shortcut ?? ''}|${card.nested ? 1 : 0}|${card.path ?? ''}`;
+    const key = `${card.kind}|${card.state}|${card.name}|${card.price}|${card.status}|${card.progress ?? ''}|${card.shortcut ?? ''}|${card.nested ? 1 : 0}|${card.path ?? ''}|${card.effect}|${card.fork ?? ''}|${card.armed ? 1 : 0}`;
     if (key === view.shown) return;
     view.shown = key;
     const silhouette = card.kind === 'silhouette';
-    view.root.className = `tree-card st-${card.state}${silhouette ? ' sil' : ''}${card.nested ? ' nested' : ''}${card.kind === 'soon' ? ' far' : ''}`;
+    view.root.className = `tree-card st-${card.state}${silhouette ? ' sil' : ''}${card.nested ? ' nested' : ''}${card.kind === 'soon' ? ' far' : ''}${card.armed ? ' armed' : ''}`;
     view.root.setAttribute('aria-disabled', card.state === 'available' ? 'false' : 'true');
     setText(view.shortcut, card.shortcut === null ? '' : `[${card.shortcut}]`);
     setShown(view.shortcut, card.shortcut !== null);
@@ -162,6 +174,8 @@ export function createTreePanel(onAction: (command: Command) => void): TreePanel
     setText(view.price, card.price);
     setText(view.effect, card.effect);
     setShown(view.effect, card.effect !== '');
+    setText(view.fork, card.fork ?? '');
+    setShown(view.fork, card.fork !== null);
     setText(view.path, card.path ?? '');
     setShown(view.path, card.path !== null);
     setText(view.status, card.status);
@@ -210,7 +224,7 @@ export function createTreePanel(onAction: (command: Command) => void): TreePanel
   }
 
   function refresh(game: Game): void {
-    const next = buildTreeModel(game);
+    const next = buildTreeModel(game, undefined, armed);
     model = next;
     cardsById.clear();
     for (const column of next.columns) {
@@ -222,15 +236,40 @@ export function createTreePanel(onAction: (command: Command) => void): TreePanel
     paintCursor();
   }
 
+  /** Redessine tout de suite (le curseur ou l'attente d'un carrefour vient de changer). */
+  function redraw(): void {
+    if (open && lastGame !== null) {
+      buildKey = '';
+      refresh(lastGame);
+    }
+  }
+
+  /** L'attente n'a de sens que sur la carte visée, tant qu'elle est achetable. */
+  function checkArmed(): void {
+    const node = cursor === null ? undefined : nodeById(cursor);
+    const can = node !== undefined && lastGame !== null && canBuyNode(lastGame, node);
+    const kept = stillArmed(armed, cursor, can);
+    if (kept !== armed) {
+      armed = kept;
+      redraw();
+    }
+  }
+
   function buyCursor(): void {
     if (cursor === null || lastGame === null) return;
     const node = nodeById(cursor);
-    if (node !== undefined && canBuyNode(lastGame, node)) onAction({ kind: 'buy', id: cursor });
+    if (node === undefined) return;
+    const step = pressBuy(armed, node, canBuyNode(lastGame, node));
+    const changed = step.armed !== armed;
+    armed = step.armed;
+    if (step.buy !== null) onAction({ kind: 'buy', id: step.buy });
+    if (changed) redraw();
   }
 
   function setOpen(next: boolean): void {
     if (next === open) return;
     open = next;
+    if (!open) armed = null;
     panel.classList.toggle('open', open);
     button.setAttribute('aria-pressed', open ? 'true' : 'false');
     if (open && lastGame !== null) {
@@ -241,7 +280,10 @@ export function createTreePanel(onAction: (command: Command) => void): TreePanel
     paintCursor();
   }
 
-  closeButton.addEventListener('click', () => setOpen(false));
+  closeButton.addEventListener('click', () => {
+    armed = null;
+    setOpen(false);
+  });
   button.addEventListener('click', () => setOpen(!open));
 
   function scrollToCursor(): void {
@@ -255,7 +297,7 @@ export function createTreePanel(onAction: (command: Command) => void): TreePanel
     update(game: Game): void {
       lastGame = game;
       // Rien n'est redessiné tant que l'argent, les achats et les objectifs ne changent pas.
-      const key = `${game.money.toString()}|${game.purchased.length}|${game.events.peek}|${game.events.deliver}`;
+      const key = `${game.money.toString()}|${game.purchased.length}|${game.events.peek}|${game.events.deliver}|${game.events.vitrine}|${copeaux(game)}|${armed ?? ''}`;
       if (open) {
         if (key !== buildKey) {
           buildKey = key;
@@ -276,7 +318,11 @@ export function createTreePanel(onAction: (command: Command) => void): TreePanel
           setOpen(!open);
           return;
         case 'treeClose':
-          setOpen(false);
+          // Échap / B : d'abord annuler la confirmation d'un carrefour, ensuite seulement fermer le panneau.
+          if (pressCancel(armed).consumed) {
+            armed = null;
+            redraw();
+          } else setOpen(false);
           return;
         case 'treeBuy':
           if (open) buyCursor();
@@ -289,9 +335,21 @@ export function createTreePanel(onAction: (command: Command) => void): TreePanel
           const direction: Direction = command.slice(4).toLowerCase() as Direction;
           cursor = moveCursor(model, cursor, direction);
           paintCursor();
+          checkArmed();
           scrollToCursor();
         }
       }
+    },
+    shortcutBuy(position: number): boolean {
+      if (lastGame === null) return false;
+      const node = listedNodes(lastGame)[position];
+      if (node === undefined || !needsConfirm(node) || !canBuyNode(lastGame, node)) return false;
+      if (!open) setOpen(true);
+      cursor = node.id;
+      buyCursor();
+      paintCursor();
+      scrollToCursor();
+      return true;
     },
     anchorFor(id: string): DOMRect {
       const view = views.get(id);

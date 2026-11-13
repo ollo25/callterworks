@@ -28,6 +28,8 @@ export const VARNISH_ID = 'A5a';
 export const FINE_GILDING_ID = 'A5b';
 export const COLLECTOR_ID = 'C4';
 export const PAINT_ID = 'A1';
+/** La Poupée du monde (P★), objectif lointain pas encore dans le jeu : sa carte dit les copeaux comptés. */
+export const POUPEE_DU_MONDE_ID = 'P★';
 export const SECOND_POT_ID = 'A2';
 /** La Grande : le nœud A3 est l'achat de la première ; les suivantes s'achètent ensuite (voir GRANDE). */
 export const GRANDE_ID = 'A3';
@@ -413,7 +415,7 @@ export const FAR_GOALS: readonly FarGoal[] = [
     parents: ['M3'],
   },
   {
-    id: 'P★',
+    id: POUPEE_DU_MONDE_ID,
     name: 'La Poupée du monde',
     nature: 'Rv',
     effect: 'L’ouvrir fait le recul',

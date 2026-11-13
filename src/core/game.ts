@@ -49,6 +49,7 @@ import {
   socle2Point,
   soclePoint,
   spotAt,
+  vitrineCaseAt,
   type Point,
 } from './bench.ts';
 import {
@@ -290,6 +291,8 @@ export interface Game {
   pendingFor: number | null;
   /** Dernier ordre refusé (« une main à la fois ») : tick et poupée visée, ou null. */
   lastRefusal: { tick: number; id: number } | null;
+  /** Dernier rangement refusé (touche E, Y maintenu ou lâcher sur une case) : tick et raison ; sert au texte « Seulement une Superbe ». Pas sauvegardé. */
+  lastStoreRefusal: { tick: number; reason: StoreRefusal } | null;
   /** A (ticks) : durée du trajet et écart minimal entre deux départs. */
   beltInterval: number;
   /** Identifiants (data/tree.ts) des nœuds de l'arbre achetés, dans l'ordre d'achat. */
@@ -395,6 +398,7 @@ export function createGame(seed: number, options: { owned?: readonly string[] } 
     pending: null,
     pendingFor: null,
     lastRefusal: null,
+    lastStoreRefusal: null,
     beltInterval: interval,
     purchased: [],
     events: emptyEvents(),
@@ -1070,7 +1074,12 @@ export function canStore(game: Game): boolean {
  * rangée quand même. Aucune main n'est prise. Faux (et rien ne change) si `storeRefusal` donne une raison.
  */
 export function store(game: Game): boolean {
-  if (storeRefusal(game) !== null) return false;
+  const refusal = storeRefusal(game);
+  if (refusal !== null) {
+    if (refusal !== 'locked' && refusal !== 'noTarget')
+      game.lastStoreRefusal = { tick: game.tick, reason: refusal };
+    return false;
+  }
   const target = targetPlaced(game)!;
   const at = game.table.indexOf(target);
   if (at >= 0) game.table.splice(at, 1);
@@ -1445,7 +1454,8 @@ function aimGrab(game: Game, x: number, z: number): void {
   if (placed === null) return;
   grab.rawX = x;
   grab.rawZ = z;
-  grab.outside = !inFelt({ x, z });
+  // Une case de la vitrine (nœud V1) est hors du feutre mais on peut y lâcher une Superbe : ce n'est pas « hors de l'établi ».
+  grab.outside = !inFelt({ x, z }) && !(owns(game, VITRINE_ID) && vitrineCaseAt({ x, z }) >= 0);
   const q = snapToTargets(clampToFelt({ x, z }), guardSlots(game), hasTwoHands(game));
   placed.x = q.x;
   placed.z = q.z;
@@ -1518,6 +1528,12 @@ export function dropGrab(game: Game): boolean {
   if (grab.outside) {
     restore();
     return false;
+  }
+  // Lâchée sur une case de la vitrine : la Superbe est rangée dans la case de sa couche (même si on a visé une autre case).
+  if (owns(game, VITRINE_ID) && vitrineCaseAt({ x: grab.rawX, z: grab.rawZ }) >= 0) {
+    restore();
+    game.selected = placed.id;
+    return store(game);
   }
   const spot = spotAt({ x: placed.x, z: placed.z }, guardSlots(game), hasTwoHands(game));
   if (spot === 'guard') {

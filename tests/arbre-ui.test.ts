@@ -103,7 +103,7 @@ describe('modèle du panneau : quatre états lisibles sans la couleur', () => {
     expect(nodeState(game, fork[1]!)).toBe('excluded');
     const card = cardOf(model, 'X2');
     expect(card.state).toBe('excluded');
-    expect(card.status).toBe(`${TEXTS.nodeExcluded} Vernis`);
+    expect(card.status).toBe(`${TEXTS.nodeExcluded} Vernis ${TEXTS.forkClosedSuffix}`);
   });
 
   it('le raccourci 1 à 3 est écrit sur les trois premiers nœuds proposés, les moins chers d abord', () => {

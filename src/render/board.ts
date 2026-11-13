@@ -41,11 +41,19 @@ import {
   SHAKE_FX,
   TRAP_FX,
 } from '../data/feel.ts';
-import { SHAKE } from '../data/balance.ts';
+import { NOTES, SHAKE } from '../data/balance.ts';
 import { GRANDE_VISUAL } from '../data/graphics.ts';
-import { GRANDE } from '../data/tree.ts';
+import { GRANDE, VITRINE_ID } from '../data/tree.ts';
 import { TICKS_PER_SECOND } from '../data/timing.ts';
-import { COUNTER, FELT, GUARD, SOCLE, SOCLE2 } from '../data/workbench.ts';
+import {
+  COUNTER,
+  FELT,
+  GUARD,
+  SOCLE,
+  SOCLE2,
+  VITRINE_CASES,
+  VITRINE_LOOK,
+} from '../data/workbench.ts';
 import { dollHeight, type Content } from '../core/doll.ts';
 import {
   activePhases,
@@ -55,6 +63,7 @@ import {
   isGrande,
   isShaking,
   openedContent,
+  owns,
   openingTimeline,
   phaseTime,
   readableSlot,
@@ -95,6 +104,8 @@ export interface ArrivalPoint {
   note: number;
   /** Numéro de livraison : sert de clé à l'interface. */
   index: number;
+  /** Poupée maudite (nœud A4) : la maudite fermée (`outer`) ou une poupée de sa chaîne (`chain`) ; null sinon. */
+  curse: 'outer' | 'chain' | null;
 }
 
 /** Où l'interface ancre ses textes d'arrivée (L2 à L4), en coordonnées de la scène ; relu à chaque image. */
@@ -259,6 +270,65 @@ export function createBoard(
   guardDiscs.count = 0;
   guardRings.count = 0;
   group.add(guardDiscs, guardRings);
+
+  // Vitrine (nœud V1) : cinq disques bordés (une case par couche), et la Superbe rangée dans chaque case pleine, en miniature.
+  // Des maillages instanciés : quelques appels de rendu quel que soit le nombre de cases pleines.
+  const vitrineCount = VITRINE_CASES.length;
+  const vitrineDiscGeometry = new CylinderGeometry(
+    VITRINE_LOOK.radius,
+    VITRINE_LOOK.radius,
+    VITRINE_LOOK.disc,
+    SEGMENTS.lathe,
+  );
+  const vitrineRingGeometry = new TorusGeometry(
+    VITRINE_LOOK.radius,
+    WORKBENCH_LOOK.guard.tube,
+    8,
+    SEGMENTS.lathe,
+  );
+  vitrineRingGeometry.rotateX(Math.PI / 2);
+  ownGeometries.push(vitrineDiscGeometry, vitrineRingGeometry);
+  const vitrineDiscs = new InstancedMesh(vitrineDiscGeometry, kit.pedestal, vitrineCount);
+  const vitrineRings = new InstancedMesh(vitrineRingGeometry, kit.dot, vitrineCount);
+  vitrineDiscs.receiveShadow = true;
+  vitrineDiscs.frustumCulled = false;
+  vitrineRings.frustumCulled = false;
+  const vitrineDummy = new Object3D();
+  VITRINE_CASES.forEach((c, i) => {
+    vitrineDummy.position.set(c.x, VITRINE_LOOK.disc / 2, c.z);
+    vitrineDummy.updateMatrix();
+    vitrineDiscs.setMatrixAt(i, vitrineDummy.matrix);
+    vitrineDummy.position.y = VITRINE_LOOK.disc;
+    vitrineDummy.updateMatrix();
+    vitrineRings.setMatrixAt(i, vitrineDummy.matrix);
+  });
+  vitrineDiscs.count = 0;
+  vitrineRings.count = 0;
+  const vitrineLower = new InstancedMesh(geometries.lower, kit.doll, vitrineCount);
+  const vitrineUpper = new InstancedMesh(geometries.upper, kit.doll, vitrineCount);
+  const vitrineDots = new InstancedMesh(
+    geometries.dots[NOTES.length - 1] ?? geometries.dots[0]!,
+    kit.dot,
+    vitrineCount,
+  );
+  const vitrineDolls: InstancedMesh[] = [vitrineLower, vitrineUpper, vitrineDots];
+  if (kit.dollOutline !== null) {
+    vitrineDolls.push(
+      new InstancedMesh(geometries.lower, kit.dollOutline, vitrineCount),
+      new InstancedMesh(geometries.upper, kit.dollOutline, vitrineCount),
+    );
+  }
+  if (geometries.beads !== null) {
+    vitrineDolls.push(new InstancedMesh(geometries.beads, kit.bead, vitrineCount));
+  }
+  for (const mesh of vitrineDolls) {
+    mesh.frustumCulled = false;
+    mesh.castShadow = true;
+    mesh.count = 0;
+  }
+  group.add(vitrineDiscs, vitrineRings, ...vitrineDolls);
+  /** Cases pleines déjà écrites dans les maillages (on ne les réécrit que si elles changent). */
+  let vitrineKey = '';
 
   // 2e socle (nœud M3 « Deux mains ») : même forme que le socle, plus petit ; il n'existe qu'avec le nœud (sans lui,
   // l'interface n'en dessine que la silhouette).
@@ -518,12 +588,13 @@ export function createBoard(
 
   /** Remplit un point d'ancrage au-dessus de la tête d'une poupée de la file (réutilise l'objet). */
   function pointAbove(slot: Slot, x: number, point: ArrivalPoint | undefined): ArrivalPoint {
-    const p = point ?? { x: 0, y: 0, z: 0, note: 1, index: 0 };
+    const p = point ?? { x: 0, y: 0, z: 0, note: 1, index: 0, curse: null };
     p.x = x;
     p.y = TOP + heightOf(slot);
     p.z = 0;
     p.note = slot.doll.note;
     p.index = slot.index;
+    p.curse = slot.curse === undefined ? null : slot.curse.outer ? 'outer' : 'chain';
     return p;
   }
 
@@ -577,7 +648,7 @@ export function createBoard(
     approaching: null,
     beltEntrance: { x: BELT_SLATS.noteX, y: 0, z: BELT_SLATS.noteZ },
   };
-  const approachPoint: ArrivalPoint = { x: 0, y: 0, z: 0, note: 1, index: 0 };
+  const approachPoint: ArrivalPoint = { x: 0, y: 0, z: 0, note: 1, index: 0, curse: null };
 
   const dummy = new Object3D();
   const target = new Vector3();
@@ -783,6 +854,38 @@ export function createBoard(
     }
   }
 
+  /** La vitrine : les cases (avec V1) et la miniature de chaque Superbe rangée. */
+  function updateVitrine(game: Game): void {
+    const shown = owns(game, VITRINE_ID);
+    const key = shown ? game.vitrine.map((f) => (f ? 1 : 0)).join('') : '';
+    if (key === vitrineKey) return;
+    vitrineKey = key;
+    vitrineDiscs.count = shown ? vitrineCount : 0;
+    vitrineRings.count = shown ? vitrineCount : 0;
+    const h = VITRINE_LOOK.dollHeight;
+    let packed = 0;
+    if (shown) {
+      game.vitrine.forEach((full, i) => {
+        const c = VITRINE_CASES[i];
+        if (!full || c === undefined) return;
+        for (const mesh of vitrineDolls) {
+          const upper = mesh.geometry === geometries.upper || mesh.geometry === geometries.beads;
+          vitrineDummy.position.set(c.x, VITRINE_LOOK.disc + (upper ? DOLL_CUT * h : 0), c.z);
+          vitrineDummy.scale.setScalar(h);
+          vitrineDummy.updateMatrix();
+          mesh.setMatrixAt(packed, vitrineDummy.matrix);
+        }
+        packed++;
+      });
+      vitrineDummy.scale.setScalar(1);
+    }
+    for (const mesh of vitrineDolls) {
+      mesh.count = packed;
+      mesh.instanceMatrix.needsUpdate = true;
+    }
+    vitrineDiscs.instanceMatrix.needsUpdate = true;
+  }
+
   function update(game: Game, alpha: number): void {
     frame++;
     trapShown = false;
@@ -818,6 +921,7 @@ export function createBoard(
 
     const twoHands = hasTwoHands(game);
     socle2Pedestal.visible = twoHands;
+    updateVitrine(game);
     for (const [key, s] of waitShift)
       if (s.stamp !== frame - 1 && s.stamp !== frame) waitShift.delete(key);
 
@@ -1187,6 +1291,9 @@ export function createBoard(
       slats.dispose();
       guardDiscs.dispose();
       guardRings.dispose();
+      vitrineDiscs.dispose();
+      vitrineRings.dispose();
+      for (const mesh of vitrineDolls) mesh.dispose();
       group.remove(lensMesh, sweepMesh);
       lensGeometry.dispose();
       sweepGeometry.dispose();

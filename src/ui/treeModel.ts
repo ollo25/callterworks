@@ -6,11 +6,13 @@ import { formatNum, num } from '../core/numbers.ts';
 import { nodeState, nodeVisibility, objectiveProgress, type NodeState } from '../core/tree.ts';
 import { KEYS } from '../data/controls.ts';
 import { TEXTS } from '../data/texts.ts';
+import { copeauxLines } from './showcaseModel.ts';
 import {
   FAR_GOALS,
   GRANDE_ID,
   nodeById,
   PLANNED_NAMES,
+  POUPEE_DU_MONDE_ID,
   TREE,
   TREE_COLUMNS,
   type FarGoal,
@@ -46,6 +48,10 @@ export interface CardModel {
   readonly nested: boolean;
   /** Chemin d'un objectif lointain (« Chemin : Peinture dorée ··· La Grande »), sinon null. */
   readonly path: string | null;
+  /** Carrefour pas encore choisi : « ⇄ Carrefour : un seul des deux… » ; sinon null. */
+  readonly fork: string | null;
+  /** Carrefour en attente de confirmation (1er appui fait) : la carte dit ce que le 2e appui fait. */
+  readonly armed: boolean;
 }
 
 export interface SectionModel {
@@ -84,7 +90,8 @@ function missingParents(game: Game, node: TreeNode, tree: readonly TreeNode[]): 
 function statusOf(game: Game, node: TreeNode, state: NodeState, tree: readonly TreeNode[]): string {
   switch (state) {
     case 'owned':
-      return TEXTS.nodeOwned;
+      // Un carrefour dit « Choisi » (l'autre est fermé), pas « Acheté ».
+      return node.exclusiveWith === undefined ? TEXTS.nodeOwned : TEXTS.forkChosen;
     case 'available':
       return TEXTS.shopBuy;
     case 'poor':
@@ -98,7 +105,7 @@ function statusOf(game: Game, node: TreeNode, state: NodeState, tree: readonly T
       return `${TEXTS.nodeAfter} ${missingParents(game, node, tree).join(', ')}`;
     case 'excluded': {
       const other = node.exclusiveWith === undefined ? '' : nameIn(tree, node.exclusiveWith);
-      return `${TEXTS.nodeExcluded} ${other}`.trim();
+      return `${TEXTS.nodeExcluded} ${other} ${TEXTS.forkClosedSuffix}`.trim();
     }
   }
 }
@@ -110,9 +117,12 @@ function nodeCard(
   nested: boolean,
   path: string | null,
   tree: readonly TreeNode[],
+  armed = false,
 ): CardModel {
   const state = nodeState(game, node);
   const goal = objectiveProgress(game, node);
+  const open = state !== 'owned' && state !== 'excluded';
+  const confirming = armed && state === 'available' && node.exclusiveWith !== undefined;
   return {
     id: node.id,
     kind: 'node',
@@ -122,12 +132,16 @@ function nodeCard(
     natureName: TEXTS.natures[node.nature],
     effect: node.effect,
     price: state === 'owned' ? '' : formatNum(num(node.price)),
-    status: statusOf(game, node, state, tree),
+    status: confirming
+      ? `${TEXTS.forkConfirm} · ${TEXTS.forkConfirmKeys}`
+      : statusOf(game, node, state, tree),
     progress:
       state === 'objective' && goal !== null ? Math.floor((goal.done / goal.total) * 100) : null,
     shortcut,
     nested,
     path,
+    fork: open && !confirming && node.exclusiveWith !== undefined ? TEXTS.forkHint : null,
+    armed: confirming,
   };
 }
 
@@ -146,6 +160,8 @@ function silhouetteCard(node: TreeNode, nested: boolean): CardModel {
     shortcut: null,
     nested,
     path: null,
+    fork: null,
+    armed: false,
   };
 }
 
@@ -174,11 +190,24 @@ function farPath(goal: FarGoal): string {
   return `${TEXTS.farPath} ${names.join(TEXTS.farPathSep)}`;
 }
 
-function farCard(game: Game, goal: FarGoal, shortcuts: Map<string, string>): CardModel {
+function farCard(
+  game: Game,
+  goal: FarGoal,
+  shortcuts: Map<string, string>,
+  armed: string | null,
+): CardModel {
   const node = goal.node === undefined ? undefined : nodeById(goal.node);
   if (node !== undefined) {
     // Le chemin dit déjà ce qui manque : pas de « Après : … » en plus tant que le nœud est verrouillé.
-    const card = nodeCard(game, node, shortcuts.get(node.id) ?? null, false, farPath(goal), TREE);
+    const card = nodeCard(
+      game,
+      node,
+      shortcuts.get(node.id) ?? null,
+      false,
+      farPath(goal),
+      TREE,
+      armed === node.id,
+    );
     return card.state === 'locked'
       ? { ...card, effect: goal.effect, status: '' }
       : { ...card, effect: goal.effect };
@@ -190,14 +219,16 @@ function farCard(game: Game, goal: FarGoal, shortcuts: Map<string, string>): Car
     name: goal.name,
     nature: goal.nature,
     natureName: TEXTS.natures[goal.nature],
-    // Pas encore dans le jeu : « Bientôt » à la place du prix, et son chemin (une carte de deux lignes).
-    effect: '',
+    // Pas encore dans le jeu : « Bientôt » à la place du prix, et son chemin. La Poupée du monde dit les copeaux comptés (aucun bouton).
+    effect: goal.id === POUPEE_DU_MONDE_ID ? copeauxLines(game).join('\n') : '',
     price: TEXTS.nodeSoon,
     status: '',
     progress: null,
     shortcut: null,
     nested: false,
     path: farPath(goal),
+    fork: null,
+    armed: false,
   };
 }
 
@@ -207,6 +238,7 @@ function branchCards(
   branch: TreeSection,
   shortcuts: Map<string, string>,
   tree: readonly TreeNode[],
+  armed: string | null,
 ): CardModel[] {
   const out: CardModel[] = [];
   for (const node of tree) {
@@ -217,7 +249,15 @@ function branchCards(
     out.push(
       visibility === 'silhouette'
         ? silhouetteCard(node, nested)
-        : nodeCard(game, node, shortcuts.get(node.id) ?? null, nested, null, tree),
+        : nodeCard(
+            game,
+            node,
+            shortcuts.get(node.id) ?? null,
+            nested,
+            null,
+            tree,
+            armed === node.id,
+          ),
     );
   }
   return out;
@@ -231,7 +271,11 @@ export function countAvailable(game: Game, tree: readonly TreeNode[] = TREE): nu
 }
 
 /** Le modèle du panneau pour l'état de la partie (`tree` : l'arbre à montrer, `TREE` dans le jeu ; les tests en fournissent un autre). */
-export function buildTreeModel(game: Game, tree: readonly TreeNode[] = TREE): TreeModel {
+export function buildTreeModel(
+  game: Game,
+  tree: readonly TreeNode[] = TREE,
+  armed: string | null = null,
+): TreeModel {
   const shortcuts = shortcutOf(game);
   const availableCount = countAvailable(game, tree);
   const parts: string[] = [];
@@ -239,12 +283,12 @@ export function buildTreeModel(game: Game, tree: readonly TreeNode[] = TREE): Tr
     column.map((section): SectionModel => {
       const cards =
         section === 'far'
-          ? FAR_GOALS.map((goal) => farCard(game, goal, shortcuts))
-          : branchCards(game, section, shortcuts, tree);
+          ? FAR_GOALS.map((goal) => farCard(game, goal, shortcuts, armed))
+          : branchCards(game, section, shortcuts, tree, armed);
       const title = section === 'far' ? TEXTS.farGoalsTitle : TEXTS.branches[section];
       for (const c of cards) {
         parts.push(
-          `${c.id}:${c.kind}:${c.state}:${c.status}:${c.progress ?? ''}:${c.shortcut ?? ''}`,
+          `${c.id}:${c.kind}:${c.state}:${c.status}:${c.progress ?? ''}:${c.shortcut ?? ''}:${c.effect}`,
         );
       }
       return { id: section, title, cards };

@@ -57,6 +57,8 @@ export const UI_ARRIVAL = {
   waitLift: 40,
   beltFont: 14,
   tags: 8,
+  /** Marge (px) minimale entre une étiquette de poupée et un panneau : elle descend sous le panneau plutôt que de le recouvrir. */
+  panelMargin: 6,
 } as const;
 
 /** Étiquette d'aide sous la poupée du socle : masquée après `maxOpenings` ouvertures ; `frontOffset` = écart (unités de la scène) devant le bord du socle. */
@@ -199,4 +201,30 @@ export const UI_TREE = {
   /** Bouton « Arbre » en bas à droite : largeur et hauteur minimale (px). */
   buttonWidth: 270,
   buttonHeight: 52,
+} as const;
+
+/**
+ * Vitrine (V1), collectionneur (C4) et maudites (A4) : police des étiquettes de case (px, ≥ 12), écart (px) entre une case et son
+ * étiquette, largeur du bouton « Ranger », de la carte du collectionneur et du panneau des malus, police du bandeau « maudite ».
+ */
+export const UI_VITRINE = {
+  tagFont: 14,
+  tagGap: 38,
+  /** Écart (px) sous la dernière case où se pose le titre de la vitrine. */
+  headDrop: 30,
+  /** Largeur maximale (px) de l'étiquette de la poupée visée (elle passe à la ligne au-delà). */
+  labelMaxWidth: 440,
+  /** Marge (px) gardée entre une étiquette de la vitrine et le bord droit de l'écran. */
+  edgeMargin: 8,
+  storeWidth: 170,
+  collectorWidth: 620,
+  /** Distance (px) du bord droit de l'écran à la rangée de boutons du bas : laisse la place à la carte de la Grande et au bouton « Arbre ». */
+  actionsRight: 296,
+  collectorTitleFont: 15,
+  collectorGainFont: 18,
+  malusWidth: 360,
+  /** Haut (px) du panneau des malus quand la carte de commande n'existe pas encore. */
+  malusTop: 84,
+  malusFont: 14,
+  curseFont: 14,
 } as const;

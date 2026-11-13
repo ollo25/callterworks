@@ -18,6 +18,13 @@ export interface GestureEnv {
   /** Le point du feutre sous le curseur, ou null si le curseur ne vise pas le plan du feutre. */
   toFelt(px: number, py: number): FeltPoint | null;
   dispatch(command: Command): void;
+  /**
+   * La Superbe de la vitrine que le collectionneur demande, si le curseur est sur sa case (numéro de couche), sinon null.
+   * Absent : aucune poupée de la vitrine ne se glisse (nœud C4 pas acheté).
+   */
+  pickCedable?(px: number, py: number): number | null;
+  /** Le curseur est sur la carte du collectionneur. */
+  overCollector?(px: number, py: number): boolean;
 }
 
 export interface Gestures {
@@ -35,6 +42,9 @@ const FAR: FeltPoint = { x: 1e6, z: 1e6 };
 
 export function createGestures(env: GestureEnv): Gestures {
   let lastClick: { id: number; time: number } | null = null;
+  /** Glisser la Superbe demandée de sa case vers la carte du collectionneur : la lâcher dessus la cède (commande `cede`). */
+  let cede: { px: number; py: number; lastX: number; lastY: number; dragging: boolean } | null =
+    null;
   let press: {
     id: number;
     px: number;
@@ -55,9 +65,13 @@ export function createGestures(env: GestureEnv): Gestures {
   return {
     down(px, py, timeMs) {
       const hit = env.pick(px, py);
+      cede = null;
       if (hit === null) {
         press = null;
         lastClick = null;
+        if (env.pickCedable?.(px, py) != null) {
+          cede = { px, py, lastX: px, lastY: py, dragging: false };
+        }
         return;
       }
       env.dispatch({ kind: 'select', id: hit.id });
@@ -82,6 +96,12 @@ export function createGestures(env: GestureEnv): Gestures {
       if (!double) lastClick = { id: hit.id, time: timeMs };
     },
     move(px, py) {
+      if (cede !== null) {
+        cede.lastX = px;
+        cede.lastY = py;
+        if (Math.hypot(px - cede.px, py - cede.py) > GESTURES.dragThresholdPx) cede.dragging = true;
+        return;
+      }
       if (press === null) return;
       if (!press.dragging) {
         const moved = Math.hypot(px - press.px, py - press.py);
@@ -93,6 +113,12 @@ export function createGestures(env: GestureEnv): Gestures {
       aim(px, py, press.offX, press.offZ);
     },
     up() {
+      if (cede !== null) {
+        if (cede.dragging && env.overCollector?.(cede.lastX, cede.lastY) === true)
+          env.dispatch('cede');
+        cede = null;
+        return;
+      }
       if (press !== null && press.dragging) env.dispatch('drop');
       press = null;
     },
@@ -103,6 +129,7 @@ export function createGestures(env: GestureEnv): Gestures {
       env.dispatch('shake');
     },
     abort() {
+      cede = null;
       if (press !== null && press.dragging) env.dispatch('cancel');
       press = null;
     },

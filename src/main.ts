@@ -2,7 +2,7 @@
 // (logique à pas fixe, rendu limité par pacing).
 import { advance, createClock } from './core/clock.ts';
 import { createGame, owns, perform, step, type Command } from './core/game.ts';
-import { VITRINE_ID } from './data/tree.ts';
+import { COLLECTOR_ID, VITRINE_ID } from './data/tree.ts';
 import { FEEL_PARAMS, MAX_QUEUED_ACTIONS, SEED_PARAM } from './data/controls.ts';
 import { AUTOSAVE } from './data/save.ts';
 import { pickStyle } from './data/styles/index.ts';
@@ -23,16 +23,16 @@ import { readSave, saveDue, saveEnabled, writeSave } from './platform/saveStore.
 import { TICKS_PER_SECOND } from './data/timing.ts';
 import { Vector3 } from 'three';
 import { createAnchors, ndcOf } from './render/anchors.ts';
-import { createBoard } from './render/board.ts';
+import { createBoard, type ArrivalPoint } from './render/board.ts';
 import { createCameraDive } from './render/cameraDive.ts';
 import type { FeelEvent } from './render/feelEvents.ts';
 import { createJuice, type Intensity } from './render/juice.ts';
 import { createScene } from './render/scene.ts';
 import { createStyleKit } from './render/styleKit.ts';
-import { feltAt, pickPlaced } from './render/workbench.ts';
+import { feltAt, pickCedableCase, pickPlaced } from './render/workbench.ts';
 import { WORKBENCH_LOOK } from './data/board.ts';
 import { UI_HINT } from './data/ui.ts';
-import { COUNTER, GUARD, SOCLE, SOCLE2 } from './data/workbench.ts';
+import { COUNTER, GUARD, SOCLE, SOCLE2, VITRINE_CASES, VITRINE_LOOK } from './data/workbench.ts';
 import { createHud, type ArrivalFrame } from './ui/hud.ts';
 
 const container = document.getElementById('app');
@@ -96,6 +96,8 @@ bindGameAudio((listener) => juice.subscribe(listener));
 // (core) qui décide de leur effet : joué, retenu, écourtant la phase ou ignoré (choix), ou achat / loupe.
 const requested: Command[] = [];
 const request = (action: Command): void => {
+  // Touches 1 à 3 sur un carrefour : l'interface demande la confirmation, le jeu n'achète pas.
+  if (hud.intercept(action)) return;
   enqueue(requested, action, MAX_QUEUED_ACTIONS);
 };
 const hud = createHud(container, request, style);
@@ -113,6 +115,14 @@ const gestures = createGestures({
   pick: (px, py) => pickPlaced(game, kit.camera, viewRect(), px, py),
   toFelt: (px, py) => feltAt(kit.camera, viewRect(), px, py),
   dispatch: request,
+  // Collectionneur (C4) : glisser la Superbe demandée, de sa case, sur la carte du collectionneur la cède.
+  pickCedable: (px, py) => {
+    const offer = game.collector.offer;
+    if (offer === null || !owns(game, COLLECTOR_ID) || game.vitrine[offer.layer - 1] !== true)
+      return null;
+    return pickCedableCase(kit.camera, viewRect(), offer.layer, px, py);
+  },
+  overCollector: (px, py) => hud.isOverCollector(px, py),
 });
 canvas.addEventListener('pointerdown', (e) => {
   if (e.button !== 0) return;
@@ -158,10 +168,11 @@ const projected = new Vector3();
 function arrivalFrame(): ArrivalFrame {
   kit.camera.updateMatrixWorld();
   const { arrival } = board;
-  const at = (p: { x: number; y: number; z: number; note: number; index: number }) => ({
+  const at = (p: ArrivalPoint) => ({
     ...ndcOf(kit.camera, p, projected),
     note: p.note,
     index: p.index,
+    curse: p.curse,
   });
   // Le 2e socle : son centre et le rayon de son ovale à l'écran (un point à droite, un point devant).
   const socle2Y = WORKBENCH_LOOK.feltThickness;
@@ -200,6 +211,20 @@ function arrivalFrame(): ArrivalFrame {
       { x: COUNTER.x, y: WORKBENCH_LOOK.counterThickness, z: COUNTER.z + COUNTER.depth / 2 },
       projected,
     ),
+    vitrine: {
+      cases: VITRINE_CASES.map((c) =>
+        ndcOf(kit.camera, { x: c.x, y: VITRINE_LOOK.disc, z: c.z }, projected),
+      ),
+      head: ndcOf(
+        kit.camera,
+        {
+          x: VITRINE_CASES[0]!.x,
+          y: VITRINE_LOOK.disc + VITRINE_LOOK.dollHeight,
+          z: VITRINE_CASES[0]!.z - VITRINE_LOOK.radius,
+        },
+        projected,
+      ),
+    },
     guards: GUARD.slots.map((slot) =>
       ndcOf(
         kit.camera,

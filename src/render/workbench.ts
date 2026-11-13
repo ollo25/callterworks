@@ -5,6 +5,7 @@ import { dollHeight } from '../core/doll.ts';
 import { isGrande, type Game } from '../core/game.ts';
 import { BOARD, DOLL_PROFILE, WORKBENCH_LOOK } from '../data/board.ts';
 import { GRANDE_VISUAL } from '../data/graphics.ts';
+import { VITRINE_CASES, VITRINE_LOOK } from '../data/workbench.ts';
 
 /** Zone d'affichage de la scène dans la page (pixels). */
 export interface ViewRect {
@@ -93,4 +94,31 @@ export function pickPlaced(
     if (best === null || placed.z >= best.z) best = { id: placed.id, x: placed.x, z: placed.z };
   }
   return best;
+}
+
+/**
+ * La case de la vitrine (nœud V1) dont la Superbe est sous le curseur, si c'est celle que le collectionneur demande (`layer`,
+ * 1 à 5) : renvoie `layer`, sinon null. Le rectangle est celui de la miniature rangée (pied, tête, largeur du ventre).
+ */
+export function pickCedableCase(
+  camera: PerspectiveCamera,
+  rect: ViewRect,
+  layer: number,
+  px: number,
+  py: number,
+): number | null {
+  const c = VITRINE_CASES[layer - 1];
+  if (c === undefined) return null;
+  camera.updateMatrixWorld();
+  const h = VITRINE_LOOK.dollHeight;
+  const foot = toPixel(camera, rect, c.x, VITRINE_LOOK.disc, c.z);
+  const head = toPixel(camera, rect, c.x, VITRINE_LOOK.disc + h, c.z);
+  const side = toPixel(camera, rect, c.x + VITRINE_LOOK.radius, VITRINE_LOOK.disc, c.z);
+  const halfWidth = Math.abs(side.px - foot.px);
+  const inside =
+    px >= foot.px - halfWidth &&
+    px <= foot.px + halfWidth &&
+    py >= Math.min(foot.py, head.py) &&
+    py <= Math.max(foot.py, head.py);
+  return inside ? layer : null;
 }

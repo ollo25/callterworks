@@ -15,6 +15,9 @@ import {
 import {
   atSocle,
   bestDelivery,
+  canStore,
+  malusRemaining,
+  storeRefusal,
   closedAhead,
   deliveryCandidates,
   hasTwoHands,
@@ -46,9 +49,20 @@ import {
   type Game,
   type Slot,
 } from '../core/game.ts';
+import { collectorGain as collectorGainOf, cursedChainPrice } from '../core/collection.ts';
 import { formatNum, num, roundHalfUp } from '../core/numbers.ts';
 import { shakeBrief, shakeLabel } from './shakeText.ts';
-import { LOUPE, MAX_LAYER, NOTES, PAINT, SHAKE } from '../data/balance.ts';
+import {
+  cededText,
+  collectorModel,
+  curseLabel,
+  dropHint,
+  malusLines,
+  storeAimLine,
+  storeRefusalText,
+  vitrineModel,
+} from './showcaseModel.ts';
+import { CURSE, LOUPE, MAX_LAYER, NOTES, PAINT, SHAKE } from '../data/balance.ts';
 import {
   DELIVERY_FX,
   DURATIONS,
@@ -61,6 +75,7 @@ import {
 } from '../data/feel.ts';
 import {
   GRANDE,
+  COLLECTOR_ID,
   GUARD_ID,
   HURRIED_ORDERS_ID,
   LOUPE_ID,
@@ -68,11 +83,12 @@ import {
   ORDERS_ID,
   PAINT_ID,
   SHAKE_ID,
+  VITRINE_ID,
 } from '../data/tree.ts';
 import type { StyleSpec } from '../data/styles/types.ts';
 import { frDecimal, TEXTS } from '../data/texts.ts';
 import { TICKS_PER_SECOND } from '../data/timing.ts';
-import { GUARD } from '../data/workbench.ts';
+import { GUARD, VITRINE_CASES } from '../data/workbench.ts';
 import {
   UI_ARRIVAL,
   UI_BAR,
@@ -86,12 +102,14 @@ import {
   UI_SIZES,
   UI_STAMP,
   UI_TREE,
+  UI_VITRINE,
 } from '../data/ui.ts';
 import { amountFontPx, lerp } from '../render/grade.ts';
 import type { JuiceFrame } from '../render/juice.ts';
 import { deliveryGrade } from '../render/openingFx.ts';
 import type { TreeInput } from '../input/gamepad.ts';
 import { createQuipPicker, isHeart } from './quips.ts';
+import { placeBelowObstacles, type Box } from './placement.ts';
 import { createTreePanel } from './treePanel.ts';
 import { keepHintText } from './keepModel.ts';
 import { grandeLockText } from './treeModel.ts';
@@ -103,6 +121,8 @@ export interface ArrivalLabel {
   note: number;
   /** Numéro de livraison de la poupée (sert à retrouver celle d'un coin de garde). */
   index: number;
+  /** Poupée maudite : la maudite fermée, une poupée de sa chaîne, ou null. */
+  curse: 'outer' | 'chain' | null;
 }
 
 export interface ArrivalFrame {
@@ -116,6 +136,8 @@ export interface ArrivalFrame {
   hint: { x: number; y: number };
   /** Devant chaque coin de garde (dans l'ordre de `GUARD.slots`), où l'étiquette « Garder » se pose. */
   guards: readonly { x: number; y: number }[];
+  /** La vitrine (V1) : à droite de chaque case (écran normalisé), et au-dessus de la case du haut. */
+  vitrine: { cases: readonly { x: number; y: number }[]; head: { x: number; y: number } };
   /** Le 2e socle : centre et demi-dimensions de son ovale à l'écran (coordonnées normalisées), pour la silhouette sans « Deux mains ». */
   socle2: { x: number; y: number; halfW: number; halfH: number };
 }
@@ -132,6 +154,13 @@ export interface Hud {
   setArrival(frame: ArrivalFrame): void;
   /** Le panneau de l'arbre vu de l'entrée (clavier, manette) : ouvert ou non, et où envoyer ses commandes. */
   readonly treeInput: TreeInput;
+  /**
+   * Une commande du clavier avant qu'elle n'aille au jeu : vrai si l'interface la prend (touches 1 à 3 sur un carrefour : le
+   * panneau s'ouvre et demande la confirmation, le jeu n'achète pas).
+   */
+  intercept(action: Command): boolean;
+  /** Vrai si le point d'écran (pixels) est sur la carte du collectionneur (glisser une Superbe de la vitrine dessus la cède). */
+  isOverCollector(px: number, py: number): boolean;
   dispose(): void;
 }
 
@@ -181,6 +210,38 @@ function lossShakeSteps(): string {
 
 function noteDots(note: number): string {
   return TEXTS.dotFull.repeat(note) + TEXTS.dotEmpty.repeat(NOTES.length - note);
+}
+
+/** Vrai si la police du texte sait dessiner ce caractère (un glyphe absent donne la même image que le carré « manquant »). */
+function glyphAvailable(char: string, fontFamily: string): boolean {
+  try {
+    const canvas = document.createElement('canvas');
+    canvas.width = 40;
+    canvas.height = 40;
+    const g = canvas.getContext('2d', { willReadFrequently: true });
+    if (g === null) return true;
+    g.font = `28px ${fontFamily}`;
+    const ink = (text: string): string => {
+      g.clearRect(0, 0, 40, 40);
+      g.fillText(text, 4, 30);
+      return g.getImageData(0, 0, 40, 40).data.join(',');
+    };
+    return ink(char) !== ink(String.fromCodePoint(0x10fffd));
+  } catch {
+    return true;
+  }
+}
+
+/** Écrit un texte où chaque croissant « ☾ » devient un élément `.moon` (dessiné en CSS si la police n'a pas le glyphe). */
+function setMoonText(node: HTMLElement, text: string): void {
+  if (node.dataset.text === text) return;
+  node.dataset.text = text;
+  const out: (string | Node)[] = [];
+  text.split(TEXTS.curseMark).forEach((part, i) => {
+    if (i > 0) out.push(el('span', 'moon', TEXTS.curseMark));
+    if (part !== '') out.push(part);
+  });
+  node.replaceChildren(...out);
 }
 
 export function createHud(
@@ -285,11 +346,24 @@ export function createHud(
     '--reward': cssColor(PALETTE.reward),
     '--rare': cssColor(PALETTE.rare),
     '--fs-quip': `${UI_SIZES.quipFont}px`,
+    '--label-max-width': `${UI_VITRINE.labelMaxWidth}px`,
+    '--fs-vitrine': `${UI_VITRINE.tagFont}px`,
+    '--vitrine-gap': `${UI_VITRINE.tagGap}px`,
+    '--store-width': `${UI_VITRINE.storeWidth}px`,
+    '--actions-right': `${UI_VITRINE.actionsRight}px`,
+    '--collector-width': `${UI_VITRINE.collectorWidth}px`,
+    '--fs-collector-title': `${UI_VITRINE.collectorTitleFont}px`,
+    '--fs-collector-gain': `${UI_VITRINE.collectorGainFont}px`,
+    '--malus-width': `${UI_VITRINE.malusWidth}px`,
+    '--fs-malus': `${UI_VITRINE.malusFont}px`,
+    '--fs-curse': `${UI_VITRINE.curseFont}px`,
     '--float-top': `${UI_FLOAT.top}%`,
     '--treasure-top': `${UI_FLOAT.treasureTop}%`,
     '--treasure-amount-top': `${UI_FLOAT.treasureAmountTop}%`,
   };
   for (const [name, value] of Object.entries(vars)) root.style.setProperty(name, value);
+  // Le croissant ☾ (U+263E) : si la police du HUD ne l'a pas, il est dessiné en CSS (classe `moon-drawn`).
+  if (!glyphAvailable(TEXTS.curseMark, ui.fontFamily)) root.classList.add('moon-drawn');
 
   const flash = el('div', 'flash');
   const counter = el('div', 'counter panel');
@@ -301,7 +375,10 @@ export function createHud(
   const layerLine = el('div', 'layer');
   // Résultat de Secouer (R3) pour la poupée visée : « ♪ Ça sonne » ou « … Silence » (texte, jamais le son seul).
   const shakeLine = el('div', 'shake-line off');
-  label.append(noteLine, layerLine, shakeLine);
+  // Maudite (A4) : bandeau rayé ET croissant ET mot « maudite » (jamais la couleur seule) ; Superbe visée : sa case libre (V1).
+  const curseLine = el('div', 'curse-banner off');
+  const storeLine = el('div', 'store-line off');
+  label.append(noteLine, layerLine, shakeLine, curseLine, storeLine);
 
   const wait = el('div', 'wait panel fade off');
   // Arrivée (L2 à L4) : points de note au-dessus de chaque poupée de la file et de celle en approche, mot « tapis arrêté ».
@@ -325,6 +402,29 @@ export function createHud(
   const guardInfos: HTMLElement[] = GUARD.slots.map(() =>
     el('div', 'counter-tag guard-info panel off'),
   );
+
+  // Vitrine (V1) : l'étiquette de chaque case (couche, copeau) et le titre au-dessus de la case du haut.
+  const vitrineHead = el('div', 'counter-tag vitrine-tag vitrine-head panel off');
+  const vitrineTags: HTMLElement[] = VITRINE_CASES.map(() =>
+    el('div', 'counter-tag vitrine-tag panel off'),
+  );
+  // Collectionneur (C4) : sa carte, son bouton « Céder » et la phrase qui dit qu'on peut y glisser la Superbe.
+  const collector = el('div', 'collector panel off');
+  const collectorTitle = el('div', 'collector-title');
+  const collectorLeaves = el('div', 'collector-leaves');
+  const collectorHint = el('div', 'collector-hint', TEXTS.collectorDrag);
+  const collectorButton = el('button', 'cede');
+  collectorButton.type = 'button';
+  collectorButton.tabIndex = -1;
+  collectorButton.addEventListener('mousedown', (e) => e.preventDefault());
+  collectorButton.addEventListener('click', () => onAction('cede'));
+  const collectorText = el('div', 'collector-text');
+  collectorText.append(collectorTitle, collectorLeaves);
+  const collectorAct = el('div', 'collector-act');
+  collectorAct.append(collectorButton, collectorHint);
+  collector.append(collectorText, collectorAct);
+  // Malus des maudites en cours : nom et poupées restantes.
+  const malusPanel = el('div', 'malus-panel panel off');
 
   const inside = el('div', 'inside panel fade off');
   const list = el('ul');
@@ -359,7 +459,14 @@ export function createHud(
   keepButton.style.display = 'none';
   keepButton.addEventListener('mousedown', (e) => e.preventDefault());
   keepButton.addEventListener('click', () => onAction('keep'));
-  actions.append(peekButton, shakeButton, keepButton, paintButton);
+  // Ranger en vitrine (V1) : bouton à droite de « Garder », caché tant que la vitrine n'est pas achetée.
+  const storeButton = el('button', 'store');
+  storeButton.type = 'button';
+  storeButton.tabIndex = -1;
+  storeButton.style.display = 'none';
+  storeButton.addEventListener('mousedown', (e) => e.preventDefault());
+  storeButton.addEventListener('click', () => onAction('store'));
+  actions.append(peekButton, shakeButton, keepButton, storeButton, paintButton);
 
   // Carte de commande (sous le compteur) : cachée tant que le carnet n'est pas acheté.
   const order = el('div', 'order');
@@ -399,6 +506,10 @@ export function createHud(
     hintTag,
     ...guardTags,
     ...guardInfos,
+    vitrineHead,
+    ...vitrineTags,
+    collector,
+    malusPanel,
     socle2Ghost,
     socle2Tag,
     wait,
@@ -521,7 +632,19 @@ export function createHud(
   let stampedPurchases = -1;
   let shakeSignature = '';
   let keepSignature = '';
+  let storeSignature = '';
+  let collectorSignature = '';
+  let malusSignature = '';
+  let vitrineSignature = '';
   let deliverSignature = '';
+  /** Cessions et départs du collectionneur déjà annoncés, dernière offre vue, dernier refus de rangement annoncé. */
+  let seenCeded = -1;
+  let seenLeft = -1;
+  let lastOffer: { layer: number } | null = null;
+  let seenStoreRefusal = -1;
+  /** Case de la vitrine sous la poupée saisie (-1 = aucune). */
+  let hoverCase = -1;
+  let vitrineOwned = false;
   /** Texte sous chaque coin de garde (« ✓ » si la poupée convient), ou null si le coin est vide. */
   const guardInfoText: (string | null)[] = GUARD.slots.map(() => null);
   const guardInfoIndex: number[] = GUARD.slots.map(() => -1);
@@ -544,12 +667,16 @@ export function createHud(
   }
 
   /** Texte du contenu vu à la loupe (« une Très belle (53) », « 24 pièces », « un piège (−15) », « vide »). */
-  function peekText(content: Content, scale?: ReturnType<typeof num>): string {
+  function peekText(content: Content, scale?: ReturnType<typeof num>, cursed = false): string {
     switch (content.kind) {
       case 'doll': {
         const inner = content.doll;
         const name = NOTES[inner.note - 1]!.name;
-        const price = formatNum(scaledSalePrice(inner.layer, inner.note, scale));
+        const price = formatNum(
+          cursed
+            ? cursedChainPrice(inner.layer, inner.note)
+            : scaledSalePrice(inner.layer, inner.note, scale),
+        );
         const who = inner.layer >= MAX_LAYER ? TEXTS.peekHeart : TEXTS.peekDollArticle;
         return `${who} ${name} (${price})`;
       }
@@ -576,7 +703,8 @@ export function createHud(
     held: boolean,
     factor: number,
   ): void {
-    const key = `${slotKey(slot)}|${seen === null ? '' : seen.kind}|${painted ? 1 : 0}|${matches ? 1 : 0}|${held ? 1 : 0}|${factor}`;
+    const cursed = slot.curse !== undefined;
+    const key = `${slotKey(slot)}|${seen === null ? '' : seen.kind}|${painted ? 1 : 0}|${matches ? 1 : 0}|${held ? 1 : 0}|${factor}|${slot.curse === undefined ? '' : slot.curse.outer ? 'o' : 'c'}`;
     if (key === shown.slotKey) return;
     shown.slotKey = key;
     const { layer, note } = slot.doll;
@@ -588,7 +716,7 @@ export function createHud(
     noteLine.textContent = `${NOTES[note - 1]!.name} ${noteDots(note)}${marks}`;
     const scale = slot.scale;
     insideTitle.textContent =
-      seen === null ? TEXTS.inside : `${TEXTS.peekTitle} ${peekText(seen, scale)}`;
+      seen === null ? TEXTS.inside : `${TEXTS.peekTitle} ${peekText(seen, scale, cursed)}`;
     layerLine.textContent =
       (layer >= MAX_LAYER ? TEXTS.layerCore : `${TEXTS.layer} ${layer} / ${MAX_LAYER}`) +
       (scale === undefined ? '' : ` ${TEXTS.grandeTag}`);
@@ -603,8 +731,11 @@ export function createHud(
     const badge = painted ? ` ${TEXTS.paintBadge}` : '';
     if (odds.doll > 0) {
       const name = layer === MAX_LAYER - 1 ? TEXTS.heartRow : TEXTS.dollRow;
-      const low = formatNum(scaledSalePrice(layer + 1, 1, scale));
-      const high = formatNum(scaledSalePrice(layer + 1, NOTES.length, scale));
+      // Maudite (A4) : tout ce qui sort de sa chaîne se vend × `CURSE.priceFactor`.
+      const priceOf = (l: number, n: number): ReturnType<typeof num> =>
+        cursed ? cursedChainPrice(l, n) : scaledSalePrice(l, n, scale);
+      const low = formatNum(priceOf(layer + 1, 1));
+      const high = formatNum(priceOf(layer + 1, NOTES.length));
       lines.push({
         kind: 'doll',
         text: `${TEXTS.iconDoll} ${name} — ${percent(odds.doll)} — ${TEXTS.worth} ${low} ${TEXTS.to} ${high}`,
@@ -849,12 +980,14 @@ export function createHud(
     const can = canPeek(game);
     const heart = slot !== null && slot.doll.layer > LOUPE.lastPeekLayer;
     const done = slot !== null && game.peekedKey === slotKey(slot);
-    const signature = `${max}|${charges}|${left}|${can ? 1 : 0}|${heart ? 1 : 0}|${done ? 1 : 0}`;
+    const blind = malusRemaining(game, 'loupe');
+    const signature = `${max}|${charges}|${left}|${can ? 1 : 0}|${heart ? 1 : 0}|${done ? 1 : 0}|${blind}`;
     if (signature === peekSignature) return;
     peekSignature = signature;
     const dots = TEXTS.dotFull.repeat(charges) + TEXTS.dotEmpty.repeat(Math.max(0, max - charges));
     let sub: string;
-    if (heart) sub = TEXTS.peekHeartSub;
+    if (blind > 0) sub = malusLines(game).find((m) => m.kind === 'loupe')?.short ?? '';
+    else if (heart) sub = TEXTS.peekHeartSub;
     else if (done) sub = TEXTS.peekDone;
     else if (charges >= max) sub = TEXTS.peekFull;
     else {
@@ -917,12 +1050,14 @@ export function createHud(
     const shaking = target !== null && isShaking(game, target);
     const result = target?.shaken ?? null;
     const heart = target !== null && target.slot.doll.layer > LOUPE.lastPeekLayer;
-    const signature = `${can ? 1 : 0}|${shaking ? 1 : 0}|${result ?? ''}|${heart ? 1 : 0}`;
+    const cursed = target?.slot.curse?.outer === true;
+    const signature = `${can ? 1 : 0}|${shaking ? 1 : 0}|${result ?? ''}|${heart ? 1 : 0}|${cursed ? 1 : 0}`;
     if (signature === shakeSignature) return;
     shakeSignature = signature;
     let sub: string;
     if (shaking) sub = TEXTS.shakeBusy;
     else if (result !== null) sub = shakeBrief(result);
+    else if (cursed) sub = TEXTS.curseNoShake;
     else if (heart) sub = TEXTS.shakeHeart;
     else sub = `${TEXTS.shakeReady} (${frDecimal(SHAKE.seconds)} s)`;
     shakeButton.replaceChildren(
@@ -943,7 +1078,7 @@ export function createHud(
     const hint =
       aimed === null || aimed.emerging
         ? ''
-        : keepHintText(aimed.slot, owns(game, HURRIED_ORDERS_ID));
+        : keepHintText(aimed.slot, owns(game, HURRIED_ORDERS_ID), game.orders.next);
     const signature = `${free}|${guardSlots(game)}|${can ? 1 : 0}|${hint}`;
     if (signature === keepSignature) return;
     keepSignature = signature;
@@ -967,12 +1102,14 @@ export function createHud(
     const pots = game.paint.pots;
     const left = PAINT.rechargeDolls - game.paint.counter;
     const can = canPaint(game);
-    const signature = `${max}|${pots}|${left}|${can ? 1 : 0}|${game.painted ? 1 : 0}`;
+    const dry = malusRemaining(game, 'pinceau');
+    const signature = `${max}|${pots}|${left}|${can ? 1 : 0}|${game.painted ? 1 : 0}|${dry}`;
     if (signature === paintSignature) return;
     paintSignature = signature;
     const dots = TEXTS.dotFull.repeat(pots) + TEXTS.dotEmpty.repeat(Math.max(0, max - pots));
     let sub: string;
-    if (game.painted) sub = TEXTS.paintDone;
+    if (dry > 0) sub = malusLines(game).find((m) => m.kind === 'pinceau')?.short ?? '';
+    else if (game.painted) sub = TEXTS.paintDone;
     else if (pots >= max) sub = TEXTS.paintFull;
     else
       sub = `${TEXTS.paintRechargeIn} ${left} ${left === 1 ? TEXTS.peekDollsOne : TEXTS.peekDollsMany}`;
@@ -982,6 +1119,111 @@ export function createHud(
       el('span', 'sub', sub),
     );
     paintButton.disabled = !can;
+  }
+
+  /** Bouton Ranger (nœud V1) : la case de la Superbe visée, ou ce qui l'en empêche. Masqué avant l'achat. */
+  function updateStore(game: Game): void {
+    const owned = owns(game, VITRINE_ID);
+    storeButton.style.display = owned ? '' : 'none';
+    if (!owned) return;
+    const target = targetPlaced(game);
+    const reason = storeRefusal(game);
+    const layer = target === null ? undefined : target.slot.doll.layer;
+    const signature = `${reason ?? ''}|${layer ?? ''}`;
+    if (signature === storeSignature) return;
+    storeSignature = signature;
+    const sub =
+      reason === null
+        ? `${TEXTS.layer} ${layer} · ${TEXTS.vitrineDefinitive}`
+        : storeRefusalText(reason, layer) || TEXTS.vitrineStoreSub;
+    storeButton.replaceChildren(
+      el('span', undefined, `[${TEXTS.vitrineKey}] ${TEXTS.vitrineStore}`),
+      el('span', 'sub', sub),
+    );
+    storeButton.disabled = !canStore(game);
+  }
+
+  /** Carte du collectionneur (C4) : ce qu'il veut, ce qu'il paie, dans combien de poupées il repart, et le bouton « Céder ». */
+  function updateCollector(game: Game): void {
+    const model = collectorModel(game, owns(game, COLLECTOR_ID));
+    if (model !== null) lastOffer = { layer: model.layer };
+    // Annonces : cession faite, ou collectionneur reparti sans rien prendre.
+    if (seenCeded < 0) {
+      seenCeded = game.collector.ceded;
+      seenLeft = game.collector.left;
+    }
+    if (game.collector.ceded > seenCeded) {
+      seenCeded = game.collector.ceded;
+      if (lastOffer !== null) {
+        spawnTip(
+          cededText(formatNum(collectorGainOf(lastOffer.layer)), lastOffer.layer),
+          DURATIONS.tipBuy,
+        );
+      }
+    }
+    if (game.collector.left > seenLeft) {
+      seenLeft = game.collector.left;
+      spawnTip(TEXTS.collectorLeft, DURATIONS.tipBuy);
+    }
+    const signature =
+      model === null ? '' : `${model.layer}|${model.gain}|${model.leaves}|${model.canCede ? 1 : 0}`;
+    if (signature === collectorSignature) return;
+    collectorSignature = signature;
+    setVisible(collector, model !== null);
+    if (model === null) return;
+    collectorTitle.textContent = model.title;
+    collectorLeaves.textContent = `${TEXTS.collectorPays} ${model.gain} · ${model.leaves}`;
+    collectorButton.replaceChildren(
+      el('span', undefined, `[${TEXTS.collectorKey}] ${TEXTS.collectorCede} +${model.gain}`),
+    );
+    collectorButton.disabled = !model.canCede;
+  }
+
+  /** Les malus de maudites en cours : une ligne chacun (nom, poupées restantes), jamais la couleur seule. */
+  function updateMalus(game: Game): void {
+    const lines = malusLines(game);
+    // Sous la carte de commande (sa hauteur change), ou sous le compteur si le carnet n'est pas acheté.
+    if (lines.length > 0) {
+      const top =
+        order.style.display === 'none'
+          ? UI_VITRINE.malusTop
+          : order.getBoundingClientRect().bottom + 8;
+      const written = `${Math.round(top)}px`;
+      if (malusPanel.style.top !== written) malusPanel.style.top = written;
+    }
+    const signature = lines.map((l) => l.text).join('|');
+    if (signature === malusSignature) return;
+    malusSignature = signature;
+    setVisible(malusPanel, lines.length > 0);
+    const rows = lines.map((line) => {
+      const row = el('div', 'malus-row');
+      setMoonText(row, line.text);
+      return row;
+    });
+    malusPanel.replaceChildren(el('div', 'malus-title', TEXTS.curseTitle), ...rows);
+  }
+
+  /** Vitrine (V1) : l'étiquette de chaque case, le titre et les copeaux ; la case sous la poupée saisie dit « Ranger ici ». */
+  function updateVitrine(game: Game): void {
+    const owned = owns(game, VITRINE_ID);
+    const grab = game.grab;
+    const hint = owned && grab !== null ? dropHint(game) : null;
+    hoverCase = hint === null ? -1 : hint.index;
+    const model = vitrineModel(game);
+    const signature = owned
+      ? `${model.cases.map((c) => c.text).join('|')}|${model.summary}|${hint === null ? '' : hint.text}|${hoverCase}`
+      : '';
+    if (signature === vitrineSignature) return;
+    vitrineSignature = signature;
+    vitrineOwned = owned;
+    if (!owned) return;
+    vitrineHead.textContent = `${model.summary}\n${model.copeaux}`;
+    vitrineTags.forEach((tag, i) => {
+      const text = hint !== null && hoverCase === i ? hint.text : (model.cases[i]?.text ?? '');
+      if (tag.textContent !== text) tag.textContent = text;
+      tag.classList.toggle('full', model.cases[i]?.full === true);
+      tag.classList.toggle('here', hoverCase === i);
+    });
   }
 
   /**
@@ -1063,12 +1305,14 @@ export function createHud(
     // Pendant le vol de la poupée, la carte garde l'ancienne commande.
     if (orderNotice !== null && orderNotice.from > game.tick) return;
     const active = stats.active;
+    const next = stats.next;
+    const nextKey = next === null ? '' : `${next.id}|${next.mult}`;
     const signature =
       orderNotice !== null
         ? `notice|${orderNotice.kind}|${orderNotice.from}`
         : active === null
-          ? `gap|${stats.gap}`
-          : `${active.order.id}|${active.order.mult}|${active.remaining}|${matches ? 1 : 0}`;
+          ? `gap|${stats.gap}|${nextKey}`
+          : `${active.order.id}|${active.order.mult}|${active.remaining}|${matches ? 1 : 0}|${nextKey}`;
     if (signature === orderSignature) return;
     orderSignature = signature;
     const delivered = orderNotice !== null && orderNotice.kind === 'delivered';
@@ -1101,6 +1345,7 @@ export function createHud(
           'order-title',
           `${TEXTS.orderNextPrefix} ${Math.max(1, stats.gap)} ${stats.gap <= 1 ? TEXTS.peekDollsOne : TEXTS.peekDollsMany}`,
         ),
+        ...nextLine(next),
       );
     } else {
       const spec = active.order;
@@ -1119,8 +1364,24 @@ export function createHud(
           `${active.remaining <= 1 ? TEXTS.orderLeftOne : `${TEXTS.orderLeftPrefix} ${active.remaining} ${TEXTS.peekDollsMany}`}${spec.painted ? ` · ${TEXTS.orderGolden} — ${TEXTS.orderNeedsPaint}` : ''}`,
         ),
       ];
-      orderIn.replaceChildren(...children);
+      orderIn.replaceChildren(...children, ...nextLine(next));
     }
+  }
+
+  /** « Ensuite : Très belle · couche 4 · × 2,5 » (nœud C3a) : la commande suivante, annoncée sous la carte. */
+  function nextLine(
+    next: { minNote: number; layer: number; mult: number; painted: boolean } | null,
+  ): HTMLElement[] {
+    if (next === null) return [];
+    const where = next.layer >= MAX_LAYER ? TEXTS.orderHeart : `${TEXTS.orderLayer} ${next.layer}`;
+    const gold = next.painted ? ` · ${TEXTS.orderGolden}` : '';
+    return [
+      el(
+        'div',
+        'order-next',
+        `${TEXTS.orderThen} ${wantedNote(next.minNote)} · ${where} · ${TEXTS.orderTimes} ${times(next.mult)}${gold}`,
+      ),
+    ];
   }
 
   /**
@@ -1356,6 +1617,10 @@ export function createHud(
     updatePeek(game, shownSlot);
     updateShake(game);
     updateKeep(game);
+    updateStore(game);
+    updateCollector(game);
+    updateMalus(game);
+    updateVitrine(game);
     updatePaint(game);
     guardOpen = guardSlots(game);
     // Ce que la poupée visée a dit une fois secouée.
@@ -1370,6 +1635,22 @@ export function createHud(
             : shakeLabel(aimed.shaken);
     if (shakeLine.textContent !== shakeText) shakeLine.textContent = shakeText;
     setVisible(shakeLine, shakeText !== '');
+    // Maudite : bandeau ; Superbe dont la case est libre : la ligne « ▣ Vitrine : case 3 libre ».
+    const curse = shownSlot === null ? null : curseLabel(shownSlot);
+    setMoonText(curseLine, curse === null ? '' : curse.banner);
+    setVisible(curseLine, curse !== null);
+    const storeText =
+      shownSlot === null
+        ? null
+        : storeAimLine(game, shownSlot, game.painted, owns(game, VITRINE_ID));
+    if (storeLine.textContent !== (storeText ?? '')) storeLine.textContent = storeText ?? '';
+    setVisible(storeLine, storeText !== null);
+    // Rangement refusé (touche E, Y long, lâcher sur une case) : la raison, quelques secondes.
+    if (game.lastStoreRefusal !== null && game.lastStoreRefusal.tick !== seenStoreRefusal) {
+      seenStoreRefusal = game.lastStoreRefusal.tick;
+      const refused = storeRefusalText(game.lastStoreRefusal.reason, shownSlot?.doll.layer);
+      if (refused !== '') spawnTip(`${TEXTS.vitrineRefusalPrefix} ${refused}`, DURATIONS.tipBuy);
+    }
     // Poupées gardées : ce que dit chacune (RG1) et si elle convient à la commande (RG3).
     const fitting = new Set(
       deliveryCandidates(game)
@@ -1382,7 +1663,7 @@ export function createHud(
       guardInfoText[i] =
         held === undefined || i >= guardSlots(game)
           ? null
-          : `${fitting.has(held.id) ? `${TEXTS.iconFits} ` : ''}${keepHintText(held.slot, owns(game, HURRIED_ORDERS_ID))}`;
+          : `${fitting.has(held.id) ? `${TEXTS.iconFits} ` : ''}${keepHintText(held.slot, owns(game, HURRIED_ORDERS_ID), game.orders.next)}`;
     });
     socle2Locked = !hasTwoHands(game);
     updateDeliver(game);
@@ -1427,22 +1708,81 @@ export function createHud(
     node.style.transform = `translate(${px.toFixed(1)}px, ${py.toFixed(1)}px) translate(-50%, -100%)`;
   }
 
+  /** Les panneaux qu'une étiquette de poupée ne doit pas recouvrir (relevés une fois par image par `setArrival`). */
+  let obstacles: Box[] = [];
+  function collectObstacles(): void {
+    const panels: [HTMLElement, boolean][] = [
+      [order, order.style.display === 'none'],
+      [malusPanel, malusPanel.classList.contains('off')],
+      [collector, collector.classList.contains('off')],
+      [label, label.classList.contains('off')],
+      [inside, inside.classList.contains('off')],
+    ];
+    obstacles = panels
+      .filter(([, hidden]) => !hidden)
+      .map(([node]) => node.getBoundingClientRect());
+  }
+
+  /** Comme `placeAt`, mais l'étiquette descend sous un panneau qu'elle recouvrirait (marge `UI_ARRIVAL.panelMargin`). */
+  function placeClear(node: HTMLElement, x: number, y: number, lift: number): void {
+    const px = (x * 0.5 + 0.5) * window.innerWidth;
+    const py = (0.5 - y * 0.5) * window.innerHeight - lift;
+    const w = node.offsetWidth;
+    const h = node.offsetHeight;
+    const top = placeBelowObstacles(px - w / 2, py - h, w, h, obstacles, UI_ARRIVAL.panelMargin);
+    node.style.transform = `translate(${px.toFixed(1)}px, ${(top + h).toFixed(1)}px) translate(-50%, -100%)`;
+  }
+
   /** Points de note, attente et mot « tapis arrêté » suivent les poupées (L2 à L4). */
   function setArrival(frame: ArrivalFrame): void {
     const labels = frame.approaching === null ? frame.queue : [...frame.queue, frame.approaching];
+    collectObstacles();
     noteTags.forEach((tag, i) => {
       const point = labels[i];
       tag.classList.toggle('off', point === undefined);
       if (point === undefined) return;
-      const text = noteDots(point.note);
-      if (tag.textContent !== text) tag.textContent = text;
-      placeAt(tag, point.x, point.y, UI_ARRIVAL.noteLift);
+      // Maudite : « ☾ maudite » (fermée) ou « ☾ × 4 » (sortie de sa chaîne) devant les points de note.
+      const curse =
+        point.curse === null
+          ? ''
+          : point.curse === 'outer'
+            ? `${TEXTS.curseMark} ${TEXTS.curseWord} `
+            : `${TEXTS.curseChain} ${frDecimal(CURSE.priceFactor)} `;
+      setMoonText(tag, `${curse}${noteDots(point.note)}`);
+      tag.classList.toggle('cursed', point.curse !== null);
+      placeClear(tag, point.x, point.y, UI_ARRIVAL.noteLift);
     });
     if (frame.approaching !== null) {
       // L3 : « Prochaine poupée dans N s » au-dessus de la poupée en approche (et de sa note).
       placeAt(wait, frame.approaching.x, frame.approaching.y, UI_ARRIVAL.waitLift);
     }
     placeAt(beltNote, frame.belt.x, frame.belt.y, UI_ARRIVAL.noteLift);
+    // Vitrine : une étiquette à droite de chaque case (le titre au-dessus de la 1re).
+    vitrineHead.classList.toggle('off', !vitrineOwned);
+    vitrineTags.forEach((tag, i) => {
+      const point = frame.vitrine.cases[i];
+      tag.classList.toggle('off', !vitrineOwned || point === undefined);
+      if (point === undefined) return;
+      // Étiquette à droite de la case, ramenée dans l'écran quand la caméra plonge et pousse la vitrine vers le bord.
+      const px = Math.min(
+        (point.x * 0.5 + 0.5) * window.innerWidth + UI_VITRINE.tagGap,
+        window.innerWidth - tag.offsetWidth - UI_VITRINE.edgeMargin,
+      );
+      const py = (0.5 - point.y * 0.5) * window.innerHeight;
+      tag.style.transform = `translate(${px.toFixed(1)}px, ${py.toFixed(1)}px) translate(0, -50%)`;
+    });
+    {
+      // Le titre sous la dernière case (les cases du haut sont sous le panneau « Dedans »).
+      const last = frame.vitrine.cases[frame.vitrine.cases.length - 1];
+      if (last !== undefined) {
+        const px = Math.min(
+          (last.x * 0.5 + 0.5) * window.innerWidth + UI_VITRINE.tagGap,
+          window.innerWidth - vitrineHead.offsetWidth - UI_VITRINE.edgeMargin,
+        );
+        const py = (0.5 - last.y * 0.5) * window.innerHeight + UI_VITRINE.headDrop;
+        vitrineHead.style.transform = `translate(${px.toFixed(1)}px, ${py.toFixed(1)}px)`;
+      }
+    }
     placeAt(counterTag, frame.counter.x, frame.counter.y, UI_ARRIVAL.noteLift);
     placeAt(hintTag, frame.hint.x, frame.hint.y, 0);
     guardTags.forEach((tag, i) => {
@@ -1457,7 +1797,7 @@ export function createHud(
       tag.classList.toggle('off', above === undefined || text === null);
       if (above === undefined || text === null) return;
       if (tag.textContent !== text) tag.textContent = text;
-      placeAt(tag, above.x, above.y, UI_ARRIVAL.noteLift + UI_ARRIVAL.infoLift);
+      placeClear(tag, above.x, above.y, UI_ARRIVAL.noteLift + UI_ARRIVAL.infoLift);
     });
     // Le 2e socle sans « Deux mains » : ovale en pointillé et mot, à la place où il apparaîtra.
     socle2Ghost.classList.toggle('off', !socle2Locked);
@@ -1477,6 +1817,17 @@ export function createHud(
     update,
     setArrival,
     treeInput: { isOpen: () => tree.isOpen(), dispatch: (command) => tree.command(command) },
+    intercept(action: Command): boolean {
+      if (action === 'buy1' || action === 'buy2' || action === 'buy3') {
+        return tree.shortcutBuy(Number(action.slice(3)) - 1);
+      }
+      return false;
+    },
+    isOverCollector(px: number, py: number): boolean {
+      if (collector.classList.contains('off')) return false;
+      const r = collector.getBoundingClientRect();
+      return px >= r.left && px <= r.right && py >= r.top && py <= r.bottom;
+    },
     orderAnchor(): [number, number] | null {
       if (order.style.display === 'none') return null;
       const rect = order.getBoundingClientRect();

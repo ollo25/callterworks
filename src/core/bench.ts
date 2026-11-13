@@ -1,5 +1,14 @@
 // Géométrie de l'établi (pure) : socle, feutre, comptoir, aimant. Les valeurs viennent de data/workbench.ts.
-import { COUNTER, FELT, GESTURES, GUARD, SOCLE, SOCLE2 } from '../data/workbench.ts';
+import {
+  COUNTER,
+  FELT,
+  GESTURES,
+  GUARD,
+  SOCLE,
+  SOCLE2,
+  VITRINE_CASES,
+  VITRINE_LOOK,
+} from '../data/workbench.ts';
 
 export interface Point {
   x: number;
@@ -105,4 +114,9 @@ export function socle2Point(): Point {
 /** Le comptoir, comme point. */
 export function counterPoint(): Point {
   return { x: COUNTER.x, z: COUNTER.z };
+}
+
+/** Numéro (0 à 4) de la case de la vitrine dont la zone contient le point, ou -1. La vitrine est hors du feutre. */
+export function vitrineCaseAt(p: Point): number {
+  return VITRINE_CASES.findIndex((c) => dist(p, c) <= VITRINE_LOOK.radius);
 }

@@ -97,3 +97,19 @@ export const PAD = {
   deadZone: 0.25,
   stickSpeed: 0.6,
 } as const;
+
+/**
+ * La vitrine (nœud V1) : cinq cases en colonne à droite du comptoir, hors du feutre ; la case n° k (k = 0 à 4) est celle de la
+ * couche k + 1 (la couche 1 au fond). Une poupée lâchée dans `radius` d'une case est rangée si c'est une Superbe de sa couche
+ * (voir `store` du core) ; la Superbe d'une case se glisse sur la carte du collectionneur pour être cédée.
+ */
+export const VITRINE_CASES: readonly { readonly x: number; readonly z: number }[] = [
+  { x: 3.7, z: -1.9 },
+  { x: 3.7, z: -0.95 },
+  { x: 3.7, z: 0 },
+  { x: 3.7, z: 0.95 },
+  { x: 3.7, z: 1.9 },
+];
+
+/** Dessin de la vitrine : rayon d'une case (aussi la zone où lâcher range), hauteur de la poupée rangée (unités de la scène) et épaisseur du socle d'une case. */
+export const VITRINE_LOOK = { radius: 0.42, dollHeight: 0.85, disc: 0.05 } as const;
