@@ -74,6 +74,54 @@ export const LOUPE = { startCharges: 3, max: 3, rechargeDolls: 8, lastPeekLayer:
  */
 export const PAINT = { factor: 3.5, startPots: 1, max: 1, rechargeDolls: 10 } as const;
 
+/**
+ * Les deux versions de la peinture au carrefour A5 (fiche etape-09.md §1.5). `varnish` (nœud A5a « Vernis ») : facteur
+ * plus bas, et un pot rendu quand la poupée peinte s'ouvre vide. `fineGilding` (nœud A5b « Dorure fine ») : facteur plus
+ * haut, mais peindre une poupée de couche inférieure à `minLayer` est refusé. Plages : vernis [2 ; 3], dorure [4 ; 6].
+ */
+export const PAINT_VARIANTS = {
+  varnish: { factor: 2.5, refundPots: 1 },
+  fineGilding: { factor: 5, minLayer: 3 },
+} as const;
+
+/**
+ * Vitrine des Superbes (nœud V1, fiche etape-09.md §1.1) : une case par couche, une Superbe fermée de la couche y reste. Chaque
+ * case pleine vaut `perCase` copeau au recul ; les cases toutes pleines en ajoutent `fullBonus`.
+ */
+export const VITRINE = { perCase: 1, fullBonus: 3 } as const;
+
+/**
+ * Copeaux (fiche etape-09.md §2) : comptés et affichés, pas encore dépensés. Au recul : ⌊√(pièces gagnées dans le monde /
+ * `coinDivisor`)⌋ + les copeaux de la vitrine (`VITRINE`).
+ */
+export const COPEAUX = { coinDivisor: 2500 } as const;
+
+/**
+ * Poupées maudites (nœud A4, fiche etape-09.md §1.4). Une poupée du tapis sur `1 / share` arrive maudite (flux à part
+ * `seedSalt` : contenu, note et poupées intérieures ne changent pas pour une graine). Vendue fermée, elle vaut `sellFactor`
+ * × son prix ; toute poupée sortie de sa chaîne vaut `priceFactor` × son prix (pièces, trésors, amendes inchangés). L'ouvrir
+ * déclenche un malus de `malusDolls` poupées posées, choisi parmi `malusOrder` limité aux outils possédés.
+ * Plages : share [1/20 ; 1/8], priceFactor [3 ; 5], malusDolls [5 ; 12].
+ */
+export const CURSE = {
+  share: 1 / 12,
+  priceFactor: 4,
+  sellFactor: 0.5,
+  malusDolls: 8,
+  malusOrder: ['loupe', 'pinceau', 'clients'],
+  seedSalt: 0x637572,
+} as const;
+
+/** Les trois malus d'une maudite : loupe aveugle, pinceau sec, clients absents. */
+export type CurseMalus = (typeof CURSE.malusOrder)[number];
+
+/**
+ * Le collectionneur (nœud C4, fiche etape-09.md §1.6) : toutes les `everyDolls` poupées posées, s'il y a au moins une case
+ * pleine, il en veut une (case tirée dans un flux à part `seedSalt`) pour `mult` × le prix d'une Superbe de cette couche ;
+ * l'offre dure `delay` poupées posées. Plages : mult [3 ; 6], everyDolls [40 ; 90], delay [6 ; 12].
+ */
+export const COLLECTOR = { mult: 4, everyDolls: 60, delay: 8, seedSalt: 0x636f6c } as const;
+
 /** Une commande de client (fiche commandes.md) : couche exacte, note minimale, multiplicateur du prix, délai en poupées posées. */
 export interface OrderSpec {
   readonly id: string;
@@ -102,6 +150,12 @@ export const ORDERS = {
   firstGap: 0,
   goldenShare: 1 / 3,
   patientFactor: 1.5,
+  /**
+   * « Clients pressés » (nœud C3b, fiche etape-09.md §1.3) : délais × `delayFactor` (arrondi au supérieur, au moins `minDelay`
+   * poupées) et multiplicateurs × `multFactor` (table normale, commandes taillées et dorées ; jamais le collectionneur).
+   * Plages : delayFactor [0,4 ; 0,7], multFactor [1,2 ; 1,8].
+   */
+  hurried: { delayFactor: 0.5, multFactor: 1.5, minDelay: 3 },
   seedSalt: 0x6f7264,
   table: [
     { id: 'o1', layer: 2, minNote: 3, mult: 2, delay: 10, painted: false, weight: 0.15 },
@@ -121,6 +175,11 @@ export const ORDERS = {
   readonly goldenShare: number;
   readonly keptShare: number;
   readonly patientFactor: number;
+  readonly hurried: {
+    readonly delayFactor: number;
+    readonly multFactor: number;
+    readonly minDelay: number;
+  };
   readonly seedSalt: number;
   readonly table: readonly OrderSpec[];
   readonly golden: readonly OrderSpec[];
@@ -136,7 +195,8 @@ export const SIM = { dolls: 10000, seed: 20261107, decisionSeconds: 0.8 } as con
  * (flux à part : il ne touche jamais aux poupées).
  */
 export const SIM_PROGRESS = {
-  minutes: 20,
+  /** Étape 9 : 35 minutes (fiche etape-09.md §6) ; l'étape 10 y ajoutera T1, T2, T7. */
+  minutes: 35,
   /** Garder (K1, K2) : on garde une poupée si `M max × prix` ≥ cette marge × sa valeur en continuant. */
   keepMargin: 1.1,
   /** K2 : durée (min) et nombre de graines de la comparaison avec et sans garde (nœuds M1 et C1 donnés, sans autre achat). */
@@ -160,8 +220,34 @@ export const SIM_PROGRESS = {
   reflechieSalt: 0x726566,
   toolReadSeconds: 0.4,
   /** Minutes (de jeu) où l'on relève les pièces gagnées, et durée (min) des tranches de rythme qui s'y terminent. */
-  checkpointMinutes: [4, 8, 12, 16, 20],
-  sliceMinutes: 4,
+  checkpointMinutes: [5, 10, 15, 20, 25, 30, 35],
+  sliceMinutes: 5,
+  /**
+   * Étape 9 (fiche etape-09.md §2 et §6) : minute du recul supposé (τ = minutes restantes), valeur d'un copeau en pièces pour
+   * le simulateur seulement (K_c ; l'équilibreur la remplace par pièces gagnées mesurées à 35:00 × 55 / 35 / 8), et Superbes vues
+   * par minute pour chaque couche (r_L : la fiche estimait 1 ; 0,5 ; 0,25 ; 0,1 ; 0,03, V1'a les mesure : 1,14 ; 0,71 ; 0,40 ; 0,23 ; 0,13,
+   * posé, 20 graines, 2026-11-13) ; le collectionneur cède si
+   * `(mult − 1) × prix(L) ≥ K_c × e^(−r_L × τ)`.
+   */
+  reculMinute: 55,
+  copeauCoinValue: 5000,
+  superbeRates: [1.14, 0.71, 0.4, 0.23, 0.13],
+  /**
+   * Coût en pièces d'un malus de maudite pour le joueur simulé, mesuré par `measureMalusCosts` (parties dédoublées du joueur
+   * posé, 2 min après le malus, 60 paires par malus, 2026-11-13) : loupe aveugle ≈ 16 ; pinceau sec ≈ 5, et ≈ 140 de plus si une
+   * commande dorée est en cours (on ne peut plus la remplir) ; clients absents ≈ 0 sans commande dorée (le coût d'une commande
+   * ordinaire n'est pas mesurable : écart ≈ −15 ± bruit), ≈ 210 avec une commande dorée (elle part). La fiche estimait 10, 15 et 35 à 60.
+   */
+  malusCost: { loupe: 16, pinceau: 5, pinceauGolden: 140, clients: 0, clientsGolden: 210 },
+  /**
+   * Mesure du coût d'un malus (MA1) : minutes de jeu comparées après le lancement, et minutes de jeu où il est lancé. P6' compte
+   * les usages par tranche de `usageMinutes` minutes ; P8' mesure le revenu par minute sur les `rateWindowMinutes` dernières minutes.
+   */
+  malusProbe: { windowMinutes: 2, atMinutes: [10, 14, 18] },
+  usageMinutes: 5,
+  rateWindowMinutes: 5,
+  /** Parties dédoublées (P6', Ch2, L2) : durée de la comparaison (min) et graines. Elles durent `forkMinutes` après l'achat. */
+  fork: { minutes: 10, seeds: 20 },
   /** Gain minimal (pièces) d'une charge de loupe pour la dépenser quand la loupe n'est pas pleine (fiche loupe.md §5). */
   peekGainThreshold: 8,
   /** Peinture (fiche peinture-doree.md §5) : gain minimal de peindre ; seuil si le pot est plein depuis `paintFullDolls` poupées ; seuil avec une commande dorée active. */
@@ -295,6 +381,33 @@ export const PROGRESS_CRITERIA = {
   /** P7 L1 : au moins ce nombre de cases (couche, note) avec G ≥ part × meilleur G. */
   loupeCellsMin: 3,
   loupeCellShare: 0.6,
+  /** Ch2 : écart relatif maximal entre les deux versions d'un carrefour (pièces espérées sur 10 min, à l'achat). */
+  crossroadsGapMax: 0.15,
+  /** P6' (parties dédoublées avec / sans le nœud, 10 min) : gain minimal de R4, gain de C4 (entre min et max), gain minimal de A4, gain maximal de A4 pour le marteleur. */
+  earGainMin: 0.03,
+  collectorGainMin: 0.03,
+  collectorGainMax: 0.12,
+  curseGainMin: 0,
+  curseMarteleurMax: 0.02,
+  /** P6' : cases pleines de la vitrine 10 min après l'achat (médiane), usages par 5 min (livraisons, peintures, maudites ouvertes). */
+  vitrineCasesMin: 3,
+  usagePer5MinMin: 1,
+  /** S2 : avec R4, au moins ce nombre de cases (couche, note) où secouer rapporte au moins `earMoreThanShake` pièces de plus que R3 seul, et au moins ce nombre où non. */
+  earCellsYesMin: 3,
+  earCellsNoMin: 3,
+  earMoreThanShake: 5,
+  /** MA1 : part des maudites que la politique simulée ouvre, entre ces deux bornes. */
+  curseOpenShareMin: 0.4,
+  curseOpenShareMax: 0.9,
+  /** L2 : après R4, part maximale du temps où la loupe est pleine (posé). */
+  loupeFullAfterEarMax: 0.5,
+  /** P8' : la banque est sous ce nombre de minutes de revenu à au moins cette part des relevés (posé, médiane). */
+  bankMinutes: 5,
+  bankShareMin: 0.8,
+  /** V1'a : minutes restantes τ où la décision de céder est évaluée. */
+  collectorTaus: [12, 5],
+  /** V1'b (imprimé, pas un critère) : part des graines où la couche 5 de la vitrine est pleine à la fin, attendue entre ces bornes. */
+  vitrineLayer5Share: [0.2, 0.8],
 } as const;
 
 /** Graines de démonstration : nombre cherché et limite de recherche (graines 1, 2, 3…). */

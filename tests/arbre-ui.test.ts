@@ -193,7 +193,7 @@ describe('modèle du panneau : enfants, silhouettes et objectifs lointains', () 
     const audace = buildTreeModel(game)
       .columns.flat()
       .find((s) => s.id === 'audace')!;
-    expect(audace.cards.map((c) => c.id)).toEqual(['A1', 'A2']);
+    expect(audace.cards.map((c) => c.id)).toEqual(['A1', 'A2', 'A4', 'A5a', 'A5b']);
   });
 
   it('les deux colonnes viennent des données (data/tree.ts)', () => {

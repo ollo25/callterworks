@@ -4,6 +4,7 @@
 import {
   act,
   activePhases,
+  applyMalus,
   atSocle,
   atSocle2,
   benchEmpty,
@@ -11,10 +12,13 @@ import {
   buyGrande,
   buyNode,
   canBuyGrande,
+  canCede,
   canKeep,
   canPaint,
   canShake,
+  cede,
   closedAhead,
+  copeaux,
   createGame,
   deliver,
   dropGrab,
@@ -31,13 +35,16 @@ import {
   moveGrab,
   owns,
   paint,
+  paintFactorOf,
   paintMax,
   peek,
   peekedContent,
   readAge,
   readableSlot,
+  select,
   shake,
   shakeResult,
+  store,
   slotKey,
   slotPrice,
   step,
@@ -47,11 +54,13 @@ import {
   type ShakeResult,
   type Slot,
 } from '../core/game.ts';
-import { isOffered, nodeState, offeredNodes } from '../core/tree.ts';
+import { isOffered, nodeState, nodeVisibility, offeredNodes } from '../core/tree.ts';
+import { SUPERBE_NOTE } from '../core/collection.ts';
 import {
   coinBounds,
   contentOdds,
   grandePrice,
+  salePrice,
   scaleAmount,
   scaledTrapFine,
   treasureBounds,
@@ -61,21 +70,28 @@ import { num, type Num } from '../core/numbers.ts';
 import { demandOf } from '../core/orders.ts';
 import { createRng, deriveSeed } from '../core/rng.ts';
 import {
+  COLLECTOR,
   LOUPE,
   NOTES,
   PAINT,
   PLAYER_PROFILES,
   SHAKE,
   SIM_PROGRESS,
+  type CurseMalus,
   type PlayerProfile,
 } from '../data/balance.ts';
 import { INPUT } from '../data/feel.ts';
 import {
+  EAR_ID,
   GRANDE,
+  CURSE_ID,
   GRANDE_ID,
+  HURRIED_ORDERS_ID,
   LOUPE_ID,
+  nodeById,
   PAINT_ID,
   TREE,
+  VITRINE_ID,
   type Branch,
   type TreeNode,
 } from '../data/tree.ts';
@@ -86,8 +102,11 @@ import {
   noteRuleTable,
   optimalTable,
   peekGain,
+  peekGainAfterShake,
   peekGainTable,
   shakeGain,
+  shakeGainEar,
+  shakeOutcomes,
   tableFor,
   type OptimalEntry,
 } from './strategies.ts';
@@ -171,6 +190,17 @@ export interface ProgressOptions {
    * valeur en continuant ; livre (touche C) une poupée gardée qui remplit la commande si son gain ≥ cette valeur ; sans échange.
    */
   readonly keep?: boolean;
+  /**
+   * Partie dédoublée (critères P6', Ch2, L2) : la partie est identique à la partie normale jusqu'au moment où le nœud `id` allait
+   * être acheté ; alors, avec `buy` il est acheté, sans `buy` il ne l'est pas, et dans les deux cas plus aucun achat n'est fait
+   * ensuite (ni nœud ni Grande) : les deux parties ne diffèrent que par ce nœud.
+   */
+  readonly fork?: { readonly id: string; readonly buy: boolean };
+  /**
+   * Mesure du coût d'un malus (MA1) : au tick `tick`, le malus `kind` est lancé comme à l'ouverture d'une maudite, sans qu'aucune
+   * poupée soit maudite. Comparé à la même partie sans sonde sur les minutes qui suivent, il donne ce que le malus coûte.
+   */
+  readonly probe?: { readonly kind: CurseMalus; readonly tick: number };
 }
 
 export interface ProgressReport {
@@ -257,6 +287,39 @@ export interface ProgressReport {
   readonly ordersFilled: number;
   readonly ordersLeft: number;
   readonly ordersById: Readonly<Record<string, { filled: number; left: number }>>;
+  /** Étape 9 : tick où la partie dédoublée a divergé (le nœud de `fork` allait être acheté), null s'il ne l'a pas été. */
+  readonly forkTick: number | null;
+  /** Sonde de malus : état de la commande au moment où le malus a été lancé (aucune, ordinaire, dorée), null sans sonde. */
+  readonly probeOrder: 'none' | 'order' | 'golden' | null;
+  /** Cases pleines de la vitrine après chaque tick (0 à 5) et à la fin ; copeaux comptés et pièces gagnées dans le monde à la fin. */
+  readonly vitrineSeries: Uint8Array;
+  readonly vitrineFinal: readonly boolean[];
+  readonly copeaux: number;
+  readonly earnedWorld: number;
+  /** Ticks passés avec la loupe pleine jusqu'à chaque tick (somme cumulée, comme `idle`). */
+  readonly loupeFullSeries: Uint32Array;
+  /** Maudites vues (devenues lisibles) et ouvertes ; offres du collectionneur, cédées. */
+  readonly cursesSeen: number;
+  readonly cursesOpened: number;
+  readonly offers: number;
+  readonly ceded: number;
+  /** Ticks où une commande a été livrée, une poupée peinte, une maudite ouverte (pour compter les usages par 5 minutes). */
+  readonly deliverTicks: readonly number[];
+  readonly paintTicks: readonly number[];
+  readonly curseTicks: readonly number[];
+  /** Superbes lues, par couche (indice 0 = couche 1) : mesure de r_L (V1'b, V1'a). */
+  readonly superbeSeen: readonly number[];
+  /** Poupées gardées : attente (ticks) de chacune de celles qui ont été livrées ; gain des livraisons, dont celles de commandes taillées (K3). */
+  readonly keepWaits: readonly number[];
+  readonly deliveryGain: Num;
+  readonly tailoredGain: Num;
+  /** Relevés de P8' (un par `checkpointMinutes` tant qu'il reste un nœud) : minute, banque, un nœud visible coûte-t-il plus, revenu par minute sur les 5 dernières. */
+  readonly checkpoints: readonly {
+    readonly minute: number;
+    readonly money: number;
+    readonly saving: boolean;
+    readonly rate: number;
+  }[];
 }
 
 /** Pièces gagnées entre deux ticks. */
@@ -284,9 +347,17 @@ export function buyTick(r: ProgressReport, id: string): number | null {
 /** Gain minimal (pièces) d'une charge pour la dépenser quand la loupe n'est pas pleine (fiche loupe.md §5). */
 const PEEK_THRESHOLD = num(SIM_PROGRESS.peekGainThreshold);
 
-const TABLE = optimalTable();
-const GAINS = peekGainTable(TABLE);
-const GAINS_PAINTED = peekGainTable(optimalTable({ factor: PAINT.factor }), PAINT.factor);
+/** Gain d'une charge de loupe par case (couche, note), pour un facteur de peinture et une chaîne maudite ou non : calculé une fois. */
+const GAIN_CACHE = new Map<string, Num[][]>();
+function gainsFor(factor: number, cursed: boolean): Num[][] {
+  const key = `${factor}|${cursed ? 1 : 0}`;
+  let gains = GAIN_CACHE.get(key);
+  if (gains === undefined) {
+    gains = peekGainTable(optimalTable({ factor, cursed }), factor);
+    GAIN_CACHE.set(key, gains);
+  }
+  return gains;
+}
 /** Note (≥) à partir de laquelle `belles+` vend sans regarder. */
 const BELLES_NOTE = NOTES.length - 1;
 
@@ -295,7 +366,12 @@ const BELLES_NOTE = NOTES.length - 1;
  * Grande : aucune commande ne se remplit avec elle).
  */
 function currentTable(game: Game, slot: Slot): OptimalEntry[][] {
-  return tableFor(isGrande(slot) ? null : (game.orders.active?.order ?? null), game.painted);
+  return tableFor(
+    isGrande(slot) ? null : (game.orders.active?.order ?? null),
+    game.painted,
+    paintFactorOf(game),
+    slot.curse !== undefined,
+  );
 }
 
 const ONE = num(1);
@@ -318,13 +394,34 @@ const bestOf = (entry: OptimalEntry, slot: Slot): Num => {
 
 /** Table de la stratégie qui joue (R3.2) : belles+ non peinte = règle de note ; ouvrir = aveugle ; sinon table optimale. */
 const BELLES_TABLE = noteRuleTable(BELLES_NOTE);
-const BLIND_TABLE = noteRuleTable(NOTES.length + 1);
-const BLIND_TABLE_PAINTED = noteRuleTable(NOTES.length + 1, PAINT.factor);
+const BLIND_TABLES = new Map<number, OptimalEntry[][]>();
+function blindTable(factor: number): OptimalEntry[][] {
+  let table = BLIND_TABLES.get(factor);
+  if (table === undefined) {
+    table = noteRuleTable(NOTES.length + 1, factor);
+    BLIND_TABLES.set(factor, table);
+  }
+  return table;
+}
 
 function strategyTable(game: Game, policy: Policy, slot: Slot): OptimalEntry[][] {
-  if (policy === 'ouvrir') return game.painted ? BLIND_TABLE_PAINTED : BLIND_TABLE;
-  if (policy === 'belles+') return game.painted ? tableFor(null, true) : BELLES_TABLE;
+  if (policy === 'ouvrir') return blindTable(game.painted ? paintFactorOf(game) : 1);
+  if (policy === 'belles+') {
+    return game.painted ? tableFor(null, true, paintFactorOf(game)) : BELLES_TABLE;
+  }
   return currentTable(game, slot);
+}
+
+/**
+ * Ce que coûte au joueur simulé le malus d'une maudite qu'il s'apprête à ouvrir (pièces, `SIM_PROGRESS.malusCost`, mesuré) : fixe
+ * pour la loupe ; pour le pinceau et les clients, presque rien sauf quand une commande dorée est en cours.
+ */
+export function malusCost(game: Game, malus: CurseMalus): Num {
+  const c = SIM_PROGRESS.malusCost;
+  if (malus === 'loupe') return num(c.loupe);
+  const golden = game.orders.active?.order.painted === true;
+  if (malus === 'pinceau') return num(c.pinceau + (golden ? c.pinceauGolden : 0));
+  return num(c.clients + (golden ? c.clientsGolden : 0));
 }
 
 function decide(
@@ -335,19 +432,28 @@ function decide(
   shaken: ShakeResult | null = null,
 ): Action {
   if (policy === 'ouvrir') return 'open';
+  // Objectif de A4 : tant que les poupées maudites sont proposées et qu'aucune Grande n'a été ouverte, on ouvre la Grande.
+  if (isGrande(slot) && slot.doll.layer === 1 && wantsObjectiveOpen(game)) return 'open';
   const { layer, note } = slot.doll;
   const table = currentTable(game, slot);
   const entry = table[layer - 1]![note - 1]!;
+  const factor = game.painted ? paintFactorOf(game) : 1;
+  // Une maudite fermée : ouvrir coûte son malus (la valeur d'ouverture est celle de sa chaîne × 4, déjà dans la table).
+  const cost = slot.curse?.outer === true ? malusCost(game, slot.curse.malus) : num(0);
   if (seen === null && shaken !== null && policy === 'optimale+' && !isGrande(slot)) {
-    // Secouée : « silence » = vide, on vend ; « ça sonne » = pas vide, on ouvre si c'est plus que le prix.
-    if (shaken === 'silence') return 'sell';
+    // Secouée : « silence » (vide) et « tic-tac » (piège), on vend ; « cliquetis » (pièces) et « toc » (poupée, avec R4), on ouvre
+    // si ce contenu vaut plus que le prix ; « ça sonne » (sans R4) = pas vide, on ouvre si c'est plus que le prix.
+    if (shaken === 'silence' || shaken === 'trap') return 'sell';
+    if (shaken === 'coins' || shaken === 'doll') {
+      const outcome = shakeOutcomes(table, layer, note, factor).find((o) => o.kind === shaken);
+      return outcome !== undefined && outcome.open.gt(entry.sellValue) ? 'open' : 'sell';
+    }
     const empty = contentOdds(layer).empty;
     return entry.openValue.div(1 - empty).gt(entry.sellValue) ? 'open' : 'sell';
   }
   if (seen !== null) {
     // Contenu connu : ouvrir seulement si sa valeur dépasse ce que rapporte la vente (livraison comprise).
-    const factor = game.painted ? PAINT.factor : 1;
-    return contentValue(table, layer, seen, factor, slot.scale).gt(sellOf(entry, slot))
+    return contentValue(table, layer, seen, factor, slot.scale).sub(cost).gt(sellOf(entry, slot))
       ? 'open'
       : 'sell';
   }
@@ -357,7 +463,7 @@ function decide(
     return note >= BELLES_NOTE ? 'sell' : 'open';
   }
   // Table optimale × échelle ; couche 1 d'une Grande : le meilleur du prix payé et de l'ouverture × échelle.
-  return openOf(entry, slot).gt(sellOf(entry, slot)) ? 'open' : 'sell';
+  return openOf(entry, slot).sub(cost).gt(sellOf(entry, slot)) ? 'open' : 'sell';
 }
 
 /**
@@ -377,7 +483,7 @@ export function valueNow(
   const entry = table[layer - 1]![note - 1]!;
   if (decide(game, policy, slot, seen) === 'sell') return sellOf(entry, slot);
   if (seen === null) return openOf(entry, slot);
-  return contentValue(table, layer, seen, game.painted ? PAINT.factor : 1, slot.scale);
+  return contentValue(table, layer, seen, game.painted ? paintFactorOf(game) : 1, slot.scale);
 }
 
 /**
@@ -385,7 +491,7 @@ export function valueNow(
  * (ou, si son contenu est connu, de ce contenu). Sert aux règles de garde.
  */
 function continueValue(slot: Slot, seen: ReturnType<typeof peekedContent>): Num {
-  const table = tableFor(null, false);
+  const table = tableFor(null, false, PAINT.factor, slot.curse !== undefined);
   const entry = table[slot.doll.layer - 1]![slot.doll.note - 1]!;
   if (seen !== null) {
     const sell = sellOf(entry, slot);
@@ -405,8 +511,8 @@ export function wantsKeep(
   action: Action,
   seen: ReturnType<typeof peekedContent>,
 ): boolean {
-  if (!canKeep(game) || isGrande(slot) || game.painted) return false;
-  const mult = demandOf(slot.doll);
+  if (!canKeep(game) || isGrande(slot) || game.painted || slot.curse !== undefined) return false;
+  const mult = demandOf(slot.doll, owns(game, HURRIED_ORDERS_ID));
   if (mult === null) return false;
   if (action === 'sell' && matchingOrder(game, slot) !== null) return false;
   return slotPrice(slot).mul(mult).gte(continueValue(slot, seen).mul(SIM_PROGRESS.keepMargin));
@@ -419,13 +525,15 @@ export function wantsKeep(
 function paintGain(game: Game, slot: Slot, seen: ReturnType<typeof peekedContent>): Num {
   const { layer, note } = slot.doll;
   const order = isGrande(slot) ? null : (game.orders.active?.order ?? null);
-  const plain = tableFor(order, false);
-  const gilded = tableFor(order, true);
+  const factor = paintFactorOf(game);
+  const cursed = slot.curse !== undefined;
+  const plain = tableFor(order, false, factor, cursed);
+  const gilded = tableFor(order, true, factor, cursed);
   const ep = plain[layer - 1]![note - 1]!;
   const eg = gilded[layer - 1]![note - 1]!;
   if (seen === null) return bestOf(eg, slot).sub(bestOf(ep, slot));
   const valuePlain = contentValue(plain, layer, seen, 1, slot.scale);
-  const valueGilded = contentValue(gilded, layer, seen, PAINT.factor, slot.scale);
+  const valueGilded = contentValue(gilded, layer, seen, factor, slot.scale);
   const a = sellOf(ep, slot).gt(valuePlain) ? sellOf(ep, slot) : valuePlain;
   const b = sellOf(eg, slot).gt(valueGilded) ? sellOf(eg, slot) : valueGilded;
   return b.sub(a);
@@ -460,9 +568,36 @@ export function grandeReserve(game: Game, grandesRead: number, enabled: boolean)
  */
 export function wantsShake(game: Game, slot: Slot, ctx: ToolContext): boolean {
   if (ctx.useShake !== true || !canShake(game) || game.peekedKey !== null) return false;
+  // Objectif de R4 (vendre 3 poupées que la secousse disait vides) : tant qu'il n'est pas rempli, on secoue toute poupée possible.
+  const ear = nodeById(EAR_ID);
+  if (ear !== undefined && nodeState(game, ear) === 'objective') return true;
   const { layer, note } = slot.doll;
-  const entry = currentTable(game, slot)[layer - 1]![note - 1]!;
-  return shakeGain(entry, layer).gte(SIM_PROGRESS.shakeGainThreshold);
+  const table = currentTable(game, slot);
+  // Avec « Oreille fine » (R4) le geste apprend quatre choses au lieu de deux : son gain est celui de la table à quatre bruits.
+  const gain = owns(game, EAR_ID)
+    ? shakeGainEar(table, layer, note, game.painted ? paintFactorOf(game) : 1)
+    : shakeGain(table[layer - 1]![note - 1]!, layer);
+  return gain.gte(SIM_PROGRESS.shakeGainThreshold);
+}
+
+/**
+ * Faut-il regarder à la loupe une poupée que la secousse (R4) vient de dire « cliquetis » ou « toc » ? Le gain de la charge n'est
+ * plus que celui de choisir entre le prix et ce qu'il y a vraiment (`peekGainAfterShake`), même seuil que pour une charge ordinaire.
+ */
+export function wantsPeekAfterShake(game: Game, slot: Slot, result: ShakeResult): boolean {
+  if (!canPeekNow(game) || result === 'sound' || result === 'silence' || result === 'trap') {
+    return false;
+  }
+  const { layer, note } = slot.doll;
+  const factor = game.painted ? paintFactorOf(game) : 1;
+  const gain = peekGainAfterShake(currentTable(game, slot), layer, note, result, factor);
+  const full = game.loupe.charges >= loupeMax(game);
+  return full ? gain.gt(0) : gain.gte(PEEK_THRESHOLD);
+}
+
+/** La loupe est achetée, a une charge et la poupée visée n'a pas été regardée (le jeu refuse sinon). */
+function canPeekNow(game: Game): boolean {
+  return owns(game, LOUPE_ID) && game.loupe.charges > 0 && game.peekedKey === null;
 }
 
 /**
@@ -478,14 +613,16 @@ export function wantsPeek(game: Game, slot: Slot, ctx: ToolContext): boolean {
   // Une Grande : gain calculé à l'échelle (seuils en pièces inchangés, sans mise à l'échelle).
   const gain = isGrande(slot)
     ? peekGain(
-        tableFor(null, game.painted),
+        tableFor(null, game.painted, paintFactorOf(game)),
         layer,
         note,
-        game.painted ? PAINT.factor : 1,
+        game.painted ? paintFactorOf(game) : 1,
         slot.scale,
         slot.outerPrice !== undefined && layer === 1 ? slot.outerPrice : undefined,
       )
-    : (game.painted ? GAINS_PAINTED : GAINS)[layer - 1]![note - 1]!;
+    : gainsFor(game.painted ? paintFactorOf(game) : 1, slot.curse !== undefined)[layer - 1]![
+        note - 1
+      ]!;
   const full = game.loupe.charges >= loupeMax(game);
   return full ? gain.gt(0) : gain.gte(PEEK_THRESHOLD);
 }
@@ -663,6 +800,29 @@ export function runProgress(options: ProgressOptions): ProgressReport {
   let paintStartEarned: Num = num(0);
   let fullDolls = 0;
   const paintedOutcomes: Record<string, number> = {};
+  const vitrineSeries = new Uint8Array(total + 1);
+  const loupeFullSeries = new Uint32Array(total + 1);
+  const seenCurses = new Set<string>();
+  const seenSuperbes = new Set<string>();
+  const superbeSeen = [0, 0, 0, 0, 0];
+  const deliverTicks: number[] = [];
+  const paintTicks: number[] = [];
+  const curseTicks: number[] = [];
+  let lastDeliver = 0;
+  let lastPaint = 0;
+  let lastCurse = 0;
+  const keptAt = new Map<number, number>();
+  const keepWaits: number[] = [];
+  let deliveryGain: Num = num(0);
+  let tailoredGain: Num = num(0);
+  const checkpoints: { minute: number; money: number; saving: boolean; rate: number }[] = [];
+  const checkpointAt = new Map(
+    SIM_PROGRESS.checkpointMinutes.map((m) => [ticksFor(m * 60), m] as const),
+  );
+  let forkTick: number | null = null;
+  let probeOrder: 'none' | 'order' | 'golden' | null = null;
+  let frozen = false;
+  let postShakePeek = false;
 
   /** Grandes lues sur le socle, par numéro d'index (-n) ; `active` = celle qui est sur le socle. */
   const tracks = new Map<number, GrandeTrack>();
@@ -678,12 +838,25 @@ export function runProgress(options: ProgressOptions): ProgressReport {
   let extra = 0;
 
   /** Prix du moins cher des nœuds pas encore possédés (borne basse : inutile de chercher à acheter avec moins). */
+  const closed = (node: TreeNode): boolean =>
+    node.exclusiveWith !== undefined && owns(game, node.exclusiveWith);
   const cheapestLeft = (): Num => {
     let min = Infinity;
     for (const node of TREE) {
-      if (!owns(game, node.id) && !exclude.has(node.id)) min = Math.min(min, node.price);
+      if (!owns(game, node.id) && !exclude.has(node.id) && !closed(node)) {
+        min = Math.min(min, node.price);
+      }
     }
     return num(min);
+  };
+  /**
+   * Carrefours (Ch2) : sans choix forcé (l'autre version dans `exclude`), les graines paires prennent la 1re version (C3a, A5a)
+   * et les graines impaires la 2e (C3b, A5b).
+   */
+  const picksSide = (node: TreeNode): boolean => {
+    if (node.exclusiveWith === undefined || exclude.has(node.exclusiveWith)) return true;
+    const [first, second] = [node.id, node.exclusiveWith].sort();
+    return node.id === (options.seed % 2 === 0 ? first : second);
   };
   let cheapest = cheapestLeft();
 
@@ -693,14 +866,25 @@ export function runProgress(options: ProgressOptions): ProgressReport {
    * débloquée et payable (tous les profils).
    */
   const buyAll = (): void => {
-    if (options.noBuy === true) return;
+    if (options.noBuy === true || frozen) return;
     if (game.money.lt(cheapest)) return;
     for (;;) {
       const candidates = offeredNodes(game).filter(
-        (node) => !exclude.has(node.id) && nodeState(game, node) !== 'objective',
+        (node) => !exclude.has(node.id) && nodeState(game, node) !== 'objective' && picksSide(node),
       );
       const node = pickNode(candidates, options.buyPolicy);
       if (node === null || !game.money.gte(node.price)) break;
+      if (options.fork?.id === node.id) {
+        // Partie dédoublée : c'est ici que les deux parties se séparent, puis plus aucun achat.
+        forkTick = game.tick;
+        frozen = true;
+        if (options.fork.buy && buyNode(game, node.id)) {
+          spent = spent.add(node.price);
+          spentNumber = spent.toNumber();
+          buys.push({ id: node.id, tick: game.tick, dolls: game.dollsPlaced });
+        }
+        return;
+      }
       if (!buyNode(game, node.id)) return;
       // Le prix de la 1re Grande (nœud A3) est une mise, comme les suivantes (voir ci-dessous).
       spent = spent.add(node.price);
@@ -746,7 +930,9 @@ export function runProgress(options: ProgressOptions): ProgressReport {
    * branches ; sans objet s'il reste moins de `minNodes` nœuds à posséder.
    */
   const choiceSample = (t: number): number => {
-    const left = TREE.filter((node) => !owns(game, node.id) && !exclude.has(node.id));
+    const left = TREE.filter(
+      (node) => !owns(game, node.id) && !exclude.has(node.id) && !closed(node),
+    );
     if (left.length < SIM_PROGRESS.ch1.minNodes) return 2;
     const from = Math.max(0, t - choiceTicks);
     const rate = (earned[t]! - earned[from]!) / Math.max(1, t - from);
@@ -766,7 +952,13 @@ export function runProgress(options: ProgressOptions): ProgressReport {
     const wasPainted = game.painted;
     const before = game.phase;
     const closedBefore = closedAhead(game);
+    const before2 = game.phase2;
     step(game);
+    if (options.probe !== undefined && game.tick === options.probe.tick) {
+      const active = game.orders.active?.order;
+      probeOrder = active === undefined ? 'none' : active.painted ? 'golden' : 'order';
+      applyMalus(game, options.probe.kind);
+    }
     if (game.nextIndex !== lastNextIndex) {
       // Un départ du tapis (critère A0) : `closedBefore` est ce qui restait devant soi, hors la poupée qui part.
       lastNextIndex = game.nextIndex;
@@ -779,6 +971,20 @@ export function runProgress(options: ProgressOptions): ProgressReport {
     if (game.belt.some((b) => b.waited)) behindTicks++;
     buyAll();
     trackUnlocks();
+    for (const [was, now] of [
+      [before, game.phase],
+      [before2, game.phase2],
+    ] as const) {
+      if (was.kind === 'selling' && now !== was && was.delivery !== null) {
+        deliveryGain = deliveryGain.add(was.gain);
+        if (was.delivery.tailored === true) tailoredGain = tailoredGain.add(was.gain);
+      }
+    }
+    // Collectionneur (C4) : il demande une Superbe ; on la cède si 3 × son prix dépasse ce que vaut la garder jusqu'au recul.
+    const offer = game.collector.offer;
+    if (offer !== null && canCede(game) && wantsCede(offer.layer, game.tick)) cede(game);
+    // Vitrine (V1) : toute Superbe dont la case est vide est rangée, avant de la vendre, de la livrer ou de l'ouvrir.
+    if (owns(game, VITRINE_ID)) storeSuperbes(game);
 
     if (before.kind === 'opening' && before.slot.doll.content.kind !== 'doll') {
       // Amende payée (une fois par piège, dès la révélation) ; fin de l'ouverture : trésor, « renoncé ».
@@ -854,6 +1060,11 @@ export function runProgress(options: ProgressOptions): ProgressReport {
       longestIdle = Math.max(longestIdle, idleRun);
     } else idleRun = 0;
     if (owns(game, LOUPE_ID) && game.loupe.charges >= loupeMax(game)) loupeFullTicks++;
+    loupeFullSeries[t] = loupeFullTicks;
+    vitrineSeries[t] = game.events.vitrine;
+    for (; lastDeliver < game.events.deliver; lastDeliver++) deliverTicks.push(t);
+    for (; lastPaint < game.events.paint; lastPaint++) paintTicks.push(t);
+    for (; lastCurse < game.cursesOpened; lastCurse++) curseTicks.push(t);
     if (owns(game, PAINT_ID) && game.paint.pots >= paintMax(game)) paintFullTicks++;
     if (firstTrapTick === null && game.seenTrap) firstTrapTick = game.tick;
 
@@ -902,6 +1113,7 @@ export function runProgress(options: ProgressOptions): ProgressReport {
         deliver(game) === 'executed'
       ) {
         keptDelivered++;
+        keepWaits.push(game.tick - (keptAt.get(best.placed.id) ?? game.tick));
         if (looked && !decided) extra += toolTicks;
       }
     }
@@ -913,7 +1125,13 @@ export function runProgress(options: ProgressOptions): ProgressReport {
         lastKey = key;
         decided = pressTicks > 0; // le marteleur ne décide jamais lui-même
         looked = false;
+        postShakePeek = false;
         extra = 0;
+        if (slot.curse?.outer === true && !seenCurses.has(key)) seenCurses.add(key);
+        if (slot.doll.note === SUPERBE_NOTE && !isGrande(slot) && !seenSuperbes.has(key)) {
+          seenSuperbes.add(key);
+          superbeSeen[slot.doll.layer - 1]!++;
+        }
         if (readRng !== null) {
           decisionTicks = Math.max(
             readLow + Math.floor(readRng.next() * (readHigh - readLow + 1)),
@@ -943,7 +1161,9 @@ export function runProgress(options: ProgressOptions): ProgressReport {
             useShake: options.policy === 'optimale+',
           };
           let peeked = false;
-          if (wantsPeek(game, slot, ctx) && peek(game)) {
+          // Avec « Oreille fine » (R4) on secoue d'abord, puis on regarde seulement si le bruit laisse un doute (voir plus bas).
+          const shakeWanted = wantsShake(game, slot, ctx);
+          if (!(owns(game, EAR_ID) && shakeWanted) && wantsPeek(game, slot, ctx) && peek(game)) {
             extra += toolTicks;
             peeks++;
             peeked = true;
@@ -957,9 +1177,10 @@ export function runProgress(options: ProgressOptions): ProgressReport {
             }
           }
           // Secouer (nœud R3) : le geste prend du temps, sauf si une autre main s'anime déjà (Deux mains).
-          if (wantsShake(game, slot, ctx) && shake(game)) {
+          if (shakeWanted && shake(game)) {
             if (activePhases(game).length === 0) extra += shakeTicks;
             shakes++;
+            postShakePeek = owns(game, EAR_ID);
           }
           if (wantsPaint(game, slot, ctx) && paint(game)) {
             extra += toolTicks;
@@ -976,12 +1197,25 @@ export function runProgress(options: ProgressOptions): ProgressReport {
           }
         }
         const readable = targetPlaced(game)!;
+        // « Oreille fine » : la secousse a dit cliquetis ou toc ; la loupe ne sert plus qu'à choisir entre le prix et ce contenu.
+        const heard = shakeResult(game);
+        if (postShakePeek && heard !== null && !isShaking(game, readable)) {
+          postShakePeek = false;
+          if (wantsPeekAfterShake(game, slot, heard) && peek(game)) {
+            extra += toolTicks;
+            peeks++;
+          }
+        }
         // Un geste de secousse en cours finit avant la décision ; le temps est gratuit si une main s'anime déjà (Deux mains).
-        if (age >= decisionTicks + extra && !isShaking(game, readable)) {
+        if (age >= decisionTicks + extra && !isShaking(game, readable) && !postShakePeek) {
           const seen = peekedContent(game);
           const action = decide(game, options.policy, slot, seen, shakeResult(game));
           // Garder (nœud M1) : la poupée reste au coin pour une commande à venir (la touche R, aucun déplacement).
-          if (
+          if (wantsObjectiveKeep(game, slot, readable.emerging) && keep(game)) {
+            // Objectif de V1 : la 1re Superbe vue se garde au coin, elle sera rangée dès que la vitrine est achetée.
+            decided = true;
+            kept++;
+          } else if (
             options.keep === true &&
             readable.emerging === false &&
             wantsKeep(game, slot, action, seen) &&
@@ -989,6 +1223,7 @@ export function runProgress(options: ProgressOptions): ProgressReport {
           ) {
             decided = true;
             kept++;
+            keptAt.set(readable.id, game.tick);
           } else if (act(game, action) !== 'busy') {
             // Deux mains : la poupée du socle ou du 2e socle s'ouvre là où elle est, sans rien déplacer. Les deux mains prises :
             // on réessaie au tick suivant, sans compter deux fois la décision.
@@ -1017,6 +1252,23 @@ export function runProgress(options: ProgressOptions): ProgressReport {
             .toNumber());
     idle[t] = idle[t - 1]! + (benchEmpty(game) ? 1 : 0);
     if (t % TICKS_PER_SECOND === 0) choice[t / TICKS_PER_SECOND] = choiceSample(t);
+    const minute = checkpointAt.get(t);
+    if (minute !== undefined) {
+      // P8' : tant qu'il reste un nœud à acheter, un nœud visible coûte-t-il plus que la banque ?
+      const left = TREE.filter(
+        (node) => !owns(game, node.id) && !exclude.has(node.id) && !closed(node),
+      );
+      if (left.length > 0) {
+        const from = Math.max(0, t - ticksFor(SIM_PROGRESS.rateWindowMinutes * 60));
+        const visible = left.filter((node) => nodeVisibility(game, node) === 'full');
+        checkpoints.push({
+          minute,
+          money: game.money.toNumber(),
+          saving: visible.some((node) => game.money.lt(node.price)),
+          rate: ((earned[t]! - earned[from]!) / (t - from)) * TICKS_PER_SECOND * 60,
+        });
+      }
+    }
   }
 
   return {
@@ -1071,7 +1323,74 @@ export function runProgress(options: ProgressOptions): ProgressReport {
     ordersFilled: game.orders.filled,
     ordersLeft: game.orders.left,
     ordersById: game.orders.stats,
+    forkTick,
+    probeOrder,
+    vitrineSeries,
+    vitrineFinal: [...game.vitrine],
+    copeaux: copeaux(game),
+    earnedWorld: game.earnedThisWorld.toNumber(),
+    loupeFullSeries,
+    cursesSeen: seenCurses.size,
+    cursesOpened: game.cursesOpened,
+    offers: game.collector.count,
+    ceded: game.collector.ceded,
+    deliverTicks,
+    paintTicks,
+    curseTicks,
+    superbeSeen,
+    keepWaits,
+    deliveryGain,
+    tailoredGain,
+    checkpoints,
   };
+}
+
+/**
+ * Le collectionneur (C4) demande une Superbe de la couche `layer` à ce tick : on la cède si `(mult − 1) × prix` (elle sera
+ * remplacée : on revend la remplaçante en moins) dépasse la valeur de la garder pour le recul, `K_c × e^(−r × τ)` (fiche
+ * etape-09.md §1.6 et V1'a ; `τ` = minutes restantes jusqu'au recul supposé).
+ */
+export function wantsCede(layer: number, tick: number): boolean {
+  const tau = Math.max(0, SIM_PROGRESS.reculMinute - tick / (TICKS_PER_SECOND * 60));
+  return cedeRule(layer, tau, SIM_PROGRESS.superbeRates[layer - 1]!);
+}
+
+/** La règle de cession, pour une couche, des minutes restantes `tau` et un taux r (Superbes vues par minute). */
+export function cedeRule(layer: number, tau: number, rate: number): boolean {
+  const gain = salePrice(layer, SUPERBE_NOTE).mul(COLLECTOR.mult - 1);
+  return gain.toNumber() >= SIM_PROGRESS.copeauCoinValue * Math.exp(-rate * tau);
+}
+
+/**
+ * Objectif de V1 : tant que la vitrine est proposée et que son objectif (garder une Superbe) n'est pas rempli, la 1re Superbe
+ * vue se garde au coin quand il y en a un libre.
+ */
+export function wantsObjectiveKeep(game: Game, slot: Slot, emerging: boolean): boolean {
+  if (emerging || isGrande(slot) || slot.doll.note !== SUPERBE_NOTE || !canKeep(game)) return false;
+  const node = nodeById(VITRINE_ID);
+  return node !== undefined && nodeState(game, node) === 'objective' && game.events.keepSuperbe < 1;
+}
+
+/** Objectif de A4 : la Grande se joue ouverte tant que les poupées maudites sont proposées et que l'objectif (ouvrir une Grande) n'est pas rempli. */
+export function wantsObjectiveOpen(game: Game): boolean {
+  const node = nodeById(CURSE_ID);
+  return (
+    node !== undefined && nodeState(game, node) === 'objective' && game.events.grandeOpened < 1
+  );
+}
+
+/** Range (touche E) toute Superbe posée dont la case est vide : celle de l'établi, celles gardées au coin. */
+export function storeSuperbes(game: Game): void {
+  if (game.grab !== null) return;
+  const wait = ticksFor(INPUT.minReadSeconds);
+  for (const p of [...game.table]) {
+    if (p.emerging || p.slot.doll.note !== SUPERBE_NOTE || isGrande(p.slot)) continue;
+    if (game.vitrine[p.slot.doll.layer - 1] === true || game.tick - p.readTick < wait) continue;
+    if (isShaking(game, p)) continue;
+    const was = game.selected;
+    select(game, p.id);
+    if (!store(game)) game.selected = was;
+  }
 }
 
 /** Une exécution par graine (graine de base + 0..seeds−1). */

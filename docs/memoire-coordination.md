@@ -1,16 +1,18 @@
 # Mémoire de coordination (conversation claude.ai ↔ projet)
 
 Fichier de passation : ce que la conversation de coordination sait et que les autres docs ne disent pas.
-À lire au début d'une nouvelle conversation de coordination. Mis à jour le 2026-11-04.
+À lire au début d'une nouvelle conversation de coordination. Mis à jour le 2026-11-08.
 
 ## 1. Profil et préférences de Léo
 - Dev solo français, à temps plein. Objectif premier : **gagner de l'argent**. 2 000 € net = déjà un succès, mais toujours viser la meilleure qualité.
-- Abonnement Claude Pro : tokens limités. Réponses courtes, concrètes, en français.
-- Compétences : code et pilotage d'agents (vibe coding). **Aucune** compétence en 3D, design ou son.
-- Veut intervenir le moins possible : un agent principal autonome dirige des sous-agents ; Léo donne son avis **à la fin de chaque phase** seulement.
-- Veut un journal de chaque étape (docs/journal/) et des explications de A à Z quand il faut installer quelque chose.
-- Veut une vraie machine de Rube Goldberg (pas un jeu de billes), des choix non linéaires (« choisir les bons trucs, les bonnes améliorations »), des objets reconnaissables, la caméra 3D libre (« l'idée de se déplacer en 3D comme ça c tlmt bien »). Tutoriel à la fin.
-- Ne veut pas chercher lui-même des banques de sons ou des ressources ; ne veut pas tester à la place de l'agent ce qui se mesure.
+- Abonnement Claude Pro : tokens limités, mais il accepte d'utiliser tout le quota de la semaine. Réponses courtes, concrètes, en français.
+- **Aucune** compétence en 3D, dessin, design ou son : il choisit et juge, les agents fabriquent.
+- Veut intervenir le moins possible : agent principal autonome + sous-agents experts (pas des agents « vides »). Avis humain à la fin de chaque phase (porte plaisir) et pour les choix de goût.
+- Veut la vérité, pas l'approbation, sans contradiction systématique. Dit souvent « contredis-moi si j'ai tort ».
+- Goûts exprimés : jeux courts « brainrot » à une action satisfaisante (liste : Moon Sweepers, Bills Must Be Paid, Scritchy Scratchy, Keep on Mining, Leaf it Alone, Project P.I.T.T., Slot Grind…) ; attiré par le suspense du hasard (« le côté casino attire les yeux ») ; peur du jeu « vide » et « plat » ; a trouvé Clatterworks « rectiligne ».
+- Sons : trouve les sons synthétisés en code mauvais ; préfère de vrais sons (packs gratuits). Sensible aux sons stridents. Ne veut pas entendre les tests des agents (navigateur muet).
+- DA : la fera plus tard avec des références Gemini ; en attendant, style provisoire et rareté par des points.
+- Ne veut pas chercher lui-même des ressources ; ne veut pas tester à la place de l'agent ce qui se mesure.
 
 ## 2. Règles absolues
 - **Jamais de supposition technique présentée comme un fait.** Vérifier (fichier, commande, doc officielle) ou écrire « Je ne sais pas » / « Non vérifié : … ». Interdit sans vérification : « sans doute », « probablement », « normalement », « ça devrait marcher ». Vaut aussi pour les quotas et l'interface de Claude (Léo a déjà corrigé : « N'INVENTE RIEN »).
@@ -20,49 +22,39 @@ Fichier de passation : ce que la conversation de coordination sait et que les au
 - 2026-11-06 : visuels du jeu par IA autorisés (décision de Léo) ; tout contenu IA visible noté dans docs/ia-a-declarer.md pour la déclaration Steam. Page Steam / marketing : décision reportée.
 - Ne pas transmettre l'e-mail de Léo à un service.
 
-## 3. Installation en place
-- Dossier : C:\Users\User\Documents\clatterworks (connecté via l'appli bureau ; device_bash le monte en $HOME/mnt/clatterworks).
-- GitHub : https://github.com/ollo25/callterworks.git (branches main et rube-goldberg poussées). Branche de travail : rube-goldberg.
-- Projet claude.ai « Jeu incremental » : contient 02-marche.md. Instructions du projet à remplacer par la version v2 (section 9).
-- Sous-agents : .claude/agents/ = developpeur, relecteur (haiku, lecture seule), testeur, equilibreur.
-- .claude/settings.json : defaultMode acceptEdits ; autorisés npm test/run/ci, npx prettier/vitest/tsc, node, git status/diff/log/add/commit ; refusés git push, reset --hard, clean, rm -rf.
-- Statusline : .claude/statusline.mjs → affiche « quota 5 h : x % · 7 j : y % » et écrit .claude/usage.json (ignoré par git, comme settings.local.json).
-- Arrêt automatique de l'agent : 5 h ≥ 90 % ou 7 j ≥ 95 %, à la fin de l'étape (pas de projection, commit dcd1681).
-- Consommation observée : quota hebdo passé de 60 % à 84 % pour les étapes 0–11 + la conversation de coordination.
-- Réglages claude.ai : recherche dans les conversations activée (utilisée seulement sur demande) ; génération de mémoire désactivée ; crédits d'usage activés, plafond 30 €, solde 0 €. Claude est en français.
-- Plugin parallax-threejs installé : coûte du contexte MCP ; peut être désactivé jusqu'à la phase 3. Obsidian possible comme simple lecteur des docs (non installé).
-- Faits d'environnement vérifiés : docs/environnement.md (versions, ExecutionPolicy RemoteSigned, npm sous Windows et pas dans la VM Linux, imports en .ts obligatoires, `$env:` en PowerShell).
+## 3. Installation en place (2026-11-08)
+- Dossier : C:\Users\User\Documents\**matriochka** (renommé depuis clatterworks le 2026-11-07 ; connecté dans l'appli ; device_bash : $HOME/mnt/matriochka).
+- Même dépôt GitHub (https://github.com/ollo25/callterworks.git). Branches : `matriochka` (travail), `rube-goldberg` (Clatterworks en pause), `main` (v1 billes). Léo pousse lui-même.
+- Équipe : 9 agents dans .claude/agents (concepteur et joueur-critique en opus, relecteur en haiku, autres en sonnet ; mémoire de projet, MEMORY.md < 40 lignes) et 7 skills métier dans .claude/skills. Circuit d'étape et règles : CLAUDE.md.
+- Navigateur de test muet : .mcp.json (Playwright 0.0.84) + .claude/playwright-muet.json (--mute-audio) ; mesures de son uniquement hors ligne.
+- Sons : packs Kenney CC0 (Casino Audio, Impact Sounds, Interface Sounds), licences dans docs/licences.md ; page d'écoute tests/audio/ecoute.html.
+- Statusline : .claude/statusline.mjs écrit .claude/usage.json. Arrêt de l'agent : 5 h ≥ 90 % ou 7 j ≥ 95 %, sans projection.
+- Pièges vus : les commandes de suppression et d'arrêt de processus de Claude Code sont refusées ; des dossiers (.sbx) et processus node créés par Claude Code peuvent refuser l'accès à Léo (« Accès refusé ») ; la VM de l'appli peut supprimer avec la permission de suppression ; un redémarrage du PC libère les ports.
+- Faits vérifiés sur le PC : docs/environnement.md.
 
-## 4. Leçon de fonctionnement
-- Ne plus faire durer une conversation de coordination : poser les questions dans la session d'étape de Claude Code, ou ouvrir une conversation neuve qui lit ce fichier.
+## 4. Leçons de fonctionnement
+- Ne pas faire durer une conversation de coordination (celle du 2026-11-04 au 08 est devenue très longue) : ouvrir une conversation neuve qui lit ce fichier.
+- Dans Claude Code : `/clear` à chaque arrêt (quota, choix humain, fin d'étape) ; tout l'état est dans docs/progress.md et le « Reprendre ici » du journal.
+- Le circuit avec joueur-critique marche : il a trouvé de vrais problèmes (boutons bloqués, poupée du cœur trop petite, trésor mal réparti, marteler Espace rapportait plus que choisir).
 
-## 5. État du projet (2026-11-04)
-- Concept v2 (Rube Goldberg) : docs/concept.md. v1 billes archivé : docs/concept-v1-billes.md.
-- Phase 2 terminée côté agent (étapes 20–25, dont 23b DA provisoire « jouets en bois peints »). Dernier commit : 0c75f2d.
-- **Non commité** (modifs du 31 oct) : CLAUDE.md, .claude/agents/developpeur.md, equilibreur.md, testeur.md, docs/decisions.md, docs/plan.md (règle anti-contournement, textes d'interface, DA). À commiter au début de la prochaine session.
-- Simulateur v2 : robot stratège = 2,79× le robot naïf à 15 min.
-- GIF prêts : docs/marketing/ (couleurs un peu délavées, limite des 256 couleurs du GIF).
-
-## 5b. Nouveau projet (2026-11-07)
-- Clatterworks en pause (jugé « rectiligne » par Léo). Nouveau concept : **Matriochka** (poupées russes, vendre ou ouvrir), choisi après recherche des incrémentaux à succès de 2026 et test des 10 améliorations.
-- Décision : même dépôt, nouvelle branche `matriochka` (Clatterworks reste sur `rube-goldberg`), dossier renommé C:\Users\User\Documents\matriochka après l'installation (à reconnecter dans l'appli).
-- Kit prêt dans clatterworks/kit-matriochka/ : CLAUDE.md, 9 agents (.claude/agents), 7 skills métier (.claude/skills), docs (concept, plan du prototype, décisions). Installation : kit-matriochka/LISEZMOI-INSTALLATION.md.
-- Méthode : porte plaisir à chaque fin de phase (Léo joue 15 min, critère oui/non écrit d'avance), GIF de preuve, règle anti-boucle (pas de pivot sans test raté), rétro de méthode (docs/retro.md).
-- Champs de sous-agents vérifiés dans la doc officielle (code.claude.com/docs/en/sub-agents) : skills, memory, effort, model, disallowedTools. Non vérifié : disponibilité d'Opus pour les sous-agents avec l'abonnement Pro (agents concepteur et joueur-critique ; sinon mettre sonnet).
+## 5. État du projet (2026-11-08)
+- Concept : **Matriochka**. Une poupée arrive, on choisit vendre (valeur connue) ou ouvrir (dedans mieux, ou rien) ; 5 couches, trésor au cœur, loupe, peinture dorée, commandes, piège, la Grande. docs/concept.md.
+- Prototype (étapes 0 à 5) fait, commit e836146, 345 tests. Bien choisir rapporte 4,07× plus que marteler sur 15 min. Restent en échec au simulateur : P5 (lire la couche, 0,933 pour 1,05) et P6 (commandes dorées +0,3 % pour +2 %). Reportés : Tapis rapide inutile au lecteur, la Grande trop petite à l'écran, carte « arrive bientôt » sans condition, GIF vertical.
+- **En cours : porte plaisir.** Léo joue 15 min et répond dans Claude Code aux 5 questions (envie de continuer, note /10, GIF etape-05-tiktok.gif, arrivée trop lente ou plate, la couche a-t-elle changé tes décisions + minute d'ouverture de la Grande). Le critique prédit 6/10 et « non » au GIF.
+- Règle : oui aux questions 1 et 3 → on s'engage (phase suivante à écrire) ; non → idée n°2, une seule fois (règle anti-boucle).
+- Idée de Léo à construire après la porte plaisir : une table agrandissable à côté de l'arrivée, avec une petite machine à optimiser (ouvreurs, trieurs, tapis), façon mini-Satisfactory, au service de l'ouverture. Risque noté : ressembler à Clatterworks.
+- **Quota : 90 % sur 7 j au 2026-11-08 ; remise à zéro mercredi 11 novembre à 9 h.** Ne pas lancer de nouvelle phase avant.
 
 ## 6. Tâches humaines de Léo (en attente)
-1. Jouer et donner son avis sur la phase 2 (écouter aussi les sons).
-2. Test à 3 personnes selon docs/test-joueurs.md (reconnaissance des objets sans étiquette, note de plaisir).
-3. Poster les GIF (r/incremental_games, TikTok, X) et noter les réactions.
-4. Décider : continuer, ajuster ou changer.
+1. Porte plaisir (ci-dessus).
+2. Plus tard : références Gemini pour la DA ; test par 3 personnes ; poster les GIF (r/incremental_games, TikTok, X).
 
-## 7. Questions ouvertes (plus tard)
-- La boucle centrale est-elle amusante ? (seuls des tests humains le diront)
-- Phase 3 : DA définitive (références Gemini internes, vraies surfaces au lieu des carrés, recette low poly, packs Kenney / Quaternius / Poly Pizza avec licences vérifiées).
-- Textes d'interface écrits par l'agent : réécrire à la main ou déclarer à Steam, avant la sortie.
-- Zone grise Steam : modèles et sons faits en code par IA → vérifier la doc Steam avant la sortie.
-- Capsule Steam : par un illustrateur.
-- Compte Steamworks, statut légal, vérification du nom (un jeu « Clatter », Facepunch 2018, existe).
+## 7. Questions ouvertes
+- L'ouverture de poupée attire-t-elle l'œil autant que le grattage de Scritchy Scratchy ? (réponse : porte plaisir et réactions aux GIF)
+- Générateur d'images IA à brancher pour l'artiste (aucun relié aux agents pour l'instant).
+- Nom définitif et vérification sur Steam ; compte Steamworks ; statut légal.
+- Textes d'interface écrits par l'agent : à déclarer à Steam (docs/ia-a-declarer.md).
+- Roblox envisagé puis écarté pour l'instant (médiane ~1 500 $/an chez les créateurs qui encaissent, jeu à faire vivre en continu, tout à refaire en Luau).
 
 ## 8. Marché et Steam (repères)
 - Méthode Boxleiter : ventes ≈ avis × ~30. Net ≈ 55 % du brut, ~2,20 € par copie à 4,99 €. Conversion wishlists : ~22 % la 1re semaine, ~27 % le 1er mois. Médiane Steam : < 1 000 copies. Chinois simplifié = 1re langue de Steam.

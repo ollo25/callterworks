@@ -21,6 +21,7 @@ import {
   checkTwoHands,
   choiceShare,
   NOVELTIES,
+  NOVELTY_GROUPS,
   noveltyGap,
   runSuite,
   sameNatureInARow,
@@ -75,8 +76,31 @@ describe('politiques d’achat dans l’arbre', () => {
 
 describe("P2' : écart entre nœuds façon de jouer", () => {
   it('les nœuds « chiffres » (nature N) ne comptent pas comme nouveautés', () => {
-    expect([...NOVELTIES].sort()).toEqual(['A1', 'A3', 'C1', 'C2', 'M1', 'M3', 'R1', 'R3']);
+    expect([...NOVELTIES].sort()).toEqual(
+      [
+        'A1',
+        'A3',
+        'A4',
+        'A5a',
+        'A5b',
+        'C1',
+        'C2',
+        'C3a',
+        'C3b',
+        'C4',
+        'M1',
+        'M3',
+        'R1',
+        'R3',
+        'R4',
+        'V1',
+      ].sort(),
+    );
     for (const id of ['R2', 'M2', 'A2']) expect(NOVELTIES).not.toContain(id);
+    // Un carrefour ne fait qu'un groupe : on n'achète qu'une des deux versions.
+    expect(NOVELTY_GROUPS).toContainEqual(['C3a', 'C3b']);
+    expect(NOVELTY_GROUPS).toContainEqual(['A5a', 'A5b']);
+    expect(NOVELTY_GROUPS).toHaveLength(14);
   });
 
   it('contrôle des données : jamais deux nœuds de même nature à la suite sur le chemin « moins cher d’abord »', () => {
@@ -92,7 +116,7 @@ describe("P2' : écart entre nœuds façon de jouer", () => {
     const all = {
       ...base,
       ticks: 100000,
-      buys: NOVELTIES.map((id, k) => ({ id, tick: (k + 1) * 100, dolls: 0 })),
+      buys: NOVELTY_GROUPS.map((group, k) => ({ id: group[0]!, tick: (k + 1) * 100, dolls: 0 })),
     };
     expect(noveltyGap(all)).toBe(100); // tout est acheté : le temps après le dernier achat ne compte pas
   });
@@ -139,6 +163,7 @@ describe('S1 : secouer', () => {
 
   it('le joueur simulé secoue quand le gain dépasse le seuil, jamais sans R3 ni une poupée regardée', () => {
     const game = createGame(SEED, { owned: [SHAKE_ID] });
+    game.events.sellSilent = 3; // l'objectif de R4 est rempli : plus de secousse « à tout prix »
     const ctx: ToolContext = {
       useTools: true,
       paintRule: 'auto',

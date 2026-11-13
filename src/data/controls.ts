@@ -25,6 +25,10 @@ export const KEYS = {
   deliver: ['KeyC'],
   /** Secouer la poupée visée (nœud R3). */
   shake: ['KeyS'],
+  /** Ranger la Superbe visée dans sa case de la vitrine (nœud V1) : définitif. */
+  showcase: ['KeyE'],
+  /** Céder la Superbe demandée au collectionneur (nœud C4). */
+  collector: ['KeyD'],
   /** Dans l'ordre : nœud 1, 2, 3 de la liste de l'arbre. */
   buy: ['Digit1', 'Digit2', 'Digit3'],
   /** Acheter la Grande offerte (fiche la-grande.md). */

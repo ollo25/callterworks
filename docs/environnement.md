@@ -201,3 +201,10 @@ Une information non vérifiée n'a rien à faire ici : elle va dans « À vérif
 - `:has()` (CSS) fonctionne dans le Chrome piloté (channel chrome) : `.hud:has(.tree-panel.open) .shop` cache la carte de la Grande et le bouton « Arbre » panneau ouvert (vérifié sur capture).
 - Sauvegarde dans le navigateur : écrite juste après un achat, puis toutes les 10 s ; rechargement de la page = même graine, mêmes achats, même argent ; tick 250 avant le rechargement, 258 relu 0,3 s après (la partie reprend où l'écriture à `pagehide` l'a laissée) ; `?neuf` et `?seed=5` : partie neuve, sauvegarde inchangée après 11,5 s ; une écriture mesure 0,1 ms (20 écritures de 540 caractères).
 - `npm test` : 475 tests (28 fichiers) ; `npm run lint`, `npx tsc --noEmit` et `npm run build` passent.
+
+## Étape 9a, vitrine, maudites, collectionneur (2026-11-13, développeur)
+
+- `Decimal.fromString('abc')` de break_eternity.js renvoie 0, pas NaN : `numFromString('abc')` vaut 0 et la validation d'une sauvegarde ne détecte pas toute chaîne non numérique (vérifié en l'exécutant ; la somme de contrôle protège d'une corruption, pas d'un fichier écrit à la main). Non corrigé.
+- `npm test` : 580 tests (32 fichiers), `npm run lint`, `npx tsc --noEmit`, `npm run build` passent. `npm run sim` complet (35 minutes de jeu, 20 graines, M1 sur 100 graines, parties dédoublées de 45 minutes) dure de 3 min 30 s à 5 min (mesuré, Node v24.22.1). `npm run sim -- --only Ch2,P6,P8,S2,MA1,V1,L2,K3` lance les critères de l'étape 9 (≈ 2 min).
+- Le test `comparaison D1` de tests/progress.test.ts dépassait les 5 s par défaut de Vitest quand la machine était chargée (5,2 s mesurées avant l'étape 9) : son délai est de 30 s.
+- Plusieurs agents écrivent dans `src/data/` en même temps (l'équilibreur règle les prix de src/data/tree.ts pendant que le développeur finit 9a) : relire le fichier avant chaque édition ; une édition par chaîne exacte (outil Edit ou script de substitution) évite d'écraser le travail d'un autre.

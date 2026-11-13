@@ -1,4 +1,5 @@
 // Stratégies comparées par le simulateur (fiche §6.2). N'importe jamais render/ ni ui/.
+import { cursedChainPrice, cursedSellPrice } from '../core/collection.ts';
 import {
   baseValue,
   coinBounds,
@@ -45,6 +46,11 @@ export interface OptimalEntry {
 export interface TableOptions {
   readonly factor?: number;
   readonly order?: Order | null;
+  /**
+   * Chaîne de poupée maudite (nœud A4) : la maudite fermée (couche 1) se vend × `CURSE.sellFactor`, chaque poupée de sa chaîne
+   * (couches 2 à 5) × `CURSE.priceFactor` ; pièces, trésors et amendes inchangés.
+   */
+  readonly cursed?: boolean;
 }
 
 /**
@@ -59,6 +65,7 @@ function buildTable(
 ): OptimalEntry[][] {
   const factor = options.factor ?? 1;
   const order = options.order ?? null;
+  const cursed = options.cursed === true;
   const table: OptimalEntry[][] = [];
   let meanNext = num(0); // moyenne pondérée sur les notes de W(d+1, ·)
   const meanTreasure = treasureBounds().min.add(treasureBounds().max).div(2).mul(factor);
@@ -75,7 +82,11 @@ function buildTable(
     let weighted = num(0);
     NOTES.forEach((noteSpec, k) => {
       const note = k + 1;
-      const price = salePrice(layer, note);
+      const price = !cursed
+        ? salePrice(layer, note)
+        : layer === 1
+          ? cursedSellPrice(layer, note)
+          : cursedChainPrice(layer, note);
       const openValue = common.sub(num(odds.trap).mul(trapFine(layer, note)));
       const deliver = order !== null && layer === order.layer && note >= order.minNote;
       const delivered = deliver ? roundHalfUp(price.mul(order.mult)) : price;
@@ -217,12 +228,17 @@ const TABLES = new Map<string, OptimalEntry[][]>();
  * Table de la chaîne dans cet état : peinte ou non, avec la commande en cours si la chaîne peut la remplir (une commande
  * dorée ne compte que si la chaîne est peinte). Gardée en mémoire (une table par commande et par état).
  */
-export function tableFor(order: Order | null, painted: boolean): OptimalEntry[][] {
+export function tableFor(
+  order: Order | null,
+  painted: boolean,
+  paintFactor: number = PAINT.factor,
+  cursed = false,
+): OptimalEntry[][] {
   const usable = order !== null && (!order.painted || painted) ? order : null;
-  const key = `${usable === null ? '-' : `${usable.id}:${usable.mult}`}|${painted ? 1 : 0}`;
+  const key = `${usable === null ? '-' : `${usable.id}:${usable.mult}`}|${painted ? paintFactor : 1}|${cursed ? 1 : 0}`;
   let table = TABLES.get(key);
   if (table === undefined) {
-    table = optimalTable({ factor: painted ? PAINT.factor : 1, order: usable });
+    table = optimalTable({ factor: painted ? paintFactor : 1, order: usable, cursed });
     TABLES.set(key, table);
   }
   return table;
@@ -360,4 +376,96 @@ export function blindOpenValue(layer: number, note: number): Num {
     .add(num(odds.coins).mul(min.add(max).div(2)))
     .add(num(odds.treasure).mul(treasure.min.add(treasure.max).div(2)))
     .sub(num(odds.trap).mul(trapFine(layer, note)));
+}
+
+/**
+ * Valeur espérée d'une poupée de cette couche selon ce que la secousse a dit (nœud R4 « Oreille fine ») : `value` de chaque
+ * résultat et sa probabilité. cliquetis = pièces (moyenne × facteur), toc = poupée (valeur moyenne de la suivante), tic-tac =
+ * piège (moins l'amende), silence = vide (0). La somme pondérée est la valeur d'ouverture de la case.
+ */
+export interface ShakeOutcome {
+  readonly kind: 'coins' | 'doll' | 'trap' | 'silence';
+  readonly p: number;
+  /** Valeur d'ouvrir si l'on sait que c'est ce contenu (le piège vaut moins l'amende). */
+  readonly open: Num;
+}
+
+export function shakeOutcomes(
+  table: OptimalEntry[][],
+  layer: number,
+  note: number,
+  factor = 1,
+): ShakeOutcome[] {
+  const odds = contentOdds(layer);
+  const { min, max } = coinBounds(layer);
+  let nextMean = num(0);
+  if (odds.doll > 0) {
+    NOTES.forEach((spec, k) => {
+      nextMean = nextMean.add(num(spec.weight).mul(bestValue(table[layer]![k]!)));
+    });
+  }
+  const out: ShakeOutcome[] = [];
+  if (odds.doll > 0) out.push({ kind: 'doll', p: odds.doll, open: nextMean });
+  if (odds.coins > 0) {
+    out.push({ kind: 'coins', p: odds.coins, open: min.add(max).div(2).mul(factor) });
+  }
+  if (odds.trap > 0) out.push({ kind: 'trap', p: odds.trap, open: trapFine(layer, note).neg() });
+  if (odds.empty > 0) out.push({ kind: 'silence', p: odds.empty, open: num(0) });
+  return out;
+}
+
+/**
+ * Gain de secouer avec « Oreille fine » (R4) la poupée de cette case : on apprend lequel des quatre bruits, donc on choisit
+ * entre le prix de vente et la valeur d'ouvrir CE contenu. Gain = Σ p × max(vendre, ouvrir ce contenu) − max(vendre, ouvrir à l'aveugle).
+ */
+export function shakeGainEar(
+  table: OptimalEntry[][],
+  layer: number,
+  note: number,
+  factor = 1,
+): Num {
+  const entry = table[layer - 1]![note - 1]!;
+  const sell = entry.sellValue;
+  let informed = num(0);
+  for (const o of shakeOutcomes(table, layer, note, factor)) {
+    informed = informed.add(num(o.p).mul(o.open.gt(sell) ? o.open : sell));
+  }
+  return informed.sub(entry.openValue.gt(sell) ? entry.openValue : sell);
+}
+
+/** Gain de secouer avec R4 pour chaque case (couche, note) des couches 1 à LOUPE.lastPeekLayer. */
+export function shakeGainEarTable(table: OptimalEntry[][], factor = 1): Num[][] {
+  const gains: Num[][] = [];
+  for (let layer = 1; layer <= LOUPE.lastPeekLayer; layer++) {
+    gains.push(NOTES.map((_, k) => shakeGainEar(table, layer, k + 1, factor)));
+  }
+  return gains;
+}
+
+/**
+ * Gain d'une charge de loupe sur une poupée dont la secousse a déjà dit « cliquetis » (pièces) ou « toc » (poupée) : la loupe
+ * ne sert plus qu'à choisir entre le prix et ce qu'il y a vraiment (le montant, ou la note de la poupée intérieure). 0 pour
+ * « tic-tac » et « silence » (on vend, rien à apprendre).
+ */
+export function peekGainAfterShake(
+  table: OptimalEntry[][],
+  layer: number,
+  note: number,
+  result: 'coins' | 'doll' | 'trap' | 'silence',
+  factor = 1,
+): Num {
+  const sell = table[layer - 1]![note - 1]!.sellValue;
+  const outcome = shakeOutcomes(table, layer, note, factor).find((o) => o.kind === result);
+  if (outcome === undefined || result === 'trap' || result === 'silence') return num(0);
+  const blind = outcome.open.gt(sell) ? outcome.open : sell;
+  if (result === 'doll') {
+    let seen = num(0);
+    NOTES.forEach((spec, k) => {
+      const v = bestValue(table[layer]![k]!);
+      seen = seen.add(num(spec.weight).mul(v.gt(sell) ? v : sell));
+    });
+    return seen.sub(blind);
+  }
+  const { min, max } = coinBounds(layer);
+  return expectedMaxUniform(sell, min, max, factor).sub(blind);
 }

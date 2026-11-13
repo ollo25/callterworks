@@ -29,4 +29,8 @@ metadata:
 - Recherche de référence (Scritchy Scratchy) : page Steam + presse + guides de fans marqués non officiels ; pas de vidéo possible : le dire et lister ce qui reste non vérifié.
 - Critère sim vert mais critique « invisible » : lire la politique simulée (étape 8 : le sim payait 0,4 s un déplacement que l'humain ne fait jamais) ; la règle doit marcher sans geste caché, puis retirer ce geste du sim.
 - Une option sans usage visible (garder) : vérifier dans les données qu'un débouché existe (aucune commande en couche 1), l'afficher AVANT le choix, et tirer une part du contenu sur ce que le joueur a gardé ; deux chaînes en parallèle : étiquette figée jusqu'à l'action du joueur.
+- Prix d'un écart = nœud + chiffres (N) + Grandes achetées dedans (le sim achète la Grande dès que payable et qu'aucun nœud ne l'est) ; ne jamais mettre deux gros achats N/Grande dans le même écart ; P3b (2:30 / 3:30) est plus serré que P2'.
+- Multiplier les pièces/trésors paie le marteleur (il ouvre tout) ; multiplier les PRIX ne paie que celui qui vend : choisir les prix pour un bonus de risque (maudites, étape 9).
+- Fréquence × multiplicateur d'une offre répétable : calculer le revenu par minute AVANT (C4 × 6 / 10 poupées = + 30 %) ; objectif rare (piège vu à la loupe ≈ 10 min) = objectif trop aléatoire pour P2'.
+- Erreur étape 8 : K2 estimé + 3 à 5 %, mesuré + 9 % (K1 90 %) : une part de commandes taillée sur l'existant rend garder presque sans risque.
 - Transmettre aux étapes suivantes les contraintes découvertes sans écrire leurs fiches ; tout ce qui touche concept.md (Fondations) va dans une section « Touche aux Fondations », jamais dans concept.md.

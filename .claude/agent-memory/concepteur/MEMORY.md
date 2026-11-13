@@ -1,1 +1,1 @@
-- [Méthode des fiches](methode-fiches.md) — seuils, temps par profil, marteleur, plafond d'un critère comparatif, règle des 5 min en écarts, chronologie revérifiée, prix en minutes de revenu, Fondations
+- [Méthode des fiches](methode-fiches.md) — seuils, temps par profil, marteleur (prix vs pièces), écarts avec N/Grandes, plafond d'un critère, offres répétables, prix en minutes, Fondations

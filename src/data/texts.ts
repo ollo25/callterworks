@@ -157,6 +157,7 @@ export const TEXTS = {
     mains: 'Mains',
     clients: 'Clients',
     audace: 'Audace',
+    collection: 'Collection',
   },
   /** Nature d'un nœud (icône = la lettre dans un cadre, mot en clair). */
   natures: {
@@ -177,6 +178,27 @@ export const TEXTS = {
   shakeBusy: 'secoue…',
   shakeSound: '♪ ça sonne',
   shakeSilence: 'silence : vide',
+  // Oreille fine (R4) : ce que dit une poupée secouée, en bref (bouton) et en phrase (étiquette).
+  shakeCoins: '♪ cliquetis : des pièces',
+  shakeDoll: '♪ toc : une poupée',
+  shakeTrap: '⚠ tic-tac : un piège',
+  shakeLabelCoins: '♪ Cliquetis : des pièces dedans',
+  shakeLabelDoll: '♪ Toc : il y a une poupée dedans',
+  shakeLabelTrap: '⚠ Tic-tac : un piège !',
+  // Vitrine, maudites et collectionneur (étape 9, logique ; le rendu vient en 9b).
+  vitrineRefusals: {
+    locked: '',
+    noTarget: '',
+    tooSoon: '',
+    busy: '',
+    grande: 'Pas la Grande',
+    notSuperbe: 'Seulement une Superbe',
+    caseFull: 'Case déjà pleine',
+  },
+  curseNoShake: '☾ ne se secoue pas',
+  curseMalus: { loupe: 'loupe aveugle', pinceau: 'pinceau sec', clients: 'clients absents' },
+  copeauxLine: 'Au recul :',
+  copeauxWord: 'copeaux',
   shakeHeart: 'pas le cœur',
   shakeLabelSound: '♪ Ça sonne : il y a quelque chose dedans',
   shakeLabelSilence: '… Silence : elle est vide',

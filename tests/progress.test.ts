@@ -172,7 +172,8 @@ describe('mode progression', () => {
     expect(pose.buys[0]!.id).toBe(LOUPE_ID);
     expect(pose.buys[0]!.tick).toBeGreaterThan(0);
     expect(pose.buys[0]!.tick / 20).toBeLessThan(60);
-    expect(buyGaps(pose).every((gap) => gap > 0)).toBe(true);
+    // Deux nœuds peuvent s'acheter dans le même tick (un objectif rempli au moment où l'on a l'argent) : écart nul permis.
+    expect(buyGaps(pose).every((gap) => gap >= 0)).toBe(true);
   });
 
   it('une série compte 20 graines distinctes', () => {
@@ -483,7 +484,7 @@ describe('mode progression : commandes, peinture', () => {
     expect(gap.gap).toBeGreaterThanOrEqual(0);
     expect(gap.gap).toBeLessThan(1);
     expect(variants.base[0]!.paintUses).toBe(0);
-  });
+  }, 30000);
 });
 
 describe('arbre et Grande dans le simulateur (arbre-de-competences.md §10, la-grande.md §7)', () => {

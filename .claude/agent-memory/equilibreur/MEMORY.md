@@ -21,10 +21,8 @@
 - Tests de valeurs : réécrire les attentes depuis SHOP/PAINT/ORDERS/PRICE_TABLE ; startQueue 0 casse les tests "la suivante arrive" (helper awaitDelivery).
 - P5 posé monte avec PAINT.factor (3 -> 3,5 : 1,046 -> 1,072) et D1 (peinture c4 devenait 0 gain) aussi.
 
-## Etape 5 R3.5 (2026-11-08)
-- paintGainThresholdGolden : sweep {40..250} ; 150 et 250 quasi ex aequo (11886 vs 11873 en moyenne depuis l'achat) : trancher sur 60 graines (SIM_PROGRESS.seeds 20 -> 60 temporaire, ~90 s/run) ; la médiane des totaux est trop bruitée, utiliser la moyenne "avec" du détail P6. 150 : dorées +4,1 % ; 250 : P5 pressé passe mais ce n'est pas le critère de choix.
-- Tapis rapide 3,3 est déjà le bas de [3,3 ; 3,45] ; P5 posé 0,933 (3,3) / 0,900 (3,45) : le tapis ne suffit pas, P5 posé est structurel (verrous vs belles+).
-- Balayage : sed sur balance.ts + npm run sim (28 s) dans une boucle bash timeout 600000 ; toujours restaurer la valeur et vérifier git diff.
+## Etape 5 R3.5
+- Balayage : sed sur balance.ts + npm run sim dans une boucle bash ; trancher les ex aequo sur 60 graines (SIM_PROGRESS.seeds temporaire) ; toujours restaurer et vérifier git diff. P5 posé est structurel (tapis insuffisant).
 
 ## Etape 8a P3b (2026-11-12)
 - P3b (écart entre achats) = prix / revenu du moment : le revenu pose vaut ≈ 780/min à 11:00, donc un nœud > ~1 700 casse le lent pire graine (3:30). A3 2500 -> 1500 et M2 2700 -> 1500 : posé 2:16 / lent 3:03. G1 ne dépend pas du prix de la Grande (échelle = prix/26).
@@ -35,4 +33,8 @@
 ## Etape 8 humain (2026-11-13)
 - Profil mesuré par le joueur-critique : calibrer decisionSeconds par balayage (prof.ts : mute PLAYER_PROFILES.x à l'exécution). 2,5 s = 373/min = humain réel (362). A3 avant R3 exige prix < 700 (ordre « moins cher d'abord »).
 - Contrôle R3 (biais) : profils = mêmes graines => n gonflé, faux échecs ; tester sur plusieurs graines de base avant d'accuser un réglage. Corrigé : série M1 seule.
-- Un bug de sed (restauration) évité : patcher depuis copie .orig (setp.mjs) ; `cp tree.ts.new` pour restaurer l'état final.
+## Etape 9 (2026-11-13)
+- `npm run sim -- --only P3,P2,Ch1,P8,P6,Ch2` = 25 s (le complet 3 min 30). Scratch gaps.ts (runSuite+buyGaps) donne le plus grand écart par graine et la paire de nœuds : indispensable pour P3b.
+- P3b : l'écart est prix / revenu du moment ; lent pire graine (19) = A5a -> C4 à ~420/min. Prix 1300/1340/1380/1420/1460 : posé 2:21, lent 3:07 ; fragile sur d'autres graines de base (posé 2:37). Un défaut P6' (C4 +2,8 %) venait du moment d'achat, pas des facteurs : régler les prix d'abord, remesurer P6' après.
+- V1'a structurel : refuser à tau=30 exige K_c >= 48 600 ou r_5 <= 0,054 ; leviers data inexistants (poids de note unique). Proposer tau lointain 12 min ou Superbe c5 plus rare (code).
+- ERREUR : backticks dans un node -e "..." sous bash = exécutés ; écrire les fichiers par heredoc 'EOF' (fix.mjs).

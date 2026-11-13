@@ -5,6 +5,7 @@
 import { contentOdds, drawDoll, trapFine } from '../core/doll.ts';
 import { MAX_LAYER, NOTES, SIM, SIM_DEMO, SIM_PROGRESS } from '../data/balance.ts';
 import { checkCriteria } from './criteria.ts';
+import { checkEtape9, measureMalusCosts, runForks } from './etape9Criteria.ts';
 import {
   arrivalLines,
   BRANCH_SERIES,
@@ -178,6 +179,13 @@ const wantProgress =
     'g1',
     'contr',
     'p7',
+    'p6',
+    'p8',
+    's2',
+    'ma1',
+    'v1',
+    'l2',
+    'k3',
   ].some(wanted);
 if (wantProgress) {
   console.log('');
@@ -200,7 +208,9 @@ if (wantProgress) {
   const suite = runSuite(options.seed, labels);
   const variants = wanted('P7') ? runPaintVariants(options.seed) : undefined;
   const hands = wanted('D2') ? runTwoHands(options.seed) : undefined;
-  const keeps = wanted('K1') || wanted('K2') ? runKeep(options.seed) : undefined;
+  const keeps = ['K1', 'K2', 'K3'].some(wanted) ? runKeep(options.seed) : undefined;
+  const forks = ['Ch2', 'P6'].some(wanted) ? runForks(options.seed) : undefined;
+  const malusCosts = wanted('MA1') ? measureMalusCosts(options.seed) : undefined;
   if (only === null) {
     for (const series of Object.values(suite)) {
       for (const line of seriesLines(series)) console.log(line);
@@ -220,13 +230,10 @@ if (wantProgress) {
   console.log('');
   console.log('Critères de progression :');
   let progressFailures = 0;
-  for (const c of checkProgressCriteria(
-    suite,
-    variants,
-    wantBase ? reports : undefined,
-    hands,
-    keeps,
-  )) {
+  for (const c of [
+    ...checkProgressCriteria(suite, variants, wantBase ? reports : undefined, hands, keeps),
+    ...checkEtape9(suite, forks, keeps?.with, malusCosts),
+  ]) {
     if (!wanted(c.id)) continue;
     if (c.ok === false) progressFailures++;
     console.log(`${c.ok === null ? 'N/A   ' : c.ok ? 'OK    ' : 'ÉCHEC '} ${c.id}. ${c.title}`);

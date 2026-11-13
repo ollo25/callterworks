@@ -2,12 +2,28 @@
 // Une sauvegarde est un instantané de la progression (argent, nœuds, compteurs). Les poupées en route (tapis, établi, mains)
 // ne sont pas gardées : elles reviennent au chargement (la poupée tirée est la même, `drawDoll(graine, index)`), et la mise
 // d'une Grande pas encore finie est rendue (rien n'est perdu, rien n'est gagné : le contenu est fixé par la graine).
+import { CURSE, type CurseMalus } from '../data/balance.ts';
 import { SAVE_VERSION, LEGACY_GRANDE_NODE, LEGACY_SHOP } from '../data/save.ts';
-import { TREE, nodeById, type ObjectiveEvent } from '../data/tree.ts';
-import { drawDoll, grandePrice } from './doll.ts';
-import { createGame, loupeMax, paintMax, type Game, type ReplayEntry } from './game.ts';
+import {
+  OBJECTIVE_EVENTS,
+  TREE,
+  emptyEvents,
+  nodeById,
+  type ObjectiveEvent,
+} from '../data/tree.ts';
+import { emptyVitrine, VITRINE_CASES, type ActiveMalus } from './collection.ts';
+import { grandePrice } from './doll.ts';
+import {
+  createGame,
+  loupeMax,
+  newSlot,
+  paintMax,
+  type CollectorState,
+  type Game,
+  type ReplayEntry,
+} from './game.ts';
 import { numFromString, numToString, num, type Num } from './numbers.ts';
-import type { OrdersState } from './orders.ts';
+import type { Order, OrdersState } from './orders.ts';
 
 /** Ce qu'une sauvegarde de la version courante contient. */
 export interface SaveData {
@@ -30,6 +46,15 @@ export interface SaveData {
   /** Grandes dont la chaîne est finie (`bought` = `finished` : une Grande en cours est rendue). */
   readonly grande: { readonly bought: number; readonly finished: number };
   readonly tick: number;
+  /** Version 3 : gains positifs du monde (Decimal en chaîne), base des copeaux. */
+  readonly earnedThisWorld: string;
+  /** Version 3 : les cinq cases de la vitrine (vraie = pleine). */
+  readonly vitrine: readonly boolean[];
+  /** Version 3 : malus de maudites en cours, et maudites ouvertes. */
+  readonly malus: readonly ActiveMalus[];
+  readonly cursesOpened: number;
+  /** Version 3 : le collectionneur (compteur de poupées, offre en cours, numéro de la prochaine, cédées, parties). */
+  readonly collector: CollectorState;
 }
 
 /** Enveloppe écrite sur disque : version, somme de contrôle de `data`, données. */
@@ -58,11 +83,13 @@ export function snapshot(game: Game): SaveData {
   for (const p of game.table) note(p.slot.index, true);
   for (const b of game.belt) note(b.slot.index, b.uncounted === true);
   let money: Num = game.money;
+  let earned: Num = game.earnedThisWorld;
   let finishedGrandes = game.grande.finished;
   for (const phase of [game.phase, game.phase2]) {
     if (phase.kind === 'selling') {
       // Vente en cours : le gain est connu et la commande est déjà livrée, on termine la vente ici (elle n'est pas rejouée).
       money = money.add(phase.gain);
+      earned = earned.add(phase.gain);
       if (phase.slot.index < 0) finishedGrandes++;
     } else if (phase.kind === 'opening') {
       note(phase.slot.index, true);
@@ -92,6 +119,14 @@ export function snapshot(game: Game): SaveData {
     seenTrap: game.seenTrap,
     grande: { bought: finishedGrandes, finished: finishedGrandes },
     tick: game.tick,
+    earnedThisWorld: numToString(earned),
+    vitrine: [...game.vitrine],
+    malus: game.malus.map((m) => ({ ...m })),
+    cursesOpened: game.cursesOpened,
+    collector: {
+      ...game.collector,
+      offer: game.collector.offer === null ? null : { ...game.collector.offer },
+    },
   };
 }
 
@@ -109,6 +144,15 @@ export function restore(data: SaveData): Game {
   game.seenTrap = data.seenTrap;
   game.grande = { ...data.grande };
   game.tick = data.tick;
+  game.earnedThisWorld = numFromString(data.earnedThisWorld) ?? num(0);
+  game.vitrine = [...data.vitrine];
+  game.events.vitrine = game.vitrine.filter(Boolean).length;
+  game.malus = data.malus.map((m) => ({ ...m }));
+  game.cursesOpened = data.cursesOpened;
+  game.collector = {
+    ...data.collector,
+    offer: data.collector.offer === null ? null : { ...data.collector.offer },
+  };
   // Les poupées qui étaient en route reviennent d'abord, la plus ancienne en tête du tapis ; leur pose déjà comptée ne l'est
   // pas une 2e fois. Ensuite viennent les poupées neuves.
   game.nextIndex = data.nextIndex;
@@ -117,7 +161,7 @@ export function restore(data: SaveData): Game {
   const index = queued === undefined ? game.nextIndex++ : queued.index;
   game.belt[0] = {
     ...game.belt[0]!,
-    slot: { index, doll: drawDoll(data.seed, index) },
+    slot: newSlot(game, index),
     uncounted: queued?.counted === true,
   };
   // Les outils perdus par la migration ne laissent ni charges ni pots en trop.
@@ -144,19 +188,10 @@ const isCount = (x: unknown): x is number => typeof x === 'number' && Number.isF
 const isIndex = (x: unknown): x is number =>
   typeof x === 'number' && Number.isSafeInteger(x) && x >= 0;
 
-/** Carnet de commandes lisible : sans cela une commande à moitié écrite ferait tomber le jeu plus tard. */
-function validOrders(o: unknown): o is OrdersState {
-  if (!isRecord(o) || !isCount(o['gap']) || !isCount(o['count'])) return false;
-  if (!isCount(o['filled']) || !isCount(o['left']) || !isRecord(o['stats'])) return false;
-  for (const stat of Object.values(o['stats'])) {
-    if (!isRecord(stat) || !isCount(stat['filled']) || !isCount(stat['left'])) return false;
-  }
-  const active = o['active'];
-  if (active === null) return true;
-  if (!isRecord(active) || !isCount(active['remaining']) || !isRecord(active['order']))
-    return false;
-  const order = active['order'];
+/** Une commande lisible (sa fiche : identifiant, couche, note minimale, multiplicateur, délai, peinte). */
+function validOrder(order: unknown): order is Order {
   return (
+    isRecord(order) &&
     typeof order['id'] === 'string' &&
     isCount(order['layer']) &&
     isCount(order['minNote']) &&
@@ -166,7 +201,24 @@ function validOrders(o: unknown): o is OrdersState {
   );
 }
 
-/** Valide les champs communs aux versions 1 et 2 ; null si quelque chose manque ou est faux. */
+/**
+ * Carnet de commandes lisible : sans cela une commande à moitié écrite ferait tomber le jeu plus tard. `next` (version 3,
+ * « Clients patients ») peut manquer dans les versions 1 et 2.
+ */
+function validOrders(o: unknown): o is OrdersState {
+  if (!isRecord(o) || !isCount(o['gap']) || !isCount(o['count'])) return false;
+  if (!isCount(o['filled']) || !isCount(o['left']) || !isRecord(o['stats'])) return false;
+  for (const stat of Object.values(o['stats'])) {
+    if (!isRecord(stat) || !isCount(stat['filled']) || !isCount(stat['left'])) return false;
+  }
+  const next = o['next'];
+  if (next !== undefined && next !== null && !validOrder(next)) return false;
+  const active = o['active'];
+  if (active === null) return true;
+  return isRecord(active) && isCount(active['remaining']) && validOrder(active['order']);
+}
+
+/** Valide les champs communs aux versions 1 à 3 ; null si quelque chose manque ou est faux. */
 function readCommon(raw: unknown): {
   seed: number;
   money: string;
@@ -207,7 +259,7 @@ function readCommon(raw: unknown): {
     purchased: purchased as string[],
     loupe: { charges: loupe['charges'], counter: loupe['counter'] },
     paint: { pots: paint['pots'], counter: paint['counter'], uses: paint['uses'] },
-    orders: orders as unknown as OrdersState,
+    orders: { ...(orders as OrdersState), next: (orders as OrdersState).next ?? null },
     dollsPlaced,
     opens,
     seenTrap,
@@ -215,12 +267,15 @@ function readCommon(raw: unknown): {
   };
 }
 
-/** Version 2 (arbre) : valide les données ; null si elles sont fausses. */
-function readV2(raw: unknown): SaveData | null {
+/** Ce que les versions 2 et 3 ont en commun : les champs communs, les poupées à rejouer et la Grande. null si faux. */
+function readBase(raw: unknown): {
+  common: NonNullable<ReturnType<typeof readCommon>>;
+  replay: ReplayEntry[];
+  grande: { bought: number; finished: number };
+} | null {
   const common = readCommon(raw);
   if (common === null || !isRecord(raw)) return null;
-  const { events, grande } = raw;
-  if (!isRecord(events) || !isCount(events['peek']) || !isCount(events['deliver'])) return null;
+  const grande = raw['grande'];
   if (!isRecord(grande) || !isIndex(grande['bought']) || !isIndex(grande['finished'])) return null;
   if (grande['finished'] > grande['bought']) return null;
   if (!common.purchased.every((id) => nodeById(id) !== undefined)) return null;
@@ -242,10 +297,117 @@ function readV2(raw: unknown): SaveData | null {
     entries.push({ index: entry['index'], counted: entry['counted'] });
   }
   return {
-    ...common,
+    common,
     replay: entries,
-    events: { peek: events['peek'], deliver: events['deliver'] },
     grande: { bought: grande['bought'], finished: grande['finished'] },
+  };
+}
+
+/** Ce que la version 3 ajoute, à zéro ou vide : la migration depuis les versions 1 et 2 part de là. */
+function emptyV3(): Pick<
+  SaveData,
+  'earnedThisWorld' | 'vitrine' | 'malus' | 'cursesOpened' | 'collector'
+> {
+  return {
+    earnedThisWorld: '0',
+    vitrine: emptyVitrine(),
+    malus: [],
+    cursesOpened: 0,
+    collector: { dolls: 0, count: 0, offer: null, ceded: 0, left: 0 },
+  };
+}
+
+/**
+ * Version 2 (arbre, étape 8) : valide les données et les migre vers la version 3 (étape 9) : tout à zéro ou vide, les
+ * compteurs `peek` et `deliver` gardés, `paint` repris de `paint.uses`.
+ */
+function readV2(raw: unknown): SaveData | null {
+  const base = readBase(raw);
+  if (base === null || !isRecord(raw)) return null;
+  const events = raw['events'];
+  if (!isRecord(events) || !isCount(events['peek']) || !isCount(events['deliver'])) return null;
+  return {
+    ...base.common,
+    replay: base.replay,
+    grande: base.grande,
+    events: {
+      ...emptyEvents(),
+      peek: events['peek'],
+      deliver: events['deliver'],
+      paint: base.common.paint.uses,
+    },
+    ...emptyV3(),
+  };
+}
+
+/** Les malus de maudites d'une sauvegarde : natures connues, durées entières ≥ 1, jamais deux de la même nature. */
+function readMalus(value: unknown): ActiveMalus[] | null {
+  if (!Array.isArray(value)) return null;
+  const out: ActiveMalus[] = [];
+  for (const m of value) {
+    if (!isRecord(m) || !isIndex(m['remaining']) || m['remaining'] < 1) return null;
+    const kind = (CURSE.malusOrder as readonly unknown[]).includes(m['kind'])
+      ? (m['kind'] as CurseMalus)
+      : null;
+    if (kind === null || out.some((x) => x.kind === kind)) return null;
+    out.push({ kind, remaining: m['remaining'] });
+  }
+  return out;
+}
+
+/** Le collectionneur d'une sauvegarde ; null si faux. */
+function readCollector(value: unknown): CollectorState | null {
+  if (!isRecord(value)) return null;
+  const { dolls, count, ceded, left, offer } = value;
+  if (!isIndex(dolls) || !isIndex(count) || !isIndex(ceded) || !isIndex(left)) return null;
+  if (offer === null) return { dolls, count, offer: null, ceded, left };
+  if (!isRecord(offer) || !isIndex(offer['layer']) || !isIndex(offer['remaining'])) return null;
+  if (offer['layer'] < 1 || offer['layer'] > VITRINE_CASES || offer['remaining'] < 1) return null;
+  return {
+    dolls,
+    count,
+    offer: { layer: offer['layer'], remaining: offer['remaining'] },
+    ceded,
+    left,
+  };
+}
+
+/** Version 3 (étape 9) : valide les données ; null si elles sont fausses. */
+function readV3(raw: unknown): SaveData | null {
+  const base = readBase(raw);
+  if (base === null || !isRecord(raw)) return null;
+  const events = raw['events'];
+  if (!isRecord(events)) return null;
+  const counted = emptyEvents();
+  for (const name of OBJECTIVE_EVENTS) {
+    const value = events[name];
+    if (!isCount(value)) return null;
+    counted[name] = value;
+  }
+  const earned =
+    typeof raw['earnedThisWorld'] === 'string' ? numFromString(raw['earnedThisWorld']) : null;
+  if (earned === null || !earned.isFinite() || earned.lt(0)) return null;
+  const vitrine = raw['vitrine'];
+  if (
+    !Array.isArray(vitrine) ||
+    vitrine.length !== VITRINE_CASES ||
+    !vitrine.every((full) => typeof full === 'boolean')
+  ) {
+    return null;
+  }
+  const malus = readMalus(raw['malus']);
+  const collector = readCollector(raw['collector']);
+  if (malus === null || collector === null || !isIndex(raw['cursesOpened'])) return null;
+  return {
+    ...base.common,
+    replay: base.replay,
+    grande: base.grande,
+    events: counted,
+    earnedThisWorld: raw['earnedThisWorld'] as string,
+    vitrine: vitrine as boolean[],
+    malus,
+    cursesOpened: raw['cursesOpened'],
+    collector,
   };
 }
 
@@ -295,8 +457,13 @@ export function migrateV1(raw: unknown): SaveData | null {
     replay: [],
     money: numToString((numFromString(common.money) ?? num(0)).add(refund)),
     purchased: TREE.filter((node) => owned.has(node.id)).map((node) => node.id),
-    events: { peek: 0, deliver: isCount(orders.filled) ? orders.filled : 0 },
+    events: {
+      ...emptyEvents(),
+      deliver: isCount(orders.filled) ? orders.filled : 0,
+      paint: common.paint.uses,
+    },
     grande: { bought, finished: bought },
+    ...emptyV3(),
   };
 }
 
@@ -304,7 +471,8 @@ export function migrateV1(raw: unknown): SaveData | null {
 export function migrate(version: number, data: unknown): SaveData | null {
   try {
     if (version === 1) return migrateV1(data);
-    if (version === SAVE_VERSION) return readV2(data);
+    if (version === 2) return readV2(data);
+    if (version === SAVE_VERSION) return readV3(data);
   } catch {
     return null; // données de forme inattendue : illisibles, jamais d'exception
   }

@@ -8,9 +8,9 @@ import { frDecimal, TEXTS } from '../data/texts.ts';
  * La ligne sous le bouton « Garder » et sous chaque poupée du coin : « Un client la paiera jusqu'à × 2,5 » si une commande de
  * la table normale la remplit, sinon « ∅ Aucun client ne demande la couche 3 ». La Grande et ses poupées intérieures : « ∅ ».
  */
-export function keepHintText(slot: Slot): string {
+export function keepHintText(slot: Slot, hurried = false): string {
   if (isGrande(slot)) return TEXTS.keepNoneGrande;
-  const mult = demandOf(slot.doll);
+  const mult = demandOf(slot.doll, hurried);
   if (mult === null) return `${TEXTS.keepNone} ${slot.doll.layer}`;
   return `${TEXTS.keepDemand} ${TEXTS.orderTimes} ${frDecimal(mult)}`;
 }

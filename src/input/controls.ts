@@ -19,6 +19,8 @@ for (const code of KEYS.paint) ACTION_BY_CODE.set(code, 'paint');
 for (const code of KEYS.keep) ACTION_BY_CODE.set(code, 'keep');
 for (const code of KEYS.deliver) ACTION_BY_CODE.set(code, 'deliver');
 for (const code of KEYS.shake) ACTION_BY_CODE.set(code, 'shake');
+for (const code of KEYS.showcase) ACTION_BY_CODE.set(code, 'store');
+for (const code of KEYS.collector) ACTION_BY_CODE.set(code, 'cede');
 for (const code of KEYS.grande) ACTION_BY_CODE.set(code, 'buyGrande');
 KEYS.buy.forEach((code, i) => ACTION_BY_CODE.set(code, `buy${i + 1}` as Command));
 

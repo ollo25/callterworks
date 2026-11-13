@@ -83,7 +83,14 @@ export const PAD = {
     dpadLeft: 14,
     /** Croix gauche aussi : livrer la poupée gardée ou visée qui remplit la commande (hors du panneau de l'arbre). */
     deliver: 14,
+    /** Clic du stick droit (indice 11) : céder la Superbe demandée au collectionneur (nœud C4). */
+    collector: 11,
   },
+  /**
+   * Appuis longs (s). Avec la vitrine (nœud V1), le bouton Y tenu `showcase` secondes range la Superbe visée ; relâché avant, il
+   * garde au coin (au relâchement). Sans V1, Y garde dès l'appui.
+   */
+  holdSeconds: { showcase: 0.6 },
   axes: { stickX: 0, stickY: 1 },
   /** Un bouton « analogique » (gâchette) compte comme appuyé au-delà de cette valeur. */
   pressedAbove: 0.5,

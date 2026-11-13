@@ -27,3 +27,5 @@ Réponse sur le GIF etape-05-tiktok.gif (17:56) : « ça va pour l'instant, je v
 Note (17:58) : 5/10 « pour l'instant, parce que ça me bloque » : seulement 5 raretés, très rectilignes. Il veut de bonnes raisons de ne pas toujours ouvrir les poupées, et d'autres types de rareté selon l'avancée dans le jeu.
 
 Précision (18:00) : « pour l'instant ça va » ; il veut en reparler en détail une fois le squelette du jeu fini, pour ajouter des fonctionnalités (raretés, raisons de ne pas ouvrir, etc.). Le squelette d'abord ; ces détails ne bloquent pas la fiche du concepteur.
+
+Retour sur la fiche de l'étape 6 (2026-11-12, 09:35), manipulation de la poupée : « je maintiens mon clic, je déplace la matriochka et je la pose » (pas de poste imposé, pas de bouton) ; « pour l'ouvrir, je double-clique » ; « si je veux juste ouvrir en boucle, je ne bouge pas du socle et je peux juste les ouvrir, pas obligé de les déplacer ». Remplace arbre-de-competences.md §2.2–2.4 (postes imposés, tirer la tête).

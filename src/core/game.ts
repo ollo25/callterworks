@@ -1,10 +1,26 @@
 // État de la partie et règles : tapis, socle, feutre, vendre / ouvrir, animations comptées en ticks.
 // Pur : aucune dépendance au rendu. L'état est un objet simple (sérialisable), modifié par `step` et `perform`.
-import { DELIVERY, LOUPE, ORDERS, PAINT, SHAKE } from '../data/balance.ts';
+import {
+  COLLECTOR,
+  CURSE,
+  DELIVERY,
+  LOUPE,
+  ORDERS,
+  PAINT,
+  PAINT_VARIANTS,
+  SHAKE,
+  type CurseMalus,
+} from '../data/balance.ts';
 import { DURATIONS, INPUT } from '../data/feel.ts';
 import {
+  COLLECTOR_ID,
+  CURSE_ID,
+  EAR_ID,
+  emptyEvents,
+  FINE_GILDING_ID,
   GOLDEN_ORDERS_ID,
   GRANDE_ID,
+  HURRIED_ORDERS_ID,
   LOUPE_ID,
   nodeById,
   ORDERS_ID,
@@ -14,6 +30,8 @@ import {
   TWO_HANDS_ID,
   TREE,
   TREE_LIST_SIZE,
+  VARNISH_ID,
+  VITRINE_ID,
   type NodeEffect,
   type ObjectiveEvent,
   type TreeNode,
@@ -42,6 +60,18 @@ import {
   type Content,
   type Doll,
 } from './doll.ts';
+import {
+  collectorGain,
+  collectorLayer,
+  copeauxAuRecul,
+  cursedChainPrice,
+  cursedSellPrice,
+  drawCurse,
+  emptyVitrine,
+  fullCases,
+  SUPERBE_NOTE,
+  type ActiveMalus,
+} from './collection.ts';
 import { num, roundHalfUp, subFloorZero, type Num } from './numbers.ts';
 import {
   createOrdersState,
@@ -69,6 +99,8 @@ export type Command =
   | 'shake'
   | 'keep'
   | 'deliver'
+  | 'store'
+  | 'cede'
   | 'buy1'
   | 'buy2'
   | 'buy3'
@@ -106,6 +138,14 @@ export interface Slot {
   readonly doll: Doll;
   readonly scale?: Num;
   readonly outerPrice?: Num;
+  /** Poupée maudite (nœud A4) : sa chaîne porte le malus écrit dessus ; `outer` = la maudite fermée elle-même (× 0,5 à la vente), sinon une poupée de sa chaîne (× 4). */
+  readonly curse?: SlotCurse;
+}
+
+/** Ce qu'une poupée de chaîne maudite sait de sa malédiction (voir `Slot.curse`). */
+export interface SlotCurse {
+  readonly malus: CurseMalus;
+  readonly outer: boolean;
 }
 
 /**
@@ -137,8 +177,10 @@ export type Phase =
       elapsed: number;
       duration: number;
       rushed: boolean;
-      /** La chaîne est peinte : pièces et trésor × `PAINT.factor` (voir `openedContent`). */
+      /** La chaîne est peinte : pièces et trésor × le facteur de la peinture (voir `openedContent`). */
       painted: boolean;
+      /** Facteur de la peinture au début de l'ouverture (`paintFactorOf`) ; absent = `PAINT.factor`. */
+      paintFactor?: number;
       /** Piège : argent réellement retiré, fixé à la révélation (c'est le montant affiché). */
       loss?: Num;
     };
@@ -163,8 +205,11 @@ export interface Placed {
   shaken?: ShakeResult;
 }
 
-/** Ce que dit une poupée secouée : `sound` « ça sonne » (il y a quelque chose), `silence` (vide). */
-export type ShakeResult = 'sound' | 'silence';
+/**
+ * Ce que dit une poupée secouée. Sans « Oreille fine » : `sound` « ça sonne » (il y a quelque chose), `silence` (vide). Avec
+ * R4 : `coins` « cliquetis », `doll` « toc », `trap` « tic-tac », `silence` (vide).
+ */
+export type ShakeResult = 'sound' | 'silence' | 'coins' | 'doll' | 'trap';
 
 /**
  * Une poupée sur le tapis. Elle part au tick `departTick`, met `duration` ticks à venir ; arrivée au bout, si le socle est
@@ -197,6 +242,18 @@ export interface Grab {
   vz: number;
   /** Le point visé est hors du feutre : lâcher annule. */
   outside: boolean;
+}
+
+/** Le collectionneur (fiche etape-09.md §1.6) : compteur de poupées, offre en cours, offres faites, cédées et parties sans cession. */
+export interface CollectorState {
+  /** Poupées posées depuis l'achat de C4 ou la fin de la dernière offre. */
+  dolls: number;
+  /** Offres ouvertes depuis le début : numéro de la prochaine, donc de son tirage. */
+  count: number;
+  /** L'offre en cours : la couche demandée et les poupées posées qu'elle dure encore ; null = aucune. */
+  offer: { layer: number; remaining: number } | null;
+  ceded: number;
+  left: number;
 }
 
 export interface Game {
@@ -253,6 +310,16 @@ export interface Game {
   opens: number;
   /** La Grande (fiche la-grande.md) : nombre achetées, et nombre dont la chaîne est finie (vendue ou ouverte jusqu'au bout). */
   grande: { bought: number; finished: number };
+  /** Gains positifs du monde (ventes, livraisons, pièces, trésors, collectionneur), amendes et achats non déduits : base des copeaux (`copeauxAuRecul`). */
+  earnedThisWorld: Num;
+  /** Vitrine (nœud V1) : une case par couche (couche 1 = indice 0), vraie quand elle contient une Superbe. Définitif, sauf cession au collectionneur. */
+  vitrine: boolean[];
+  /** Malus de maudites en cours (nœud A4), un par nature au plus. */
+  malus: ActiveMalus[];
+  /** Maudites ouvertes depuis le début (nœud A4). */
+  cursesOpened: number;
+  /** Le collectionneur (nœud C4). */
+  collector: CollectorState;
   /** La chaîne de la poupée visée (`targetPlaced`, ou la main si rien n'est visé) est peinte. Lu et écrit sur cette poupée. */
   painted: boolean;
   /** Clé de la poupée visée si elle a été regardée à la loupe, sinon null. */
@@ -330,7 +397,7 @@ export function createGame(seed: number, options: { owned?: readonly string[] } 
     lastRefusal: null,
     beltInterval: interval,
     purchased: [],
-    events: { peek: 0, deliver: 0 },
+    events: emptyEvents(),
     loupe: { charges: LOUPE.startCharges, counter: 0 },
     seenTrap: false,
     paint: { pots: 0, counter: 0, uses: 0 },
@@ -338,6 +405,11 @@ export function createGame(seed: number, options: { owned?: readonly string[] } 
     dollsPlaced: 0,
     opens: 0,
     grande: { bought: 0, finished: 0 },
+    earnedThisWorld: num(0),
+    vitrine: emptyVitrine(),
+    malus: [],
+    cursesOpened: 0,
+    collector: { dolls: 0, count: 0, offer: null, ceded: 0, left: 0 },
     get painted(): boolean {
       return focusPainted(this);
     },
@@ -634,9 +706,11 @@ export function isGrande(slot: Slot): boolean {
 
 /** La poupée intérieure `doll` de `slot` : même numéro, même échelle (jamais le prix payé, réservé à la couche 1). */
 export function innerSlot(slot: Slot, doll: Doll): Slot {
+  const curse: Pick<Slot, 'curse'> =
+    slot.curse === undefined ? {} : { curse: { malus: slot.curse.malus, outer: false } };
   return slot.scale === undefined
-    ? { index: slot.index, doll }
-    : { index: slot.index, doll, scale: slot.scale };
+    ? { index: slot.index, doll, ...curse }
+    : { index: slot.index, doll, scale: slot.scale, ...curse };
 }
 
 /**
@@ -652,6 +726,11 @@ function applyNode(game: Game, node: TreeNode, given: boolean): void {
   } else if (change.type === 'tool' && change.tool === 'carnet') {
     game.orders.gap = ORDERS.firstGap;
     if (game.orders.gap <= 0) startOrder(game);
+  } else if (change.type === 'patient') {
+    // La commande en cours a commencé sans que la suivante soit annoncée : on la tire maintenant.
+    if (game.orders.active !== null && game.orders.next === null) {
+      game.orders.next = drawNextOrder(game);
+    }
   }
 }
 
@@ -661,6 +740,7 @@ function applyNode(game: Game, node: TreeNode, given: boolean): void {
  */
 export function canPeek(game: Game): boolean {
   if (!owns(game, LOUPE_ID) || game.loupe.charges <= 0) return false;
+  if (malusActive(game, 'loupe')) return false; // « loupe aveugle » : la recharge continue, le regard est refusé
   const target = targetPlaced(game);
   if (target === null || target.slot.doll.layer > LOUPE.lastPeekLayer) return false;
   if (game.tick - target.readTick < ticksFor(INPUT.minReadSeconds)) return false;
@@ -691,6 +771,26 @@ export function paintMax(game: Game): number {
   return max;
 }
 
+/**
+ * Facteur de la peinture : celui de base (`PAINT.factor`), celui du vernis (A5a) ou celui de la dorure fine (A5b). Les deux
+ * sont exclusifs : un seul est possédé.
+ */
+export function paintFactorOf(game: Game): number {
+  if (owns(game, VARNISH_ID)) return PAINT_VARIANTS.varnish.factor;
+  if (owns(game, FINE_GILDING_ID)) return PAINT_VARIANTS.fineGilding.factor;
+  return PAINT.factor;
+}
+
+/** Vrai si un malus de maudite de cette nature est en cours. */
+export function malusActive(game: Game, kind: CurseMalus): boolean {
+  return game.malus.some((m) => m.kind === kind);
+}
+
+/** Poupées posées que le malus de cette nature dure encore (0 s'il n'est pas en cours). */
+export function malusRemaining(game: Game, kind: CurseMalus): number {
+  return game.malus.find((m) => m.kind === kind)?.remaining ?? 0;
+}
+
 /** Poupée en train d'être secouée (le geste dure `SHAKE.seconds`). */
 export function isShaking(game: Game, placed: Placed): boolean {
   return placed.shakeUntil !== undefined && placed.shakeUntil > game.tick;
@@ -706,6 +806,7 @@ export function canShake(game: Game): boolean {
   if (target === null || isGrande(target.slot) || target.slot.doll.layer > LOUPE.lastPeekLayer) {
     return false;
   }
+  if (target.slot.curse?.outer === true) return false; // une maudite ne se secoue pas
   if (game.tick - target.readTick < ticksFor(INPUT.minReadSeconds)) return false;
   return target.shaken === undefined && !isShaking(game, target);
 }
@@ -726,11 +827,24 @@ export function shakeResult(game: Game): ShakeResult | null {
   return targetPlaced(game)?.shaken ?? null;
 }
 
-/** Les gestes finis disent leur résultat : « ça sonne » sauf si la poupée est vide. */
+/**
+ * Ce que dit une poupée secouée. Sans « Oreille fine » : « ça sonne » sauf si elle est vide. Avec R4 : « cliquetis » (pièces),
+ * « toc » (poupée), « tic-tac » (piège), « silence » (vide). Le trésor n'existe qu'au cœur, qui ne se secoue pas.
+ */
+export function shakeSays(game: Game, placed: Placed): ShakeResult {
+  const kind = placed.slot.doll.content.kind;
+  if (kind === 'empty') return 'silence';
+  if (!owns(game, EAR_ID)) return 'sound';
+  if (kind === 'coins' || kind === 'treasure') return 'coins';
+  if (kind === 'doll') return 'doll';
+  return 'trap';
+}
+
+/** Les gestes finis disent leur résultat (voir `shakeSays`). */
 function resolveShakes(game: Game): void {
   for (const p of game.table) {
     if (p.shakeUntil !== undefined && p.shaken === undefined && p.shakeUntil <= game.tick) {
-      p.shaken = p.slot.doll.content.kind === 'empty' ? 'silence' : 'sound';
+      p.shaken = shakeSays(game, p);
     }
   }
 }
@@ -781,7 +895,13 @@ export function keep(game: Game): boolean {
   target.x = centre.x;
   target.z = centre.z;
   game.selected = null;
+  noteKept(game, target);
   return true;
+}
+
+/** Événement `keepSuperbe` : une Superbe (jamais une Grande) vient d'être posée dans un coin de garde, avant ou après V1. */
+function noteKept(game: Game, placed: Placed): void {
+  if (placed.slot.doll.note === SUPERBE_NOTE && !isGrande(placed.slot)) game.events.keepSuperbe++;
 }
 
 /** Les poupées gardées aux coins ouverts, dans l'ordre des coins (une Grande n'est jamais comptée : aucune commande ne la remplit). */
@@ -797,15 +917,27 @@ function keptDolls(game: Game): KeptDoll[] {
   return out;
 }
 
-/** Tire la prochaine commande du carnet (numéro `orders.count`). */
-function startOrder(game: Game): void {
+/** Tire la commande n° `orders.count` du carnet (les poupées gardées sont lues maintenant, RG2) et passe au numéro suivant. */
+function drawNextOrder(game: Game): Order {
   const order = drawOrder(game.seed, game.orders.count, {
     golden: owns(game, GOLDEN_ORDERS_ID),
     patient: owns(game, PATIENT_ORDERS_ID),
+    hurried: owns(game, HURRIED_ORDERS_ID),
     kept: keptDolls(game),
   });
   game.orders.count++;
+  return order;
+}
+
+/**
+ * Commence la prochaine commande du carnet. Avec « Clients patients » (C3a) elle a été tirée dès que la précédente a commencé
+ * (`orders.next`, aucun nouveau tirage) et la suivante est tirée aussitôt, pour être annoncée.
+ */
+function startOrder(game: Game): void {
+  const order = game.orders.next ?? drawNextOrder(game);
+  game.orders.next = null;
   game.orders.active = { order, remaining: order.delay };
+  if (owns(game, PATIENT_ORDERS_ID)) game.orders.next = drawNextOrder(game);
 }
 
 /** La commande en cours est finie (remplie ou partie) : le prochain client viendra dans `ORDERS.gap` poupées. */
@@ -845,7 +977,11 @@ function onDollPlaced(game: Game): void {
       }
     }
   }
-  if (owns(game, ORDERS_ID)) {
+  // Les malus des maudites durent un nombre de poupées posées.
+  for (const m of game.malus) m.remaining--;
+  game.malus = game.malus.filter((m) => m.remaining > 0);
+  // « Clients absents » : aucune commande ne commence ni n'avance.
+  if (owns(game, ORDERS_ID) && !malusActive(game, 'clients')) {
     const active = game.orders.active;
     if (active !== null) {
       active.remaining--;
@@ -855,6 +991,142 @@ function onDollPlaced(game: Game): void {
       if (game.orders.gap <= 0) startOrder(game);
     }
   }
+  if (owns(game, COLLECTOR_ID)) advanceCollector(game);
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Poupées maudites (A4), vitrine (V1), collectionneur (C4), copeaux (fiche etape-09.md).
+// ---------------------------------------------------------------------------------------------------------------
+
+/** Les malus que la maudite peut porter : les outils possédés, dans l'ordre fixe de `CURSE.malusOrder` (loupe, pinceau, clients). */
+export function curseTools(game: Game): CurseMalus[] {
+  const has: Record<CurseMalus, boolean> = {
+    loupe: owns(game, LOUPE_ID),
+    pinceau: owns(game, PAINT_ID),
+    clients: owns(game, ORDERS_ID),
+  };
+  return CURSE.malusOrder.filter((kind) => has[kind]);
+}
+
+/**
+ * La poupée n° `index` du tapis : sa chaîne tirée, et maudite (avec son malus) si A4 est possédé et que le flux des maudites
+ * le dit. Jamais une Grande (elle a son propre tirage).
+ */
+export function newSlot(game: Game, index: number): Slot {
+  const doll = drawDoll(game.seed, index);
+  const malus = owns(game, CURSE_ID) ? drawCurse(game.seed, index, curseTools(game)) : null;
+  return malus === null ? { index, doll } : { index, doll, curse: { malus, outer: true } };
+}
+
+/** Lance le malus d'une maudite qu'on ouvre : `CURSE.malusDolls` poupées posées (le même malus déjà actif est remis à ce nombre). */
+export function applyMalus(game: Game, kind: CurseMalus): void {
+  const existing = game.malus.find((m) => m.kind === kind);
+  if (existing !== undefined) existing.remaining = CURSE.malusDolls;
+  else game.malus.push({ kind, remaining: CURSE.malusDolls });
+  // « Clients absents » : la commande en cours part sans pénalité ; la suivante (annoncée avec C3a) reste prête.
+  if (kind === 'clients') endOrder(game, 'left');
+}
+
+/** Ajoute un gain à l'argent et au total gagné dans le monde (base des copeaux). Les amendes et les achats ne passent pas ici. */
+function credit(game: Game, amount: Num): void {
+  game.money = game.money.add(amount);
+  game.earnedThisWorld = game.earnedThisWorld.add(amount);
+}
+
+/** Copeaux comptés au recul pour cette partie (voir `copeauxAuRecul`). */
+export function copeaux(game: Game): number {
+  return copeauxAuRecul(game.earnedThisWorld, game.vitrine);
+}
+
+/** Cases pleines de la vitrine : c'est aussi l'événement d'objectif `vitrine` (état, pas compteur). */
+function syncVitrineEvent(game: Game): void {
+  game.events.vitrine = fullCases(game.vitrine);
+}
+
+/** Pourquoi la poupée visée ne se range pas, ou null si elle peut l'être maintenant (nœud V1). */
+export type StoreRefusal =
+  'locked' | 'noTarget' | 'tooSoon' | 'grande' | 'notSuperbe' | 'caseFull' | 'busy';
+
+export function storeRefusal(game: Game): StoreRefusal | null {
+  if (!owns(game, VITRINE_ID)) return 'locked';
+  const target = targetPlaced(game);
+  if (target === null || target.emerging || game.grab !== null) return 'noTarget';
+  if (game.tick - target.readTick < ticksFor(INPUT.minReadSeconds)) return 'tooSoon';
+  if (isShaking(game, target)) return 'busy';
+  if (isGrande(target.slot)) return 'grande';
+  if (target.slot.doll.note !== SUPERBE_NOTE) return 'notSuperbe';
+  if (game.vitrine[target.slot.doll.layer - 1] === true) return 'caseFull';
+  return null;
+}
+
+/** Vrai si la poupée visée peut être rangée dans sa case de la vitrine maintenant. */
+export function canStore(game: Game): boolean {
+  return storeRefusal(game) === null;
+}
+
+/**
+ * Range la Superbe visée dans la case de sa couche (touche E, Y maintenu, glisser sur la case ; nœud V1) : la poupée quitte
+ * l'établi, la case est pleine (+1 copeau au recul), c'est définitif (seul le collectionneur la reprend). Peinte ou maudite :
+ * rangée quand même. Aucune main n'est prise. Faux (et rien ne change) si `storeRefusal` donne une raison.
+ */
+export function store(game: Game): boolean {
+  if (storeRefusal(game) !== null) return false;
+  const target = targetPlaced(game)!;
+  const at = game.table.indexOf(target);
+  if (at >= 0) game.table.splice(at, 1);
+  if (game.selected === target.id) game.selected = null;
+  game.vitrine[target.slot.doll.layer - 1] = true;
+  syncVitrineEvent(game);
+  if (owns(game, COLLECTOR_ID)) openCollectorOffer(game);
+  return true;
+}
+
+/** Ouvre l'offre du collectionneur si le compteur est atteint, qu'aucune offre n'est en cours et que la vitrine n'est pas vide. */
+function openCollectorOffer(game: Game): void {
+  const c = game.collector;
+  if (c.offer !== null || c.dolls < COLLECTOR.everyDolls) return;
+  const layer = collectorLayer(game.seed, c.count, game.vitrine);
+  if (layer === null) return; // vitrine vide : l'offre attend la 1re case pleine
+  c.count++;
+  c.offer = { layer, remaining: COLLECTOR.delay };
+}
+
+/** Une poupée vient d'être posée (nœud C4) : l'offre en cours dure moins longtemps, ou le compteur avance. */
+function advanceCollector(game: Game): void {
+  const c = game.collector;
+  if (c.offer !== null) {
+    c.offer.remaining--;
+    if (c.offer.remaining <= 0) {
+      c.offer = null;
+      c.left++;
+      c.dolls = 0;
+    }
+    return;
+  }
+  c.dolls++;
+  openCollectorOffer(game);
+}
+
+/** Vrai si le collectionneur demande une Superbe que la vitrine a, maintenant. */
+export function canCede(game: Game): boolean {
+  const offer = game.collector.offer;
+  return owns(game, COLLECTOR_ID) && offer !== null && game.vitrine[offer.layer - 1] === true;
+}
+
+/**
+ * Cède au collectionneur la Superbe qu'il demande (touche D, clic du stick droit, bouton de sa carte ; nœud C4) : le gain
+ * (`collectorGain`) est versé, la case se vide (un copeau de moins au recul), l'offre se termine et le compteur repart de zéro.
+ */
+export function cede(game: Game): boolean {
+  const offer = game.collector.offer;
+  if (!canCede(game) || offer === null) return false;
+  credit(game, collectorGain(offer.layer));
+  game.vitrine[offer.layer - 1] = false;
+  syncVitrineEvent(game);
+  game.collector.offer = null;
+  game.collector.dolls = 0;
+  game.collector.ceded++;
+  return true;
 }
 
 /** La commande en cours que cette poupée (lisible) remplirait si on la vendait, sinon null. */
@@ -935,7 +1207,11 @@ export function deliver(game: Game): ActResult {
 /** Vrai si la peinture peut s'appliquer maintenant : achetée, un pot, chaîne pas déjà peinte, poupée lisible depuis 0,25 s. */
 export function canPaint(game: Game): boolean {
   if (!owns(game, PAINT_ID) || game.paint.pots <= 0 || game.painted) return false;
-  return readableSlot(game) !== null && readAge(game) >= ticksFor(INPUT.minReadSeconds);
+  if (malusActive(game, 'pinceau')) return false; // « pinceau sec » : la recharge continue, peindre est refusé
+  const slot = readableSlot(game);
+  if (slot === null || readAge(game) < ticksFor(INPUT.minReadSeconds)) return false;
+  // « Dorure fine » (A5b) : pas de peinture sous la couche `minLayer`.
+  return !(owns(game, FINE_GILDING_ID) && slot.doll.layer < PAINT_VARIANTS.fineGilding.minLayer);
 }
 
 /** Peint la chaîne : un pot en moins. La phase et `pending` ne changent pas (il faut encore choisir). */
@@ -943,13 +1219,14 @@ export function paint(game: Game): boolean {
   if (!canPaint(game)) return false;
   game.paint.pots--;
   game.paint.uses++;
+  game.events.paint++;
   game.painted = true;
   return true;
 }
 
 const OPENED = new WeakMap<object, Content>();
 
-/** Contenu réellement obtenu à l'ouverture : pièces et trésor × `PAINT.factor` si la chaîne est peinte (arrondi à l'entier). */
+/** Contenu réellement obtenu à l'ouverture : pièces et trésor × le facteur de la peinture (`paintFactorOf` au début de l'ouverture) si la chaîne est peinte (arrondi à l'entier). */
 export function openedContent(phase: Extract<Phase, { kind: 'opening' }>): Content {
   const content = phase.slot.doll.content;
   if (!phase.painted || (content.kind !== 'coins' && content.kind !== 'treasure')) return content;
@@ -957,7 +1234,7 @@ export function openedContent(phase: Extract<Phase, { kind: 'opening' }>): Conte
   if (cached !== undefined) return cached;
   const result: Content = {
     kind: content.kind,
-    amount: roundHalfUp(content.amount.mul(PAINT.factor)),
+    amount: roundHalfUp(content.amount.mul(phase.paintFactor ?? PAINT.factor)),
   };
   OPENED.set(phase, result);
   return result;
@@ -966,6 +1243,12 @@ export function openedContent(phase: Extract<Phase, { kind: 'opening' }>): Conte
 /** Prix de vente de la poupée posée : le seul point de calcul (la Grande : couche 1 = prix payé, le reste × l'échelle). */
 export function slotPrice(slot: Slot): Num {
   if (slot.outerPrice !== undefined && slot.doll.layer === 1) return slot.outerPrice;
+  // Maudite (A4) : fermée elle vaut `CURSE.sellFactor` × son prix, une poupée de sa chaîne `CURSE.priceFactor` ×.
+  if (slot.curse !== undefined) {
+    return slot.curse.outer
+      ? cursedSellPrice(slot.doll.layer, slot.doll.note)
+      : cursedChainPrice(slot.doll.layer, slot.doll.note);
+  }
   return scaledSalePrice(slot.doll.layer, slot.doll.note, slot.scale);
 }
 
@@ -1051,8 +1334,16 @@ function begin(game: Game, placed: Placed, action: Action): void {
       delivery,
     };
     if (delivery !== null) endOrder(game, 'filled');
+    // « Oreille fine » (R4) : vendre une poupée que la secousse disait vide compte (une vente, pas une livraison).
+    else if (placed.shaken === 'silence') game.events.sellSilent++;
   } else {
     game.opens++;
+    if (isGrande(slot) && slot.doll.layer === 1) game.events.grandeOpened++;
+    // Maudite (A4) : la 1re ouverture de la maudite elle-même (pas de ses poupées intérieures) lance son malus.
+    if (slot.curse?.outer === true) {
+      game.cursesOpened++;
+      applyMalus(game, slot.curse.malus);
+    }
     game[hand] = {
       kind: 'opening',
       slot,
@@ -1062,6 +1353,7 @@ function begin(game: Game, placed: Placed, action: Action): void {
       duration: openingTimeline(slot.doll.content.kind).total,
       rushed: false,
       painted,
+      paintFactor: paintFactorOf(game),
     };
   }
 }
@@ -1234,9 +1526,11 @@ export function dropGrab(game: Game): boolean {
       restore(); // le coin est pris
       return false;
     }
+    const wasThere = grab.fromX === centre.x && grab.fromZ === centre.z;
     placed.x = centre.x;
     placed.z = centre.z;
     game.selected = null; // gardée : la sélection revient à la poupée du socle
+    if (!wasThere) noteKept(game, placed);
     return true;
   }
   if (spot === 'counter') {
@@ -1351,6 +1645,12 @@ export function perform(game: Game, command: Command): void {
     case 'deliver':
       deliver(game);
       return;
+    case 'store':
+      store(game);
+      return;
+    case 'cede':
+      cede(game);
+      return;
     case 'buy1':
       buy(game, 0);
       return;
@@ -1424,7 +1724,7 @@ function syncSelection(game: Game): void {
 function finishPhase(game: Game, phase: Exclude<Phase, { kind: 'idle' }>): void {
   switch (phase.kind) {
     case 'selling':
-      game.money = game.money.add(phase.gain);
+      credit(game, phase.gain);
       endChainSelection(game);
       release(game, phase);
       endGrandeChain(game, phase.slot);
@@ -1447,9 +1747,15 @@ function finishPhase(game: Game, phase: Exclude<Phase, { kind: 'idle' }>): void 
       }
       const opened = openedContent(phase);
       if (opened.kind === 'coins' || opened.kind === 'treasure') {
-        game.money = game.money.add(opened.amount);
+        credit(game, opened.amount);
       } else if (opened.kind === 'trap') {
         game.seenTrap = true; // l'amende a déjà été retirée à la révélation
+      } else if (opened.kind === 'empty' && phase.painted && owns(game, VARNISH_ID)) {
+        // « Vernis » (A5a) : une poupée peinte qui s'ouvre vide rend le pot (jamais plus que le maximum).
+        game.paint.pots = Math.min(
+          paintMax(game),
+          game.paint.pots + PAINT_VARIANTS.varnish.refundPots,
+        );
       }
       endChainSelection(game);
       release(game, phase);
@@ -1514,7 +1820,7 @@ function depart(game: Game): void {
   const queued = game.replay.shift();
   const index = queued === undefined ? game.nextIndex++ : queued.index;
   game.belt.push({
-    slot: { index, doll: drawDoll(game.seed, index) },
+    slot: newSlot(game, index),
     duration: game.beltInterval,
     ticks: 0,
     waited: false,

@@ -4,6 +4,9 @@ Auteur : concepteur, 2026-11-11 (fini le 2026-11-12). Origine : retour de la por
 Toutes les valeurs sont des **cibles de départ** (l'equilibreur les règle au simulateur). Les **minutes visées sont des estimations de conception** pour le profil `pose` (0,8 s par décision), pas des mesures ; le profil `lent` est compté × 1,25 (règle de ma méthode). Tous les calculs sont **à la main, non simulés**.
 Fiches liées : [table-machine.md](table-machine.md) (devient la branche Atelier, révisée le 2026-11-11), [boucle-de-base.md](boucle-de-base.md), [loupe.md](loupe.md), [piege.md](piege.md), [peinture-doree.md](peinture-doree.md), [commandes.md](commandes.md), [la-grande.md](la-grande.md), [progression-15-min.md](progression-15-min.md).
 
+## Révision étape 9 (2026-11-13) — fiche de construction à part
+Voir [etape-09.md](etape-09.md) : elle fait foi pour V1, R4, C3a/C3b, A4, A5a/A5b, C4, les copeaux, la chronologie du §5 jusqu'à 35:00 (sans la machine) et les critères de l'étape 9. Changements du §4 : objectif de R4, C3a voit la commande suivante, A4 multiplie les prix de sa chaîne (pas les pièces), C4 × 4 toutes les 60 poupées, R ne range plus en vitrine (touche E), vitrine définitive, M2 1 050 proposé ; V1' remplacé par V1'a (plafond structurel).
+
 ## Révision étape 8 (2026-11-13) — garder rapporte, deux mains sans déplacer
 Origine : joueur-critique du 2026-11-12 (docs/journal/etape-08.md, problèmes 2 et 3, note 6/10). Code relu le 2026-11-13 : `src/core/orders.ts`, `src/core/game.ts` (`keep`, `targetPlaced`, `advanceBelt`, `socleTaken`, `finishPhase`), `src/sim/progress.ts` (l. 921-934), `src/data/controls.ts`. Aucune Fondation touchée. Calculs à la main, non simulés. Les minutes visées (M1 ≈ 4:30, M3 ≈ 11:00) et la chronologie du §5 ne changent pas (aucun nœud ajouté ni déplacé).
 

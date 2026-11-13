@@ -13,7 +13,7 @@ import {
   type SaveEnvelope,
 } from '../src/core/save.ts';
 import { LEGACY_SHOP, SAVE_KEYS, SAVE_VERSION } from '../src/data/save.ts';
-import { GRANDE_ID, LOUPE_ID, ORDERS_ID, PAINT_ID, TREE } from '../src/data/tree.ts';
+import { emptyEvents, GRANDE_ID, LOUPE_ID, ORDERS_ID, PAINT_ID, TREE } from '../src/data/tree.ts';
 import { readSave, writeSave, type KeyValueStore } from '../src/platform/saveStore.ts';
 
 /** Joue `ticks` ticks en vendant chaque poupée lisible (assez pour changer l'argent et les compteurs). */
@@ -144,6 +144,20 @@ describe('migration de la boutique (version 1) vers l’arbre (version 2)', () =
     // Les pots et charges en trop (3e pot) sont ramenés au maximum de l'arbre (2 pots, 4 charges).
     expect(game.paint.pots).toBe(2);
     expect(game.loupe.charges).toBe(3);
+  });
+
+  it('version 1 vers 3 : les champs de l’étape 9 sont à zéro ou vides, paint est repris de paint.uses', () => {
+    const game = decodeSave(envelope(1, legacyData(['loupe', 'carnet'])))!;
+    expect(game).not.toBeNull();
+    expect(game.events).toEqual({ ...emptyEvents(), deliver: 4, paint: 4 });
+    expect(game.earnedThisWorld.toNumber()).toBe(0);
+    expect(game.vitrine).toEqual([false, false, false, false, false]);
+    expect(game.malus).toEqual([]);
+    expect(game.cursesOpened).toBe(0);
+    expect(game.collector).toEqual({ dolls: 0, count: 0, offer: null, ceded: 0, left: 0 });
+    expect(game.orders.next).toBeNull();
+    expect((JSON.parse(encodeSave(game)) as SaveEnvelope).version).toBe(3);
+    expect(encodeSave(decodeSave(encodeSave(game))!)).toBe(encodeSave(game));
   });
 
   it('la grande loupe sans la recharge est remboursée (elle n’a pas d’équivalent seule)', () => {

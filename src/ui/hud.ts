@@ -35,6 +35,7 @@ import {
   openedContent,
   openingTimeline,
   owns,
+  paintFactorOf,
   paintMax,
   peekedContent,
   readableSlot,
@@ -46,6 +47,7 @@ import {
   type Slot,
 } from '../core/game.ts';
 import { formatNum, num, roundHalfUp } from '../core/numbers.ts';
+import { shakeBrief, shakeLabel } from './shakeText.ts';
 import { LOUPE, MAX_LAYER, NOTES, PAINT, SHAKE } from '../data/balance.ts';
 import {
   DELIVERY_FX,
@@ -60,6 +62,7 @@ import {
 import {
   GRANDE,
   GUARD_ID,
+  HURRIED_ORDERS_ID,
   LOUPE_ID,
   nodeById,
   ORDERS_ID,
@@ -571,8 +574,9 @@ export function createHud(
     painted: boolean,
     matches: boolean,
     held: boolean,
+    factor: number,
   ): void {
-    const key = `${slotKey(slot)}|${seen === null ? '' : seen.kind}|${painted ? 1 : 0}|${matches ? 1 : 0}|${held ? 1 : 0}`;
+    const key = `${slotKey(slot)}|${seen === null ? '' : seen.kind}|${painted ? 1 : 0}|${matches ? 1 : 0}|${held ? 1 : 0}|${factor}`;
     if (key === shown.slotKey) return;
     shown.slotKey = key;
     const { layer, note } = slot.doll;
@@ -594,7 +598,7 @@ export function createHud(
     // Grande : l'échelle d'abord, la peinture ensuite (même ordre que le core).
     const scaled = (n: ReturnType<typeof num>): ReturnType<typeof num> => {
       const base = scaleAmount(n, scale);
-      return painted ? roundHalfUp(base.mul(PAINT.factor)) : base;
+      return painted ? roundHalfUp(base.mul(factor)) : base;
     };
     const badge = painted ? ` ${TEXTS.paintBadge}` : '';
     if (odds.doll > 0) {
@@ -918,8 +922,7 @@ export function createHud(
     shakeSignature = signature;
     let sub: string;
     if (shaking) sub = TEXTS.shakeBusy;
-    else if (result === 'sound') sub = TEXTS.shakeSound;
-    else if (result === 'silence') sub = TEXTS.shakeSilence;
+    else if (result !== null) sub = shakeBrief(result);
     else if (heart) sub = TEXTS.shakeHeart;
     else sub = `${TEXTS.shakeReady} (${frDecimal(SHAKE.seconds)} s)`;
     shakeButton.replaceChildren(
@@ -937,7 +940,10 @@ export function createHud(
     const free = freeGuardSlots(game);
     const can = canKeep(game);
     const aimed = targetPlaced(game);
-    const hint = aimed === null || aimed.emerging ? '' : keepHintText(aimed.slot);
+    const hint =
+      aimed === null || aimed.emerging
+        ? ''
+        : keepHintText(aimed.slot, owns(game, HURRIED_ORDERS_ID));
     const signature = `${free}|${guardSlots(game)}|${can ? 1 : 0}|${hint}`;
     if (signature === keepSignature) return;
     keepSignature = signature;
@@ -1318,6 +1324,7 @@ export function createHud(
         game.painted,
         matched !== null,
         game.pending !== null,
+        paintFactorOf(game),
       );
     }
     setVisible(label, shownSlot !== null);
@@ -1358,11 +1365,9 @@ export function createHud(
         ? ''
         : isShaking(game, aimed)
           ? TEXTS.shakeBusy
-          : aimed.shaken === 'sound'
-            ? TEXTS.shakeLabelSound
-            : aimed.shaken === 'silence'
-              ? TEXTS.shakeLabelSilence
-              : '';
+          : aimed.shaken === undefined
+            ? ''
+            : shakeLabel(aimed.shaken);
     if (shakeLine.textContent !== shakeText) shakeLine.textContent = shakeText;
     setVisible(shakeLine, shakeText !== '');
     // Poupées gardées : ce que dit chacune (RG1) et si elle convient à la commande (RG3).
@@ -1377,7 +1382,7 @@ export function createHud(
       guardInfoText[i] =
         held === undefined || i >= guardSlots(game)
           ? null
-          : `${fitting.has(held.id) ? `${TEXTS.iconFits} ` : ''}${keepHintText(held.slot)}`;
+          : `${fitting.has(held.id) ? `${TEXTS.iconFits} ` : ''}${keepHintText(held.slot, owns(game, HURRIED_ORDERS_ID))}`;
     });
     socle2Locked = !hasTwoHands(game);
     updateDeliver(game);

@@ -78,6 +78,22 @@ export const NOVELTIES: readonly string[] = TREE.filter((node) => node.nature !=
   (node) => node.id,
 );
 
+/**
+ * Les nœuds « façon de jouer » par groupe : un carrefour (C3a / C3b, A5a / A5b) ne fait qu'un seul groupe, puisqu'on n'achète
+ * qu'une des deux versions. Pour P2', le groupe est acheté dès que l'une des deux l'est.
+ */
+export const NOVELTY_GROUPS: readonly (readonly string[])[] = (() => {
+  const groups: string[][] = [];
+  for (const node of TREE.filter((n) => n.nature !== 'N')) {
+    const sibling = groups.find(
+      (g) => node.exclusiveWith !== undefined && g.includes(node.exclusiveWith),
+    );
+    if (sibling !== undefined) sibling.push(node.id);
+    else groups.push([node.id]);
+  }
+  return groups;
+})();
+
 const TICKS_MIN = TICKS_PER_SECOND * 60;
 
 export function median(values: number[]): number {
@@ -213,10 +229,11 @@ export function buyGaps(report: ProgressReport, withGrande = false): number[] {
   return gaps;
 }
 
-const seconds = (ticks: number): number => ticks / TICKS_PER_SECOND;
-const fmt = (x: number, digits = 1): string => (Number.isFinite(x) ? x.toFixed(digits) : '—');
-const pct = (x: number): string => `${fmt(x * 100, 1)} %`;
-const clock = (s: number): string =>
+export const seconds = (ticks: number): number => ticks / TICKS_PER_SECOND;
+export const fmt = (x: number, digits = 1): string =>
+  Number.isFinite(x) ? x.toFixed(digits) : '—';
+export const pct = (x: number): string => `${fmt(x * 100, 1)} %`;
+export const clock = (s: number): string =>
   Number.isFinite(s) ? `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}` : '—';
 
 /** Pièces `reel`les (celles que le joueur voit) ou `espere`es (la Grande lue compte son résultat espéré, §R3.2). */
@@ -390,9 +407,9 @@ export function checkProgressCriteria(
   const poseGaps = noveltyGaps(pose);
   const lentGaps = noveltyGaps(lent);
   const noveltyCell = (s: Series): string =>
-    NOVELTIES.map((id) => {
-      const values = s.reports.map((r) => seconds(buyTick(r, id) ?? Infinity));
-      return `${id} ${clock(median(values))}/${clock(worst(values))}`;
+    NOVELTY_GROUPS.map((group) => {
+      const values = s.reports.map((r) => seconds(groupTick(r, group) ?? Infinity));
+      return `${group.join('/')} ${clock(median(values))}/${clock(worst(values))}`;
     }).join(' · ');
   const sameNature = sameNatureInARow();
   const okP2 =
@@ -510,14 +527,20 @@ export function checkProgressCriteria(
  * la partie ne compte que s'il reste un tel nœud à acheter (une fois l'arbre fini, il n'y a plus de nouveauté à attendre).
  */
 export function noveltyGap(report: ProgressReport): number {
-  const bought = NOVELTIES.map((id) => buyTick(report, id))
+  const bought = NOVELTY_GROUPS.map((group) => groupTick(report, group))
     .filter((t): t is number => t !== null)
     .sort((a, b) => a - b);
-  const left = bought.length < NOVELTIES.length;
+  const left = bought.length < NOVELTY_GROUPS.length;
   const instants = [0, ...bought, ...(left ? [report.ticks] : [])];
   let gap = 0;
   for (let i = 1; i < instants.length; i++) gap = Math.max(gap, instants[i]! - instants[i - 1]!);
   return gap;
+}
+
+/** Tick où le groupe (un nœud, ou les deux versions d'un carrefour) a été acheté : le plus tôt de ses membres, null si aucun. */
+export function groupTick(report: ProgressReport, group: readonly string[]): number | null {
+  const ticks = group.map((id) => buyTick(report, id)).filter((t): t is number => t !== null);
+  return ticks.length === 0 ? null : Math.min(...ticks);
 }
 
 /** Part du temps où le choix existe (relevés Ch1 à 1 ou 0 ; ceux à 2 sont sans objet). */
@@ -534,7 +557,11 @@ export function choiceShare(report: ProgressReport): number {
 
 /** Contrôle statique de P2' : les nœuds « façon de jouer » dans l'ordre des prix ne répètent jamais une nature à la suite. */
 export function sameNatureInARow(): string[] {
-  const path = TREE.filter((node) => node.nature !== 'N').sort((a, b) => a.price - b.price);
+  // Un carrefour ne compte qu'une fois (la version a) : les deux versions ont le même prix et la même nature.
+  const path = TREE.filter(
+    (node) =>
+      node.nature !== 'N' && (node.exclusiveWith === undefined || node.id < node.exclusiveWith),
+  ).sort((a, b) => a.price - b.price);
   const bad: string[] = [];
   for (let i = 1; i < path.length; i++) {
     if (path[i]!.nature === path[i - 1]!.nature) bad.push(`${path[i - 1]!.id}, ${path[i]!.id}`);

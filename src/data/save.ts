@@ -1,7 +1,7 @@
 // Sauvegarde (règle d'or 9) : version courante, clés de stockage et table de migration depuis la boutique. Données pures.
 
-/** Version courante du format de sauvegarde. 1 = la boutique (étapes 1 à 7), 2 = l'arbre (étape 8). */
-export const SAVE_VERSION = 2;
+/** Version courante du format de sauvegarde. 1 = la boutique (étapes 1 à 7), 2 = l'arbre (étape 8), 3 = la vitrine, les malus, le collectionneur, les copeaux (étape 9). */
+export const SAVE_VERSION = 3;
 
 /** Clés du stockage (écriture sûre : on écrit d'abord `next`, on vérifie, on garde l'ancienne sauvegarde dans `prev`). */
 export const SAVE_KEYS = {

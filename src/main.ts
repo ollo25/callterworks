@@ -1,7 +1,8 @@
 // Point d'entrée : crée la partie, la scène et l'interface, puis lance la boucle
 // (logique à pas fixe, rendu limité par pacing).
 import { advance, createClock } from './core/clock.ts';
-import { createGame, perform, step, type Command } from './core/game.ts';
+import { createGame, owns, perform, step, type Command } from './core/game.ts';
+import { VITRINE_ID } from './data/tree.ts';
 import { FEEL_PARAMS, MAX_QUEUED_ACTIONS, SEED_PARAM } from './data/controls.ts';
 import { AUTOSAVE } from './data/save.ts';
 import { pickStyle } from './data/styles/index.ts';
@@ -99,7 +100,7 @@ const request = (action: Command): void => {
 };
 const hud = createHud(container, request, style);
 bindControls(window, request, hud.treeInput);
-const pollPad = createPadPoller(request, hud.treeInput);
+const pollPad = createPadPoller(request, hud.treeInput, () => owns(game, VITRINE_ID));
 
 // Souris : clic = sélectionner, double-clic = ouvrir, maintenir et déplacer = déplacer (src/input/gestures.ts).
 const canvas = kit.renderer.domElement;

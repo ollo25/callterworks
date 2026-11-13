@@ -11,8 +11,10 @@ export interface Order {
   readonly mult: number;
   /** Vrai : la chaîne doit être peinte pour livrer (commande dorée). */
   readonly painted: boolean;
-  /** Délai de départ, en poupées posées (déjà allongé par « Clients patients »). */
+  /** Délai de départ, en poupées posées (déjà allongé par « Clients patients », raccourci par « Clients pressés »). */
   readonly delay: number;
+  /** Vrai si la commande a été taillée sur une poupée gardée (RG2) ; absent sinon. */
+  readonly tailored?: true;
 }
 
 /** Une commande en cours : `remaining` = poupées qui peuvent encore la remplir (la poupée posée en ce moment comprise). */
@@ -28,6 +30,8 @@ export interface OrdersState {
   gap: number;
   /** Nombre de commandes déjà tirées : numéro de la prochaine. */
   count: number;
+  /** « Clients patients » (C3a) : la commande suivante, tirée dès que la précédente commence ; null sinon. */
+  next: Order | null;
   filled: number;
   left: number;
   /** Commandes remplies / parties, par identifiant de commande. */
@@ -35,7 +39,7 @@ export interface OrdersState {
 }
 
 export function createOrdersState(): OrdersState {
-  return { active: null, gap: 0, count: 0, filled: 0, left: 0, stats: {} };
+  return { active: null, gap: 0, count: 0, next: null, filled: 0, left: 0, stats: {} };
 }
 
 /** Choix pondéré dans une table (seuils cumulés, comme le tirage des notes). */
@@ -48,21 +52,32 @@ function pick(table: readonly OrderSpec[], u: number): OrderSpec {
   return table[table.length - 1]!;
 }
 
-/** Commande tirée d'une fiche de la table (délai de base, ou allongé par « Clients patients »). */
-export function orderOf(spec: OrderSpec, patient = false): Order {
+/** Commande tirée d'une fiche de la table (délai de base, allongé par « Clients patients », ou raccourci et mieux payé par « Clients pressés »). */
+export function orderOf(spec: OrderSpec, patient = false, hurried = false): Order {
   return {
     id: spec.id,
     layer: spec.layer,
     minNote: spec.minNote,
-    mult: spec.mult,
+    mult: orderMult(spec, hurried),
     painted: spec.painted,
-    delay: orderDelay(spec, patient),
+    delay: orderDelay(spec, patient, hurried),
   };
 }
 
-/** Délai d'une commande : celui de la fiche, ou × `patientFactor` arrondi au supérieur avec « Clients patients ». */
-export function orderDelay(spec: OrderSpec, patient: boolean): number {
+/**
+ * Délai d'une commande : celui de la fiche, × `patientFactor` arrondi au supérieur (patients), ou × `hurried.delayFactor`
+ * arrondi au supérieur, au moins `hurried.minDelay` (pressés).
+ */
+export function orderDelay(spec: OrderSpec, patient: boolean, hurried = false): number {
+  if (hurried) {
+    return Math.max(ORDERS.hurried.minDelay, Math.ceil(spec.delay * ORDERS.hurried.delayFactor));
+  }
   return patient ? Math.ceil(spec.delay * ORDERS.patientFactor) : spec.delay;
+}
+
+/** Multiplicateur d'une commande : celui de la fiche, × `hurried.multFactor` avec « Clients pressés » (arrondi au millième). */
+export function orderMult(spec: OrderSpec, hurried: boolean): number {
+  return hurried ? Math.round(spec.mult * ORDERS.hurried.multFactor * 1000) / 1000 : spec.mult;
 }
 
 /** Une poupée gardée au coin, telle que le tirage la voit (couche, note, peinte). Jamais une Grande. */
@@ -91,34 +106,38 @@ function specFilledBy(
 export function drawOrder(
   seed: number,
   number: number,
-  options: { golden: boolean; patient: boolean; kept?: readonly KeptDoll[] },
+  options: { golden: boolean; patient: boolean; hurried?: boolean; kept?: readonly KeptDoll[] },
 ): Order {
+  const hurried = options.hurried === true;
   const rng = createRng(deriveSeed((seed ^ ORDERS.seedSalt) >>> 0, number));
   const kind = rng.next();
   const which = rng.next();
   const tailor = rng.next();
   const golden = options.golden && kind < ORDERS.goldenShare;
-  if (golden) return orderOf(pick(ORDERS.golden, which), options.patient);
+  if (golden) return orderOf(pick(ORDERS.golden, which), options.patient, hurried);
   if (tailor < ORDERS.keptShare) {
     const wanted = ORDERS.table.filter((spec) =>
       (options.kept ?? []).some((d) => specFilledBy(spec, d, d.painted)),
     );
     if (wanted.length > 0) {
       const total = wanted.reduce((sum, spec) => sum + spec.weight, 0);
-      return orderOf(pick(wanted, which * total), options.patient);
+      return { ...orderOf(pick(wanted, which * total), options.patient, hurried), tailored: true };
     }
   }
-  return orderOf(pick(ORDERS.table, which), options.patient);
+  return orderOf(pick(ORDERS.table, which), options.patient, hurried);
 }
 
 /**
  * Ce qu'un client paierait pour cette poupée (RG1) : le plus grand multiplicateur parmi les commandes de la table normale
  * qu'elle remplit, ou `null` si aucune n'en veut. La peinture ne compte pas ici : seules les commandes dorées l'exigent.
  */
-export function demandOf(doll: { readonly layer: number; readonly note: number }): number | null {
+export function demandOf(
+  doll: { readonly layer: number; readonly note: number },
+  hurried = false,
+): number | null {
   let best: number | null = null;
   for (const spec of ORDERS.table) {
-    if (specFilledBy(spec, doll, false)) best = Math.max(best ?? 0, spec.mult);
+    if (specFilledBy(spec, doll, false)) best = Math.max(best ?? 0, orderMult(spec, hurried));
   }
   return best;
 }

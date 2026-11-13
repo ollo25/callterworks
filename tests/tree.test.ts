@@ -32,7 +32,9 @@ import {
   GUARD_ID,
   LOUPE_ID,
   LOUPE_SACK_ID,
+  emptyEvents,
   nodeById,
+  OBJECTIVE_EVENTS,
   ORDERS_ID,
   PAINT_ID,
   SECOND_GUARD_ID,
@@ -47,14 +49,18 @@ import {
 import { putAtSocle } from './helpers.ts';
 
 /** Les événements que le core sait compter pour un objectif : ni le temps, ni les poupées posées. */
-const ALLOWED_EVENTS: readonly ObjectiveEvent[] = ['peek', 'deliver'];
+const ALLOWED_EVENTS: readonly ObjectiveEvent[] = OBJECTIVE_EVENTS;
 /** Mots qui trahissent une condition d'attente (temps, poupées posées) dans un nœud. */
 const FORBIDDEN_KEYS = /unlock|second|seconds|time|temps|dolls|poup[ée]es?Pos|tick|minute/i;
 
 const node = (id: string): TreeNode => nodeById(id)!;
 
-function view(money: number, purchased: string[] = [], events = { peek: 0, deliver: 0 }): TreeView {
-  return { money: num(money), purchased, events };
+function view(
+  money: number,
+  purchased: string[] = [],
+  events: Partial<Record<ObjectiveEvent, number>> = {},
+): TreeView {
+  return { money: num(money), purchased, events: { ...emptyEvents(), ...events } };
 }
 
 describe('données de l’arbre', () => {
@@ -97,7 +103,27 @@ describe('données de l’arbre', () => {
       expect(n.effect.length).toBeGreaterThan(0);
     }
     expect(TREE.map((n) => n.id).sort()).toEqual(
-      ['A1', 'A2', 'A3', 'C1', 'C2', 'M1', 'M2', 'M3', 'R1', 'R2', 'R3'].sort(),
+      [
+        'A1',
+        'A2',
+        'A3',
+        'A4',
+        'A5a',
+        'A5b',
+        'C1',
+        'C2',
+        'C3a',
+        'C3b',
+        'C4',
+        'M1',
+        'M2',
+        'M3',
+        'R1',
+        'R2',
+        'R3',
+        'R4',
+        'V1',
+      ].sort(),
     );
   });
 
@@ -114,7 +140,7 @@ describe('données de l’arbre', () => {
     expect(node(GRANDE_ID).farGoal).toBe(true);
   });
 
-  it('carrefours : la relation est symétrique (aucun dans ces 11 nœuds)', () => {
+  it('carrefours : la relation est symétrique (C3a / C3b et A5a / A5b)', () => {
     for (const n of TREE) {
       if (n.exclusiveWith !== undefined) {
         expect(nodeById(n.exclusiveWith)?.exclusiveWith).toBe(n.id);
@@ -261,9 +287,12 @@ describe('carrefours (structure ; les nœuds C3 et A5 arrivent à l’étape 9)'
 });
 
 describe('visibilité (fiche §3)', () => {
-  it('au départ : les fils de la racine, leurs enfants, et l’objectif lointain A3 sont montrés en entier', () => {
+  it('au départ : les fils de la racine, leurs enfants, et l’objectif lointain A3 sont montrés en entier ; leurs petits-enfants en silhouette', () => {
     const v = view(0);
-    for (const n of TREE) expect(nodeVisibility(v, n), n.id).toBe('full');
+    const silhouettes = ['R4', 'A4', 'A5a', 'A5b', 'C4'];
+    for (const n of TREE) {
+      expect(nodeVisibility(v, n), n.id).toBe(silhouettes.includes(n.id) ? 'silhouette' : 'full');
+    }
   });
 
   it('chaîne de trois nœuds : le petit-enfant d’un nœud proposé est en silhouette, plus loin il est caché', () => {
