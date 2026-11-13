@@ -146,3 +146,7 @@
 
 ## Commit
 - 77947da (8a), 44e8010 (8b), cf82189 (progress).
+- 49c4f1a (critique 1), 0b5c046 (critiques 2 et 3).
+
+## Fin
+- 2026-11-13 vers 15:50 (heure de Paris). Quota à la fin : 5 h = 1 % (nouvelle fenêtre), 7 j = 48 %. 507 tests, sim complet sans échec.
