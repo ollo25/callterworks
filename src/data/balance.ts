@@ -190,6 +190,13 @@ export const PLAYER_PROFILES = {
   lent: { decisionSeconds: 1.5, rushes: false },
   presse: { decisionSeconds: 0.8, rushes: true },
   reflechie: { decisionMinSeconds: 0.8, decisionMaxSeconds: 1.5, rushes: false },
+  /**
+   * Joueur humain mesuré (joueur-critique, étape 8, 2026-11-12) : décide en 0,9 à 2 s mais gagne 362 pièces par minute sur 12 min,
+   * contre 632 pour `pose` : gestes (souris, double-clic, déplacement), regards, hésitations s'ajoutent au temps de décision.
+   * 2,5 s reproduit 373 pièces par minute sur 12 min et ses achats (R1 0:24, C1 1:37, A1 5:50, M3 10:19 ; mesurés 0:22, 1:39, 4:59, 9:11)
+   * avec l'arbre d'avant le réglage de A3 (A3 1 500). Le sim ne simule pas les gestes un à un : ce temps les résume.
+   */
+  humain: { decisionSeconds: 2.5, rushes: false },
   marteleur: { pressSeconds: 0.15, forced: 'ouvrir' },
 } as const satisfies Record<string, PlayerProfile>;
 
@@ -237,6 +244,8 @@ export const PROGRESS_CRITERIA = {
   m1SliceMinutes: 5,
   /** P3a : plus longue attente continue socle vide ≤ intervalle du tapis + cette marge (s). */
   idleMarginSeconds: 0.6,
+  /** H1 : le joueur `humain` (2,5 s par décision, 362 pièces par minute mesurées) achète la Grande avant cette minute (médiane des graines). */
+  humainGrandeMinutes: 10,
   /** P3b : plus long écart entre deux achats (s) : pose (médiane), lent (pire graine). */
   buyGapPoseSeconds: 150,
   buyGapLentSeconds: 210,

@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { createGame, step, type Slot } from '../src/core/game.ts';
 import { num } from '../src/core/numbers.ts';
-import { NOTES, PROGRESS_CRITERIA, SIM_PROGRESS } from '../src/data/balance.ts';
+import { NOTES, PLAYER_PROFILES, PROGRESS_CRITERIA, SIM_PROGRESS } from '../src/data/balance.ts';
 import {
   GUARD_ID,
   LOUPE_ID,
@@ -15,6 +15,7 @@ import {
 import { INPUT } from '../src/data/feel.ts';
 import { pickNode, runProgress, wantsShake, type ToolContext } from '../src/sim/progress.ts';
 import {
+  checkHumain,
   checkProgressCriteria,
   checkShake,
   checkTwoHands,
@@ -258,5 +259,46 @@ describe('suite complète restreinte (option --only)', () => {
     expect(ids).toEqual(expect.arrayContaining(['P1', "P2'", 'Ch1', 'P3', 'A1', 'S1', 'G1']));
     expect(ids.some((id) => id.startsWith('M1'))).toBe(false);
     for (const gone of ['P5', 'P6', 'P8', 'G2']) expect(ids).not.toContain(gone);
+  }, 120000);
+});
+
+describe('joueur humain mesuré (critère H1)', () => {
+  it('le profil humain décide plus lentement que lent ; H1 : la Grande avant la limite, médiane des graines', () => {
+    expect(PLAYER_PROFILES.humain.decisionSeconds).toBeGreaterThan(
+      PLAYER_PROFILES.lent.decisionSeconds,
+    );
+    const suite = runSuite(SEED, ['humain']);
+    const humain = suite['humain']!;
+    expect(humain.profile).toBe('humain');
+    const result = checkHumain(humain);
+    expect(result.id).toBe('H1');
+    expect(result.ok).toBe(true);
+    // Le même joueur dont l'achat de la Grande arrive trop tard : ÉCHEC.
+    const late = {
+      ...humain,
+      reports: humain.reports.map((r) => ({
+        ...r,
+        buys: r.buys.map((b) =>
+          b.id === 'A3'
+            ? { ...b, tick: ticksFor(PROGRESS_CRITERIA.humainGrandeMinutes * 60 + 1) }
+            : b,
+        ),
+      })),
+    };
+    expect(checkHumain(late).ok).toBe(false);
+    // Avec la série présente, checkProgressCriteria la rapporte.
+    expect(
+      checkProgressCriteria({
+        ...suite,
+        ...runSuite(SEED, [
+          'pose',
+          'lent',
+          'presse',
+          'marteleur',
+          'marteleur sans deux mains',
+          'marteleur déplace',
+        ]),
+      }).map((c) => c.id),
+    ).toContain('H1');
   }, 120000);
 });

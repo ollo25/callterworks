@@ -78,9 +78,11 @@ export interface TreeNode {
  * R2 réunit deux anciens articles (recharge, grande loupe). A3 coûte le prix de la première Grande.
  * Étape 8a, équilibreur : A3 2 500 → 1 500 (G1 ne dépend pas du prix : l’échelle de la Grande suit son prix) et M2 2 700 → 1 500, pour P3 (b) ;
  * le revenu mesuré (≈ 700 par minute à 11:00 pour `pose`) met 2 500 à 3:12, pas 5 minutes.
+ * Étape 8 (critique du joueur-critique), équilibreur : A3 1 500 → 650, juste sous R3 (700) pour que « le moins cher d'abord » l'achète avant
+ * R3, M3 et A2 : le joueur `humain` (2,5 s par décision, 362 pièces par minute mesurées) l'achète à 8:00 (16:04 avant), critère H1.
  */
 export const GRANDE = {
-  firstPrice: 1500,
+  firstPrice: 650,
   priceGrowth: 2,
   outerNote: 3,
   innerDivisor: 26,

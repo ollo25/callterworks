@@ -109,5 +109,18 @@
 - Arrêt quota : 5 h = 91 %, 7 j = 36 % (lu le 2026-11-12 vers 15:57, heure de Paris) ; remise à zéro à 19:00. 8a (77947da) et 8b (44e8010) commitées ; critère du testeur entièrement OK.
 - Prochaine action : traiter les 3 problèmes du joueur-critique (≤ 3 allers-retours) : (1) equilibreur : profil réfléchi lent à décider (0,9 à 2 s) dans le sim, A3 avant 10:00 pour lui ; developpeur : la carte de la Grande affiche sa condition (`shopSoon` dans texts.ts). (2) concepteur puis developpeur : signaler une poupée gardée utile à une commande (ou la marquer inutile), sinon reporter à l'étape 9 (vitrine, collectionneur) avec raison. (3) concepteur : avec M3, la chaîne ouverte glisse-t-elle seule sur le feutre ? Puis commit et étape 9.
 
+## Reprise (2026-11-13 14:27, heure de Paris)
+- Quota : 5 h = null (non renseigné), 7 j = 36 %. Traitement des 3 problèmes du joueur-critique : equilibreur (problème 1) et concepteur (problèmes 2 et 3) en parallèle, fichiers séparés.
+
+## Équilibreur : problème 1 du joueur-critique (2026-11-13)
+- Le sim avait déjà un temps de décision par profil (`PLAYER_PROFILES`, src/data/balance.ts : pose 0,8 s, lent 1,5 s). Aucun profil ne rendait 362 pièces par minute : `lent` donne 482 sur 12 min. Balayage de `decisionSeconds` (20 graines, optimale+, 12 min, ancien arbre) : 0,8 → 632 ; 1,5 → 482 ; 2 → 441 ; **2,5 → 373** ; 3 → 301 ; 4 → 221. Profil `humain` = 2,5 s (achats médiane R1 0:24, C1 1:37, R2 2:27, M1 3:41, A1 5:50, R3 8:09, M3 10:19, A2 12:05 ; A3 16:04).
+- Code minimal dans src/sim : série `humain` dans `runSuite`, critère **H1** (`checkHumain` : A3 avant `PROGRESS_CRITERIA.humainGrandeMinutes` = 10 min, médiane ; imprime revenu, écart max et achats), 3 tests Vitest.
+- A3 (prix de la 1re Grande, `GRANDE.firstPrice`) 1 500 → 650. Balayage pour `humain` (A3 médiane) : 1 500 → 16:04 ; 800 → 10:12 ; 750, 700 → 10:12 ; 650 → 7:59 ; 600 → 7:48 ; 500 → 7:14. Seuil net à 700 (prix de R3 : en dessous, A3 passe avant R3). Valeurs finales pour les profils (médiane / pire graine) : humain 7:54 / 11:45 ; pose 4:32 / 6:29 (10:51 / 13:08) ; lent 5:48 / 8:29 (12:48 / 15:29).
+- Mesures finales `humain` : 387 pièces par minute sur 12 min (373 avant, la Grande rapporte), plus grand écart entre achats médiane 2:49, pire graine 3:38, socle vide 0,0 s (plus longue attente sans choix : aucune attente de plus de 3:38 sans achat possible ; Ch1 posé 97,6 %).
+- **Contrôle R3 échouait** (n = 693, moyenne 236, limite 169) pour tout prix testé de 600 à 675. Cause : les profils jouent les mêmes graines, leurs Grandes sont presque les mêmes (n gonflé). Vérifié : même avec 1 500, 3 graines de base sur 5 échouent ; `humain` sur 10 graines de base × 20 : moyenne 134,5, erreur-type 158, z = 0,85. Correction dans `checkExpectedBias` (src/sim) : la série M1 réfléchie (100 graines) seule quand elle est présente ; passe sur les 5 graines de base. Test ajouté.
+- Robustesse sur d'autres graines de base : 99991 tout OK ; 777000 P3b lent 3:30 (échec) et 31415926 P1 pire 52 s lent 66,8 s (échec) : les deux échouent déjà avec A3 à 1 500 (777000 : posé 2:34, lent 3:22), non causés par ce réglage. Marteleur : paie A3 à 10,8 min (6,0 pour pose) ; test « le marteleur n'a jamais de Grande » réécrit.
+- Problème 1, partie carte : `TEXTS.shopSoon` supprimé ; `grandeLockText(game)` (src/ui/treeModel.ts) : « Après : Peinture dorée » (parents de A3 non possédés) ou « Après : la Grande en cours » (2e Grande) ; la carte du HUD l'affiche. 1 test.
+- `npm test` 478 tests OK ; `npm run lint`, `tsc --noEmit`, `prettier --check` OK ; `npm run sim` complet : aucun ÉCHEC.
+
 ## Commit
 - 77947da (8a), 44e8010 (8b), cf82189 (progress).

@@ -8,6 +8,7 @@ import { KEYS } from '../data/controls.ts';
 import { TEXTS } from '../data/texts.ts';
 import {
   FAR_GOALS,
+  GRANDE_ID,
   nodeById,
   PLANNED_NAMES,
   TREE,
@@ -146,6 +147,22 @@ function silhouetteCard(node: TreeNode, nested: boolean): CardModel {
     nested,
     path: null,
   };
+}
+
+/**
+ * Condition de la carte verrouillée de la Grande du HUD : « Après : Peinture dorée » pour la 1re (les parents de A3 pas encore
+ * possédés), « Après : la Grande en cours » pour les suivantes (offertes à la fin de la précédente).
+ */
+export function grandeLockText(game: Game): string {
+  const node = nodeById(GRANDE_ID);
+  const missing =
+    game.grande.bought === 0 && node !== undefined
+      ? node.parents
+          .filter((id) => !game.purchased.includes(id))
+          .map((id) => nodeById(id)?.name ?? id)
+      : [];
+  const names = missing.length > 0 ? missing.join(', ') : TEXTS.grandeAfterCurrent;
+  return `${TEXTS.nodeAfter} ${names}`;
 }
 
 /** Le chemin vers un objectif lointain : les nœuds à avoir avant lui, séparés par des points (le contour de la carte est pointillé aussi). */

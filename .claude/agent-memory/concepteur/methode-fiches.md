@@ -27,4 +27,6 @@ metadata:
 - Pas de Bash dans cet agent : calculs à la main, toujours marqués « calcul à la main, non simulé » ; minutes visées marquées « estimation de conception ».
 - Critères numérotés et chiffrés, marqués [RÉGLAGE] ou [CODE], avec un ordre de priorité pour l'equilibreur ; pour chaque critère existant : garder / réécrire / supprimer + raison.
 - Recherche de référence (Scritchy Scratchy) : page Steam + presse + guides de fans marqués non officiels ; pas de vidéo possible : le dire et lister ce qui reste non vérifié.
+- Critère sim vert mais critique « invisible » : lire la politique simulée (étape 8 : le sim payait 0,4 s un déplacement que l'humain ne fait jamais) ; la règle doit marcher sans geste caché, puis retirer ce geste du sim.
+- Une option sans usage visible (garder) : vérifier dans les données qu'un débouché existe (aucune commande en couche 1), l'afficher AVANT le choix, et tirer une part du contenu sur ce que le joueur a gardé ; deux chaînes en parallèle : étiquette figée jusqu'à l'action du joueur.
 - Transmettre aux étapes suivantes les contraintes découvertes sans écrire leurs fiches ; tout ce qui touche concept.md (Fondations) va dans une section « Touche aux Fondations », jamais dans concept.md.

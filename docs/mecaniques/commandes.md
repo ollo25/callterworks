@@ -9,6 +9,9 @@ Règle inchangée. Les colonnes « Livrer contre ne pas livrer » de §2.1 et §
 - **C1** attendu : o1 Belle, o4 Belle (2 cases) ; **C2** : les mêmes. Les autres commandes paient nettement plus que la vente : elles restent des objectifs visibles.
 - Plage permise à l'équilibreur : multiplicateurs dans [1,3 ; 2,5], C1 et C2 tenus.
 
+## Révision 2 (2026-11-13) — commandes et poupées gardées
+Voir arbre-de-competences.md, « Révision étape 8 », RG : une part `ORDERS.keptShare` (0,34 [RÉGLAGE]) des commandes non dorées est tirée parmi les entrées remplies par une poupée gardée ; touche C « Livrer » (poupée visée ou gardée, la plus chère) ; signal « ✓ ta poupée gardée convient » sur la carte. Table, multiplicateurs, délais et §2 inchangés.
+
 ## 1. Résumé
 - **Phrase du joueur** : « Un client veut une Belle ou mieux de couche 3, il paie le double. J'ai une Belle de couche 3 : d'habitude je l'ouvre… là je la livre. Et pour l'atteindre, j'ouvre même ma Superbe de couche 2. »
 - **Type** : Contrainte (palier 2, commandes dorées : Combinaison avec la peinture).

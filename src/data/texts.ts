@@ -117,8 +117,8 @@ export const TEXTS = {
   shopBuy: 'Acheter',
   shopMissing: 'encore',
   shopBought: 'Acheté',
-  /** Carte verrouillée (progression-15-min §R2.2) : le mot et la barre d'avancement (jamais la couleur seule). */
-  shopSoon: 'arrive bientôt',
+  /** Carte verrouillée de la Grande : la condition écrite (« Après : Peinture dorée »), jamais « arrive bientôt ». Pour la suivante : tant que la précédente n'est pas finie. */
+  grandeAfterCurrent: 'la Grande en cours',
   // La Grande (fiche la-grande.md §3) : carte « Objectif », étiquette, bulle du 1er achat.
   grandeName: 'La Grande',
   keyGrande: 'G',

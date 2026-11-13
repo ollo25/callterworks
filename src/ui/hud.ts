@@ -87,6 +87,7 @@ import { deliveryGrade } from '../render/openingFx.ts';
 import type { TreeInput } from '../input/gamepad.ts';
 import { createQuipPicker, isHeart } from './quips.ts';
 import { createTreePanel } from './treePanel.ts';
+import { grandeLockText } from './treeModel.ts';
 
 /** Un point d'écran (coordonnées normalisées −1 à 1) avec la note de la poupée qui y est. */
 export interface ArrivalLabel {
@@ -755,15 +756,15 @@ export function createHud(
   }
 
   /**
-   * Carte verrouillée : l'objectif écrit (ou « arrive bientôt ») et une barre remplie à `percent` % (contour pointillé,
+   * Carte verrouillée : la condition écrite (« Après : Peinture dorée ») et une barre remplie à `percent` % (contour pointillé,
    * jamais la couleur seule).
    */
-  function lockedLines(percent: number, goalText = ''): HTMLElement[] {
+  function lockedLines(percent: number, goalText: string): HTMLElement[] {
     const bar = el('span', 'lock-bar');
     const fillBar = el('span', 'lock-fill');
     fillBar.style.width = `${percent}%`;
     bar.append(fillBar);
-    return [el('span', 'price', goalText === '' ? TEXTS.shopSoon : goalText), bar];
+    return [el('span', 'price', goalText), bar];
   }
 
   /** Carte « Objectif » : la Grande offerte. Même trois états que la boutique (verrouillée, trop chère, achetable). */
@@ -777,7 +778,7 @@ export function createHud(
     grandeSignature = signature;
     const times = Math.round(offer.scale.toNumber());
     const bottom = !offer.unlocked
-      ? lockedLines(progress)
+      ? lockedLines(progress, grandeLockText(game))
       : [
           el(
             'span',

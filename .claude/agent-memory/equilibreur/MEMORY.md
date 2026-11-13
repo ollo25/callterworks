@@ -31,3 +31,8 @@
 - Baisser A3 seul fait empirer le lent (M2 devient le plus long écart après la Grande) : baisser les deux. Le lent pire graine reste fragile sur d'autres graines de base (3:22 à 3:38, écart M3 sur une graine pauvre).
 - Outil : scripts scratch dans $TEMP/eq (setp.mjs patche les prix par id depuis une copie .orig ; rob.ts sur 4 graines). ERREUR : sed "s/price: X/.../" de restauration a écrasé un autre nœud au même prix : toujours patcher par id depuis la copie.
 - Node sous Git bash : imports absolus = file:///C:/... ; les \s \d d'un heredoc sont mangés : utiliser [^] et [0-9].
+
+## Etape 8 humain (2026-11-13)
+- Profil mesuré par le joueur-critique : calibrer decisionSeconds par balayage (prof.ts : mute PLAYER_PROFILES.x à l'exécution). 2,5 s = 373/min = humain réel (362). A3 avant R3 exige prix < 700 (ordre « moins cher d'abord »).
+- Contrôle R3 (biais) : profils = mêmes graines => n gonflé, faux échecs ; tester sur plusieurs graines de base avant d'accuser un réglage. Corrigé : série M1 seule.
+- Un bug de sed (restauration) évité : patcher depuis copie .orig (setp.mjs) ; `cp tree.ts.new` pour restaurer l'état final.

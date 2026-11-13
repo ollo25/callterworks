@@ -2,10 +2,12 @@
 // commandes clavier et manette du panneau, Secouer et Garder à la souris. Rien ici ne touche au DOM.
 import { describe, expect, it } from 'vitest';
 import {
+  buyGrande,
   canKeep,
   canShake,
   createGame,
   freeGuardSlots,
+  grandeOffer,
   keep,
   perform,
   targetPlaced,
@@ -25,6 +27,7 @@ import {
   buildTreeModel,
   countAvailable,
   focusColumns,
+  grandeLockText,
   moveCursor,
   type CardModel,
   type TreeModel,
@@ -368,5 +371,19 @@ describe('Secouer et Garder à la souris', () => {
       SOCLE.z,
     );
     expect(canKeep(viaButton)).toBe(false);
+  });
+});
+
+describe('carte verrouillée de la Grande (HUD) : la condition, jamais « arrive bientôt »', () => {
+  it('avant la Peinture : « Après : Peinture dorée » ; la 2e Grande : « Après : la Grande en cours »', () => {
+    const game = createGame(1);
+    expect(grandeOffer(game).unlocked).toBe(false);
+    expect(grandeLockText(game)).toBe(`${TEXTS.nodeAfter} Peinture dorée`);
+    const rich = createGame(1, { owned: ['A1'] });
+    rich.money = num(1e9);
+    expect(buyGrande(rich)).toBe(true);
+    expect(grandeOffer(rich).unlocked).toBe(false);
+    expect(grandeLockText(rich)).toBe(`${TEXTS.nodeAfter} ${TEXTS.grandeAfterCurrent}`);
+    expect('shopSoon' in TEXTS).toBe(false);
   });
 });

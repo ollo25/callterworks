@@ -512,9 +512,10 @@ describe('arbre et Grande dans le simulateur (arbre-de-competences.md §10, la-g
     expect(first.length).toBe(1);
     expect(first.length + later.length).toBe(pose.grandeBought);
     expect(pose.grandeSold + pose.grandeOpened).toBeGreaterThan(0);
-    // Le marteleur n'a jamais de quoi payer A3 avant la fin : pas de Grande.
+    // Le marteleur gagne bien moins : il paie A3 (prix bas depuis l'étape 8) bien après le joueur posé.
     const hammer = runProgress({ seed: SEED, profile: 'marteleur', policy: 'ouvrir' });
-    expect(hammer.grandeBought).toBe(0);
+    const hammerFirst = hammer.buys.find((b) => b.id === GRANDE_ID)?.tick ?? Infinity;
+    expect(hammerFirst).toBeGreaterThan(first[0]!.tick);
     // Sans A3 : même partie, mais aucune Grande.
     const without = runProgress({
       seed: SEED,
@@ -748,5 +749,22 @@ describe('contrôle de biais des pièces espérées (progression-15-min §R3.4)'
 
   it('ÉCHEC : une seule Grande finie ne permet pas de conclure', () => {
     expect(checkExpectedBias(suiteOf([grande(0)])).ok).toBe(false);
+  });
+
+  it('avec la série de 100 graines de M1, elle seule compte (les profils rejouent les mêmes graines : pas indépendants)', () => {
+    const biased = [10, 11, 9, 10, 12, 8, 10, 10].map((d) => grande(d));
+    const fair = [10, -10, 20, -20, 5, -5, 15, -15].map((d) => grande(d));
+    const suite = {
+      pose: { label: 'pose', profile: 'pose', policy: 'optimale+', reports: [{ grandes: biased }] },
+      'M1 réfléchie': {
+        label: 'M1 réfléchie',
+        profile: 'reflechie',
+        policy: 'optimale+',
+        reports: [{ grandes: fair }],
+      },
+    } as unknown as Suite;
+    const result = checkExpectedBias(suite);
+    expect(result.ok).toBe(true);
+    expect(result.detail).toContain('n = 8 Grandes finies');
   });
 });

@@ -129,6 +129,7 @@ export function runSuite(seed: number = SIM.seed, only?: readonly string[]): Sui
     make('pose', 'pose', 'optimale+'),
     make('lent', 'lent', 'optimale+'),
     make('presse', 'presse', 'optimale+'),
+    make('humain', 'humain', 'optimale+'),
     make('marteleur', 'marteleur', 'ouvrir'),
     make(A1_BASE, 'marteleur', 'ouvrir', noHands),
     make(A1_MOVED, 'marteleur', 'ouvrir', { ...noHands, moveAll: true }),
@@ -300,6 +301,28 @@ export function checkM2(reports: Record<string, RunReport>): ProgressCriterion {
   };
 }
 
+/**
+ * H1 (étape 8, joueur-critique) : le profil `humain` (décide en 2,5 s, 362 pièces par minute mesurées sur 12 min) achète la
+ * Grande (A3, la 1re) avant `humainGrandeMinutes`, médiane des graines. Imprime son revenu et ses achats pour information.
+ */
+export function checkHumain(series: Series): ProgressCriterion {
+  const P = PROGRESS_CRITERIA;
+  const grandeAt = series.reports.map((r) => seconds(buyTick(r, GRANDE_BUY_ID) ?? Infinity));
+  const limit = P.humainGrandeMinutes * 60;
+  const perMinute = median(series.reports.map((r) => earnedBetween(r, 0, 12 * TICKS_MIN) / 12));
+  const gaps = series.reports.map((r) => seconds(worst(buyGaps(r))));
+  const buys = ['R1', 'C1', 'R2', 'M1', 'A1', 'A3', 'R3', 'M3', 'A2'].map((id) => {
+    const values = series.reports.map((r) => seconds(buyTick(r, id) ?? Infinity));
+    return `${id} ${clock(median(values))}`;
+  });
+  return {
+    id: 'H1',
+    title: `Joueur humain (${frDecimal(PLAYER_PROFILES.humain.decisionSeconds)} s par décision) : la Grande achetée avant ${P.humainGrandeMinutes}:00 (médiane des graines)`,
+    ok: median(grandeAt) < limit,
+    detail: `A3 médiane ${clock(median(grandeAt))}, pire ${clock(worst(grandeAt))} ; ${fmt(perMinute, 0)} pièces par minute sur 12 min ; plus grand écart entre achats : médiane ${clock(median(gaps))}, pire ${clock(worst(gaps))} ; achats médiane : ${buys.join(' · ')}`,
+  };
+}
+
 export function checkProgressCriteria(
   suite: Suite,
   variants?: PaintVariants,
@@ -378,6 +401,10 @@ export function checkProgressCriteria(
     ok: okA && okB,
     detail: `(a) ${longest.map((l) => `${l.label} ${fmt(l.seconds)} s`).join(', ')} ${okA ? 'OK' : 'ÉCHEC'} ; (b) posé ${clock(poseGap)}, lent ${clock(lentGap)} ${okB ? 'OK' : 'ÉCHEC'}`,
   });
+
+  // H1 : le joueur humain mesuré achète la Grande avant 10:00 (médiane).
+  const humain = suite['humain'];
+  if (humain !== undefined) out.push(checkHumain(humain));
 
   // A0 et A1 : règle d'arrivée (fiche arbre-de-competences.md §2.4), voir `arrivalLines` et `checkA1`.
   out.push(checkA1(suite));
@@ -533,9 +560,12 @@ function allGrandes(suite: Suite): GrandeRecord[] {
  * de (réel − espéré) doit être nulle à 2 erreurs-types près, sinon la mesure est biaisée (retour aux pièces réelles).
  */
 export function checkExpectedBias(suite: Suite): ProgressCriterion {
-  const diffs = allGrandes(suite)
-    .filter((g) => g.finished)
-    .map((g) => g.real.sub(g.expected).toNumber());
+  // Les profils jouent les MÊMES graines : leurs Grandes se ressemblent et ne sont pas des échantillons indépendants (n gonflé,
+  // limite trop serrée : 3 graines de base sur 5 échouaient déjà avant l'étape 8). Quand la série de 100 graines de M1 est là, elle seule compte.
+  const independent = suite[M1_REFLECHIE];
+  const grandes =
+    independent === undefined ? allGrandes(suite) : independent.reports.flatMap((r) => r.grandes);
+  const diffs = grandes.filter((g) => g.finished).map((g) => g.real.sub(g.expected).toNumber());
   const n = diffs.length;
   const mean = diffs.reduce((a, b) => a + b, 0) / n;
   const std = Math.sqrt(diffs.reduce((a, b) => a + (b - mean) ** 2, 0) / Math.max(1, n - 1));

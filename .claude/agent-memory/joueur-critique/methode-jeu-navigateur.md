@@ -16,3 +16,5 @@ metadata:
 - 2026-11-08 passe 2 : script %TEMP%/crit05b/play.mjs (lecteur posé, boucle Node 100 ms, DUR en variable d env) ; essai de 25 s avant les 15 min.
 - Erreur : rm dans un dossier apres cd refuse (garde-fou). Correction : nouveau sous-dossier, jamais de rm. Port 5199 deja pris : port libre a soi (5231), taskkill de son PID seulement.
 - Erreur : sleep long bloque ; attendre par Bash run_in_background + until grep DONE.
+- 2026-11-12 etape 8 : script scratchpad crit08/play2.mjs (arbre par clic souris sur .tree-card, gestes S R P, Deux mains = Entree + fleches + Entree). Pas d outil Write : ecrire par cat >> en morceaux sans apostrophes.
+- Erreur : locator hasText "Peinture doree" visait la carte Commandes dorees ("Apres : Peinture doree"), 37 achats rates, partie 1 perdue apres 6 min. Correction : chercher le texte exact d une feuille du DOM puis page.mouse.click au centre.

@@ -160,7 +160,9 @@ if (wantBase) {
 // Mode progression : durée et graines de SIM_PROGRESS, profils de joueur, arbre (fiche arbre-de-competences.md §10).
 const wantProgress =
   only === null ||
-  ['m1', 'm2', 'p1', 'p2', 'ch', 'p3', 'a0', 'a1', 'd', 's1', 'g1', 'contr', 'p7'].some(wanted);
+  ['m1', 'm2', 'p1', 'p2', 'ch', 'p3', 'a0', 'a1', 'h1', 'd', 's1', 'g1', 'contr', 'p7'].some(
+    wanted,
+  );
 if (wantProgress) {
   console.log('');
   console.log(
@@ -172,6 +174,7 @@ if (wantProgress) {
     'pose',
     'lent',
     'presse',
+    'humain',
     'marteleur',
     'marteleur sans deux mains',
     'marteleur déplace',
