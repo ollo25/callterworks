@@ -18,6 +18,7 @@ import {
   m1Lines,
   runPaintVariants,
   runSuite,
+  runKeep,
   runTwoHands,
   seriesLines,
 } from './progressCriteria.ts';
@@ -160,9 +161,24 @@ if (wantBase) {
 // Mode progression : durée et graines de SIM_PROGRESS, profils de joueur, arbre (fiche arbre-de-competences.md §10).
 const wantProgress =
   only === null ||
-  ['m1', 'm2', 'p1', 'p2', 'ch', 'p3', 'a0', 'a1', 'h1', 'd', 's1', 'g1', 'contr', 'p7'].some(
-    wanted,
-  );
+  [
+    'm1',
+    'm2',
+    'p1',
+    'p2',
+    'ch',
+    'p3',
+    'a0',
+    'a1',
+    'h1',
+    'd',
+    'k1',
+    'k2',
+    's1',
+    'g1',
+    'contr',
+    'p7',
+  ].some(wanted);
 if (wantProgress) {
   console.log('');
   console.log(
@@ -184,6 +200,7 @@ if (wantProgress) {
   const suite = runSuite(options.seed, labels);
   const variants = wanted('P7') ? runPaintVariants(options.seed) : undefined;
   const hands = wanted('D2') ? runTwoHands(options.seed) : undefined;
+  const keeps = wanted('K1') || wanted('K2') ? runKeep(options.seed) : undefined;
   if (only === null) {
     for (const series of Object.values(suite)) {
       for (const line of seriesLines(series)) console.log(line);
@@ -203,7 +220,13 @@ if (wantProgress) {
   console.log('');
   console.log('Critères de progression :');
   let progressFailures = 0;
-  for (const c of checkProgressCriteria(suite, variants, wantBase ? reports : undefined, hands)) {
+  for (const c of checkProgressCriteria(
+    suite,
+    variants,
+    wantBase ? reports : undefined,
+    hands,
+    keeps,
+  )) {
     if (!wanted(c.id)) continue;
     if (c.ok === false) progressFailures++;
     console.log(`${c.ok === null ? 'N/A   ' : c.ok ? 'OK    ' : 'ÉCHEC '} ${c.id}. ${c.title}`);

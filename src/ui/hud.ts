@@ -14,7 +14,10 @@ import {
 } from '../core/doll.ts';
 import {
   atSocle,
+  bestDelivery,
   closedAhead,
+  deliveryCandidates,
+  hasTwoHands,
   heldByFelt,
   canPaint,
   canPeek,
@@ -87,6 +90,7 @@ import { deliveryGrade } from '../render/openingFx.ts';
 import type { TreeInput } from '../input/gamepad.ts';
 import { createQuipPicker, isHeart } from './quips.ts';
 import { createTreePanel } from './treePanel.ts';
+import { keepHintText } from './keepModel.ts';
 import { grandeLockText } from './treeModel.ts';
 
 /** Un point d'écran (coordonnées normalisées −1 à 1) avec la note de la poupée qui y est. */
@@ -94,6 +98,8 @@ export interface ArrivalLabel {
   x: number;
   y: number;
   note: number;
+  /** Numéro de livraison de la poupée (sert à retrouver celle d'un coin de garde). */
+  index: number;
 }
 
 export interface ArrivalFrame {
@@ -107,6 +113,8 @@ export interface ArrivalFrame {
   hint: { x: number; y: number };
   /** Devant chaque coin de garde (dans l'ordre de `GUARD.slots`), où l'étiquette « Garder » se pose. */
   guards: readonly { x: number; y: number }[];
+  /** Le 2e socle : centre et demi-dimensions de son ovale à l'écran (coordonnées normalisées), pour la silhouette sans « Deux mains ». */
+  socle2: { x: number; y: number; halfW: number; halfH: number };
 }
 
 export interface Hud {
@@ -307,6 +315,14 @@ export function createHud(
     el('div', 'counter-tag panel off', TEXTS.keepTag),
   );
 
+  // 2e socle (RM1) : sans « Deux mains », une silhouette en pointillé et le mot « Deux mains » avec un cadenas.
+  const socle2Ghost = el('div', 'socle2-ghost off');
+  const socle2Tag = el('div', 'counter-tag panel off', TEXTS.socle2Locked);
+  // Garder rapporte (RG1) : ce que dit la poupée gardée à chaque coin, sous le coin.
+  const guardInfos: HTMLElement[] = GUARD.slots.map(() =>
+    el('div', 'counter-tag guard-info panel off'),
+  );
+
   const inside = el('div', 'inside panel fade off');
   const list = el('ul');
   const insideTitle = el('h2', undefined, TEXTS.inside);
@@ -345,7 +361,16 @@ export function createHud(
   // Carte de commande (sous le compteur) : cachée tant que le carnet n'est pas acheté.
   const order = el('div', 'order');
   const orderIn = el('div', 'order-in panel');
-  order.append(orderIn);
+  // Livrer une poupée gardée (RG3) : le mot « ✓ ta poupée gardée convient » et le bouton [C] ; créés une fois, mis à jour sur place.
+  const keptLine = el('div', 'kept-line panel', TEXTS.keptFits);
+  keptLine.style.display = 'none';
+  const deliverButton = el('button', 'deliver deliver-card');
+  deliverButton.type = 'button';
+  deliverButton.tabIndex = -1;
+  deliverButton.style.display = 'none';
+  deliverButton.addEventListener('mousedown', (e) => e.preventDefault());
+  deliverButton.addEventListener('click', () => onAction('deliver'));
+  order.append(orderIn, keptLine, deliverButton);
   order.style.display = 'none';
 
   // En bas à droite : la carte de la Grande, et le bouton qui ouvre le panneau de l'arbre (qui remplace la boutique).
@@ -370,6 +395,9 @@ export function createHud(
     counterTag,
     hintTag,
     ...guardTags,
+    ...guardInfos,
+    socle2Ghost,
+    socle2Tag,
     wait,
     inside,
     actions,
@@ -490,6 +518,11 @@ export function createHud(
   let stampedPurchases = -1;
   let shakeSignature = '';
   let keepSignature = '';
+  let deliverSignature = '';
+  /** Texte sous chaque coin de garde (« ✓ » si la poupée convient), ou null si le coin est vide. */
+  const guardInfoText: (string | null)[] = GUARD.slots.map(() => null);
+  const guardInfoIndex: number[] = GUARD.slots.map(() => -1);
+  let socle2Locked = true;
   /** Nombre de coins de garde ouverts : seuls leurs noms sont montrés (relu à chaque image par `setArrival`). */
   let guardOpen = 0;
   /** Nombre d'achats déjà vus (une bulle d'aide à l'achat d'une nouveauté) et bulles déjà montrées. */
@@ -903,14 +936,18 @@ export function createHud(
     if (!owned) return;
     const free = freeGuardSlots(game);
     const can = canKeep(game);
-    const signature = `${free}|${guardSlots(game)}|${can ? 1 : 0}`;
+    const aimed = targetPlaced(game);
+    const hint = aimed === null || aimed.emerging ? '' : keepHintText(aimed.slot);
+    const signature = `${free}|${guardSlots(game)}|${can ? 1 : 0}|${hint}`;
     if (signature === keepSignature) return;
     keepSignature = signature;
     const sub =
       free === 0 ? TEXTS.keepFull : `${free} ${free === 1 ? TEXTS.keepFree : TEXTS.keepFreePlural}`;
+    // Ce que dit la poupée visée : un client la paiera-t-il (RG1), avant de la garder.
     keepButton.replaceChildren(
       el('span', undefined, `[${TEXTS.keyKeep}] ${TEXTS.keep}`),
       el('span', 'sub', sub),
+      ...(hint === '' ? [] : [el('span', 'sub hint', hint)]),
     );
     keepButton.disabled = !can;
   }
@@ -939,6 +976,25 @@ export function createHud(
       el('span', 'sub', sub),
     );
     paintButton.disabled = !can;
+  }
+
+  /**
+   * Livrer une poupée gardée (RG3) : quand une poupée qui remplit la commande est visée ou gardée, la carte porte le bouton
+   * « [C] Livrer N » (la plus chère) ; si une gardée convient, aussi « ✓ ta poupée gardée convient ».
+   */
+  function updateDeliver(game: Game): void {
+    const best = owns(game, ORDERS_ID) ? bestDelivery(game) : null;
+    const keptFits = best !== null && deliveryCandidates(game).some((c) => c.kept);
+    const signature =
+      best === null ? '' : `${best.placed.id}|${formatNum(best.gain)}|${keptFits ? 1 : 0}`;
+    if (signature === deliverSignature) return;
+    deliverSignature = signature;
+    keptLine.style.display = keptFits ? '' : 'none';
+    deliverButton.style.display = best === null ? 'none' : '';
+    if (best === null) return;
+    deliverButton.replaceChildren(
+      el('span', undefined, `[${TEXTS.keyDeliver}] ${TEXTS.deliver} ${formatNum(best.gain)}`),
+    );
   }
 
   /** Texte « Belle ou mieux » (la Superbe n'a pas de « mieux »). */
@@ -1309,7 +1365,23 @@ export function createHud(
               : '';
     if (shakeLine.textContent !== shakeText) shakeLine.textContent = shakeText;
     setVisible(shakeLine, shakeText !== '');
-    updateOrder(game, matched !== null, fx);
+    // Poupées gardées : ce que dit chacune (RG1) et si elle convient à la commande (RG3).
+    const fitting = new Set(
+      deliveryCandidates(game)
+        .filter((c) => c.kept)
+        .map((c) => c.placed.id),
+    );
+    GUARD.slots.forEach((slotAt, i) => {
+      const held = game.table.find((p) => !p.emerging && p.x === slotAt.x && p.z === slotAt.z);
+      guardInfoIndex[i] = held === undefined ? -1 : held.slot.index;
+      guardInfoText[i] =
+        held === undefined || i >= guardSlots(game)
+          ? null
+          : `${fitting.has(held.id) ? `${TEXTS.iconFits} ` : ''}${keepHintText(held.slot)}`;
+    });
+    socle2Locked = !hasTwoHands(game);
+    updateDeliver(game);
+    updateOrder(game, matched !== null || fitting.size > 0, fx);
     if (game.grande.bought !== seenGrandeBought) {
       // Bulle d'aide unique au premier achat de la Grande.
       if (seenGrandeBought === 0) {
@@ -1373,6 +1445,27 @@ export function createHud(
       tag.classList.toggle('off', point === undefined || i >= guardOpen);
       if (point !== undefined) placeAt(tag, point.x, point.y, UI_ARRIVAL.noteLift);
     });
+    // Ce que dit la poupée gardée : au-dessus de ses points de note, donc de sa tête.
+    guardInfos.forEach((tag, i) => {
+      const text = guardInfoText[i] ?? null;
+      const above = labels.find((label) => label.index === guardInfoIndex[i]);
+      tag.classList.toggle('off', above === undefined || text === null);
+      if (above === undefined || text === null) return;
+      if (tag.textContent !== text) tag.textContent = text;
+      placeAt(tag, above.x, above.y, UI_ARRIVAL.noteLift + UI_ARRIVAL.infoLift);
+    });
+    // Le 2e socle sans « Deux mains » : ovale en pointillé et mot, à la place où il apparaîtra.
+    socle2Ghost.classList.toggle('off', !socle2Locked);
+    socle2Tag.classList.toggle('off', !socle2Locked);
+    if (socle2Locked) {
+      const { x, y, halfW, halfH } = frame.socle2;
+      const px = (x * 0.5 + 0.5) * window.innerWidth;
+      const py = (0.5 - y * 0.5) * window.innerHeight;
+      socle2Ghost.style.width = `${(halfW * window.innerWidth).toFixed(1)}px`;
+      socle2Ghost.style.height = `${(halfH * window.innerHeight).toFixed(1)}px`;
+      socle2Ghost.style.transform = `translate(${px.toFixed(1)}px, ${py.toFixed(1)}px) translate(-50%, -50%)`;
+      socle2Tag.style.transform = `translate(${px.toFixed(1)}px, ${py.toFixed(1)}px) translate(-50%, -50%)`;
+    }
   }
 
   return {

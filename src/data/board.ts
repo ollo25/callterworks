@@ -42,7 +42,7 @@ export const SEGMENTS = {
 /** Socle (au centre) et tapis (à gauche) : tous deux dessus à la hauteur `topY`. */
 export const BOARD = {
   pedestal: { x: 0, radius: 1.1, height: 0.2 },
-  belt: { xMin: -8.4, xMax: -1.9, depth: 1.6, height: 0.2 },
+  belt: { xMin: -8.4, xMax: -2.5, depth: 1.6, height: 0.2 },
   /** Places de la file, de la plus proche du socle à la plus éloignée (la 4e : la Grande achetée quand la file est pleine). */
   slotX: [-2.7, -4.2, -5.7, -7.1],
   /** Apparition d'une poupée sur le tapis (hors champ à gauche). */
@@ -138,7 +138,9 @@ export const TEXTURE_SIZES = {
  * hauteur du socle), anneau de sélection (rayon en hauteurs de poupée, épaisseur) et hauteur dont la poupée saisie est soulevée.
  */
 export const WORKBENCH_LOOK = {
-  beltWait: { x: -2.0, spacing: 1.4 },
+  beltWait: { x: -2.6, spacing: 1.4 },
+  /** Avec « Deux mains » le 2e socle occupe le bout du tapis : les poupées qui attendent reculent de ce nombre d'unités. */
+  beltWaitTwoHandsShift: 0.8,
   feltThickness: 0.16,
   counterThickness: 0.2,
   ring: { radius: 0.5, margin: 0.12, tube: 0.035, lift: 0.01 },

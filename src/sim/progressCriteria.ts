@@ -16,7 +16,15 @@ import {
   SIM_PROGRESS,
   type PlayerProfile,
 } from '../data/balance.ts';
-import { GRANDE, GRANDE_ID, GUARD_ID, PAINT_ID, TREE, TWO_HANDS_ID } from '../data/tree.ts';
+import {
+  GRANDE,
+  GRANDE_ID,
+  GUARD_ID,
+  ORDERS_ID,
+  PAINT_ID,
+  TREE,
+  TWO_HANDS_ID,
+} from '../data/tree.ts';
 import { frDecimal } from '../data/texts.ts';
 import { TICKS_PER_SECOND } from '../data/timing.ts';
 import {
@@ -166,6 +174,29 @@ export function runTwoHands(seed: number = SIM.seed): TwoHandsRuns {
       with: each('marteleur', 'ouvrir', [GUARD_ID, TWO_HANDS_ID]),
     },
   };
+}
+
+/** Parties de K1 et K2 : le joueur réfléchi, avec M1 et C1 donnés, avec la politique de garde ou sans. */
+export interface KeepRuns {
+  readonly with: ProgressReport[];
+  readonly without: ProgressReport[];
+}
+
+export function runKeep(seed: number = SIM.seed): KeepRuns {
+  const { minutes, seeds } = SIM_PROGRESS.keep;
+  const each = (keep: boolean): ProgressReport[] =>
+    Array.from({ length: seeds }, (_, k) =>
+      runProgress({
+        seed: seed + k,
+        profile: 'reflechie',
+        policy: 'optimale+',
+        minutes,
+        noBuy: true,
+        owned: [ORDERS_ID, GUARD_ID],
+        keep,
+      }),
+    );
+  return { with: each(true), without: each(false) };
 }
 
 /**
@@ -328,6 +359,7 @@ export function checkProgressCriteria(
   variants?: PaintVariants,
   baseReports?: Record<string, RunReport>,
   hands?: TwoHandsRuns,
+  keeps?: KeepRuns,
 ): ProgressCriterion[] {
   const out: ProgressCriterion[] = suite[M1_REFLECHIE] === undefined ? [] : [...checkM1(suite)];
   if (baseReports !== undefined) out.push(checkM2(baseReports));
@@ -411,6 +443,9 @@ export function checkProgressCriteria(
 
   // D2 : Deux mains.
   if (hands !== undefined) out.push(checkTwoHands(hands));
+
+  // K1 et K2 : garder rapporte.
+  if (keeps !== undefined) out.push(...checkKeep(keeps));
 
   // S1 : secouer (calcul statique).
   out.push(checkShake());
@@ -518,14 +553,46 @@ export function checkTwoHands(hands: TwoHandsRuns): ProgressCriterion {
     dolls(pair.with) / dolls(pair.without) - 1;
   const r = gain(hands.reflechie);
   const m = gain(hands.marteleur);
-  const moves = hands.reflechie.with.reduce((s, x) => s + x.moves, 0) / hands.reflechie.with.length;
+  const second =
+    hands.reflechie.with.reduce((s, x) => s + x.secondSocle, 0) / hands.reflechie.with.length;
   const ok = r >= P.twoHandsReflechieMin && m <= P.twoHandsMarteleurMax;
   return {
     id: 'D2',
     title: `Deux mains : poupées par minute avec M3, réfléchie ≥ + ${pct(P.twoHandsReflechieMin)}, marteleur ≤ + ${pct(P.twoHandsMarteleurMax)} (${SIM_PROGRESS.d2.seeds} graines de ${SIM_PROGRESS.d2.minutes} min, sans achat)`,
     ok,
-    detail: `réfléchie ${dolls(hands.reflechie.without)} → ${dolls(hands.reflechie.with)} poupées posées (${r >= 0 ? '+' : ''}${pct(r)}, ${fmt(moves, 1)} poupées posées sur le feutre par partie) ; marteleur ${dolls(hands.marteleur.without)} → ${dolls(hands.marteleur.with)} (${m >= 0 ? '+' : ''}${pct(m)})`,
+    detail: `réfléchie ${dolls(hands.reflechie.without)} → ${dolls(hands.reflechie.with)} poupées posées (${r >= 0 ? '+' : ''}${pct(r)}, ${fmt(second, 1)} poupées posées au 2e socle par partie, aucun déplacement) ; marteleur ${dolls(hands.marteleur.without)} → ${dolls(hands.marteleur.with)} (${m >= 0 ? '+' : ''}${pct(m)})`,
   };
+}
+
+/**
+ * K1 et K2 (Garder rapporte, arbre « Révision étape 8 ») : le joueur réfléchi avec M1 et C1 garde une poupée quand un client
+ * la paiera nettement plus que ce qu'elle rapporte en continuant (`SIM_PROGRESS.keepMargin`), puis la livre (touche C).
+ * K1 : au moins `keptDeliveredMin` des poupées gardées sont livrées (somme des graines). K2 : avec la garde, au moins
+ * `keepGainMin` de pièces espérées en plus sur `SIM_PROGRESS.keep.minutes` min (mêmes nœuds, mêmes graines).
+ */
+export function checkKeep(runs: KeepRuns): ProgressCriterion[] {
+  const P = PROGRESS_CRITERIA;
+  const { minutes, seeds } = SIM_PROGRESS.keep;
+  const kept = runs.with.reduce((s, r) => s + r.kept, 0);
+  const delivered = runs.with.reduce((s, r) => s + r.keptDelivered, 0);
+  const share = kept === 0 ? 0 : delivered / kept;
+  const sum = (list: ProgressReport[]): number =>
+    list.reduce((s, r) => s + expectedBetween(r, 0, r.ticks), 0);
+  const gain = sum(runs.with) / sum(runs.without) - 1;
+  return [
+    {
+      id: 'K1',
+      title: `Garder : au moins ${pct(P.keptDeliveredMin)} des poupées gardées sont livrées (réfléchie, M1 + C1, ${seeds} graines de ${minutes} min, somme)`,
+      ok: kept > 0 && share >= P.keptDeliveredMin,
+      detail: `${delivered} livrées sur ${kept} gardées (${pct(share)}), ${fmt(kept / seeds, 1)} gardées par partie`,
+    },
+    {
+      id: 'K2',
+      title: `Garder : pièces espérées avec la garde ≥ + ${pct(P.keepGainMin)} sur ${minutes} min (réfléchie, M1 + C1, mêmes graines)`,
+      ok: gain >= P.keepGainMin,
+      detail: `${fmt(sum(runs.without), 0)} sans garde → ${fmt(sum(runs.with), 0)} avec (${gain >= 0 ? '+' : ''}${pct(gain)})`,
+    },
+  ];
 }
 
 /**
@@ -604,7 +671,7 @@ export function impressionLines(suite: Suite): string[] {
         `${node.id} ${minutesCell(s.reports.map((r) => r.unlocks[node.id] ?? Infinity))} / ${minutesCell(s.reports.map((r) => buyTick(r, node.id) ?? Infinity))}`,
     );
     lines.push(
-      `  ${label} : ${fmt(median(dolls), 0)} poupées posées, ${fmt(median(perDoll), 2)} pièces par poupée normale, ${fmt(median(s.reports.map((r) => r.shakes)), 0)} secousses et ${fmt(median(s.reports.map((r) => r.moves)), 0)} poupées déplacées par partie ; ${cells.join(' · ')}`,
+      `  ${label} : ${fmt(median(dolls), 0)} poupées posées, ${fmt(median(perDoll), 2)} pièces par poupée normale, ${fmt(median(s.reports.map((r) => r.shakes)), 0)} secousses et ${fmt(median(s.reports.map((r) => r.secondSocle)), 0)} poupées au 2e socle par partie ; ${cells.join(' · ')}`,
     );
   }
   lines.push(

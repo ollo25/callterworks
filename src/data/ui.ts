@@ -37,7 +37,7 @@ export const UI_SIZES = {
   paintSubFont: 12,
   /** Boutons Secouer et Garder (≥ 120 × 56 px, texte ≥ 16 px), sous-titre (≥ 12 px). */
   shakeWidth: 150,
-  keepWidth: 150,
+  keepWidth: 210,
   actionFont: 17,
   actionSubFont: 13,
 } as const;
@@ -52,6 +52,8 @@ export const UI_LOCK = { barHeight: 8, border: 3 } as const;
 export const UI_ARRIVAL = {
   noteFont: 16,
   noteLift: 10,
+  /** Écart (px) au-dessus des points de note où la ligne « ce que dit la poupée gardée » se pose. */
+  infoLift: 30,
   waitLift: 40,
   beltFont: 14,
   tags: 8,

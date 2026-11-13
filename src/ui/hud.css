@@ -195,6 +195,32 @@
 .hud .belt-note.off {
   display: none;
 }
+
+/* 2e socle sans « Deux mains » : ovale en pointillé et mot avec un cadenas (jamais la couleur seule). */
+.hud .socle2-ghost {
+  position: absolute;
+  top: 0;
+  left: 0;
+  box-sizing: border-box;
+  border: 3px dashed var(--ui-border);
+  border-radius: 50%;
+}
+.hud .socle2-ghost.off {
+  display: none;
+}
+
+/* Ce que dit une poupée gardée au-dessus de sa tête (RG1) : deux lignes au plus. */
+.hud .counter-tag.guard-info {
+  max-width: 210px;
+}
+
+/* Étiquettes de l'établi : le texte peut passer à la ligne. */
+.hud .counter-tag {
+  max-width: 260px;
+  white-space: normal;
+  text-align: center;
+  line-height: 1.2;
+}
 .hud .float.treasure {
   font-size: var(--fs-treasure);
   font-weight: 900;
@@ -392,6 +418,21 @@
   border-style: double;
   border-width: var(--deliver-border);
 }
+/* Sous la carte de commande : la poupée gardée convient, et le bouton qui la livre (touche C). */
+.hud .order .kept-line {
+  margin-top: 6px;
+  font-size: var(--fs-panel);
+  font-weight: 700;
+}
+.hud button.deliver.deliver-card {
+  width: 100%;
+  height: auto;
+  min-height: 44px;
+  margin-top: 6px;
+  padding: 4px 8px;
+  font-size: var(--fs-action);
+  box-sizing: border-box;
+}
 
 .hud button.paint {
   width: var(--paint-width);
@@ -509,6 +550,16 @@
 }
 .hud button.keep {
   width: var(--keep-width);
+  height: auto;
+  min-height: var(--button-height);
+  padding: 4px 8px;
+  box-sizing: border-box;
+}
+/* Ce que dit la poupée visée : peut prendre deux lignes. */
+.hud button.keep .sub.hint {
+  white-space: normal;
+  text-align: center;
+  font-weight: 700;
 }
 .hud button.shake .sub,
 .hud button.keep .sub {

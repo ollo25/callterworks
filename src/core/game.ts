@@ -19,7 +19,7 @@ import {
   type TreeNode,
 } from '../data/tree.ts';
 import { TICKS_PER_SECOND } from '../data/timing.ts';
-import { GESTURES, PAD, SOCLE } from '../data/workbench.ts';
+import { GESTURES, PAD, SOCLE, SOCLE2 } from '../data/workbench.ts';
 import {
   clampToFelt,
   guardIndexOf,
@@ -28,6 +28,7 @@ import {
   inFelt,
   keyStep,
   snapToTargets,
+  socle2Point,
   soclePoint,
   spotAt,
   type Point,
@@ -46,6 +47,7 @@ import {
   createOrdersState,
   drawOrder,
   fillsOrder,
+  type KeptDoll,
   type Order,
   type OrdersState,
 } from './orders.ts';
@@ -66,6 +68,7 @@ export type Command =
   | 'paint'
   | 'shake'
   | 'keep'
+  | 'deliver'
   | 'buy1'
   | 'buy2'
   | 'buy3'
@@ -176,6 +179,8 @@ export interface BeltDoll {
   /** Ticks de glissement restants sur le socle (0 = ne glisse pas), et durée totale du glissement. */
   glide: number;
   glideTotal: number;
+  /** Le glissement en cours va au 2e socle (nœud M3) et non au socle. */
+  toSocle2?: boolean;
   /** Vrai pour la toute 1re poupée de la partie : sa pose ne compte pas dans `dollsPlaced`, la loupe, la peinture ni les commandes. */
   uncounted?: boolean;
 }
@@ -375,14 +380,18 @@ export function atSocle(p: Point): boolean {
   return p.x === SOCLE.x && p.z === SOCLE.z;
 }
 
+/** Vrai si la poupée est exactement au 2e socle (nœud M3). */
+export function atSocle2(p: Point): boolean {
+  return p.x === SOCLE2.x && p.z === SOCLE2.z;
+}
+
 const placedById = (game: Game, id: number | null): Placed | null =>
   id === null ? null : (game.table.find((p) => p.id === id) ?? null);
 
-/** Les poupées qu'on peut sélectionner, le socle d'abord, puis le feutre par ordre d'arrivée (ordre de Tab). */
+/** Les poupées qu'on peut sélectionner, le socle d'abord, le 2e socle ensuite, puis le feutre par ordre d'arrivée (ordre de Tab). */
 export function selectables(game: Game): Placed[] {
-  return game.table
-    .filter((p) => !p.emerging)
-    .sort((a, b) => Number(atSocle(b)) - Number(atSocle(a)) || a.id - b.id);
+  const rank = (p: Placed): number => (atSocle(p) ? 0 : atSocle2(p) ? 1 : 2);
+  return game.table.filter((p) => !p.emerging).sort((a, b) => rank(a) - rank(b) || a.id - b.id);
 }
 
 /** Vrai si la poupée posée en `p` est au centre d'un coin de garde ouvert : elle ne compte plus dans la règle d'arrivée. */
@@ -391,13 +400,31 @@ export function isGuarded(game: Game, p: Point): boolean {
 }
 
 /**
- * La poupée visée par vendre / ouvrir / loupe / peinture : la poupée sélectionnée si elle est encore posée ; sinon la
- * poupée qui sort de la chaîne en cours, sinon celle du socle, sinon (une main libre) la plus ancienne du feutre qui n'est
- * pas gardée au coin.
+ * La poupée visée par vendre / ouvrir / loupe / peinture : la poupée sélectionnée si elle est encore posée, sinon la poupée
+ * par défaut (`defaultTarget`).
  */
 export function targetPlaced(game: Game): Placed | null {
   const chosen = placedById(game, game.selected);
-  if (chosen !== null) return chosen;
+  return chosen !== null ? chosen : defaultTarget(game);
+}
+
+/**
+ * La poupée visée quand rien n'est sélectionné. Sans « Deux mains » : la poupée qui sort de la chaîne en cours, sinon celle du
+ * socle, sinon (une main libre) la plus ancienne du feutre qui n'est pas gardée au coin. Avec « Deux mains » (RM2) : la poupée
+ * FERMÉE du socle, puis celle du 2e socle, puis la poupée intérieure qui sort (appui retenu), puis la plus ancienne du feutre
+ * hors coins.
+ */
+function defaultTarget(game: Game): Placed | null {
+  if (hasTwoHands(game)) {
+    const closedAt = (at: (p: Point) => boolean): Placed | undefined =>
+      game.table.find((p) => !p.emerging && at(p));
+    const closed = closedAt(atSocle) ?? closedAt(atSocle2);
+    if (closed !== undefined) return closed;
+    const inner = game.table.find((p) => p.emerging);
+    if (inner !== undefined) return inner;
+    if (!handFree(game)) return null;
+    return game.table.find((p) => !isGuarded(game, p)) ?? null;
+  }
   const emerging = game.table.find((p) => p.emerging);
   if (emerging !== undefined) return emerging;
   const socle = game.table.find((p) => atSocle(p));
@@ -757,11 +784,25 @@ export function keep(game: Game): boolean {
   return true;
 }
 
+/** Les poupées gardées aux coins ouverts, dans l'ordre des coins (une Grande n'est jamais comptée : aucune commande ne la remplit). */
+function keptDolls(game: Game): KeptDoll[] {
+  const out: KeptDoll[] = [];
+  for (let i = 0; i < guardSlots(game); i++) {
+    const centre = guardPoint(i);
+    const p = game.table.find((q) => !q.emerging && q.x === centre.x && q.z === centre.z);
+    if (p !== undefined && !isGrande(p.slot)) {
+      out.push({ layer: p.slot.doll.layer, note: p.slot.doll.note, painted: p.painted });
+    }
+  }
+  return out;
+}
+
 /** Tire la prochaine commande du carnet (numéro `orders.count`). */
 function startOrder(game: Game): void {
   const order = drawOrder(game.seed, game.orders.count, {
     golden: owns(game, GOLDEN_ORDERS_ID),
     patient: owns(game, PATIENT_ORDERS_ID),
+    kept: keptDolls(game),
   });
   game.orders.count++;
   game.orders.active = { order, remaining: order.delay };
@@ -838,6 +879,57 @@ function sellGainFor(game: Game, slot: Slot, painted: boolean): Num {
   const order = matchingOrderFor(game, slot, painted);
   const price = slotPrice(slot);
   return order === null ? price : roundHalfUp(price.mul(order.mult));
+}
+
+/** Une poupée posée qui remplirait la commande en cours si on la livrait maintenant (touche C), et ce qu'elle rapporterait. */
+export interface DeliveryCandidate {
+  readonly placed: Placed;
+  readonly gain: Num;
+  /** Elle est gardée à un coin. */
+  readonly kept: boolean;
+}
+
+/**
+ * Les poupées qu'on peut livrer maintenant (RG3) : la poupée visée si elle remplit la commande (posée, ne sortant pas d'une
+ * chaîne, lisible depuis 0,25 s, pas en train d'être secouée), puis les poupées gardées aux coins qui la remplissent, dans
+ * l'ordre des coins. Vide sans commande en cours ou pendant une saisie.
+ */
+export function deliveryCandidates(game: Game): DeliveryCandidate[] {
+  const out: DeliveryCandidate[] = [];
+  if (game.orders.active === null || game.grab !== null) return out;
+  const consider = (p: Placed | null): void => {
+    if (p === null || p.emerging || out.some((c) => c.placed === p)) return;
+    if (game.tick - p.readTick < ticksFor(INPUT.minReadSeconds) || isShaking(game, p)) return;
+    if (matchingOrderFor(game, p.slot, p.painted) === null) return;
+    out.push({ placed: p, gain: sellGainFor(game, p.slot, p.painted), kept: isGuarded(game, p) });
+  };
+  consider(targetPlaced(game));
+  for (let i = 0; i < guardSlots(game); i++) {
+    const centre = guardPoint(i);
+    consider(game.table.find((p) => p.x === centre.x && p.z === centre.z) ?? null);
+  }
+  return out;
+}
+
+/** La poupée que livrerait la touche C : celle au gain le plus haut ; à égalité, la poupée visée, puis le coin de plus petit numéro. */
+export function bestDelivery(game: Game): DeliveryCandidate | null {
+  let best: DeliveryCandidate | null = null;
+  for (const candidate of deliveryCandidates(game)) {
+    if (best === null || candidate.gain.gt(best.gain)) best = candidate;
+  }
+  return best;
+}
+
+/**
+ * Livre la meilleure poupée (touche C, croix ←, bouton de la carte de commande ; RG3) : même chemin que vendre, le gain est
+ * `arrondi(M × prix)`. Aucune main libre : refusé (« une main à la fois »). Aucun candidat : rien.
+ */
+export function deliver(game: Game): ActResult {
+  const best = bestDelivery(game);
+  if (best === null) return 'ignored';
+  if (!handFree(game)) return refuse(game, best.placed);
+  begin(game, best.placed, 'sell');
+  return 'executed';
 }
 
 /** Vrai si la peinture peut s'appliquer maintenant : achetée, un pot, chaîne pas déjà peinte, poupée lisible depuis 0,25 s. */
@@ -1062,7 +1154,7 @@ function aimGrab(game: Game, x: number, z: number): void {
   grab.rawX = x;
   grab.rawZ = z;
   grab.outside = !inFelt({ x, z });
-  const q = snapToTargets(clampToFelt({ x, z }), guardSlots(game));
+  const q = snapToTargets(clampToFelt({ x, z }), guardSlots(game), hasTwoHands(game));
   placed.x = q.x;
   placed.z = q.z;
 }
@@ -1101,7 +1193,19 @@ function socleTaken(game: Game, except: Placed | null): boolean {
   if (game.grab !== null && (except === null || game.grab.id !== except.id)) {
     if (atSocle({ x: game.grab.fromX, z: game.grab.fromZ })) return true;
   }
-  return (game.belt[0]?.glide ?? 0) > 0;
+  const head = game.belt[0];
+  return head !== undefined && head.glide > 0 && head.toSocle2 !== true;
+}
+
+/** Vrai si une autre poupée tient le 2e socle (posée, en train de s'animer, saisie d'où elle vient, ou en train d'y glisser). */
+function socle2Taken(game: Game, except: Placed | null): boolean {
+  if (game.table.some((p) => p !== except && atSocle2(p))) return true;
+  if (activePhases(game).some((phase) => atSocle2(phase))) return true;
+  if (game.grab !== null && (except === null || game.grab.id !== except.id)) {
+    if (atSocle2({ x: game.grab.fromX, z: game.grab.fromZ })) return true;
+  }
+  const head = game.belt[0];
+  return head !== undefined && head.glide > 0 && head.toSocle2 === true;
 }
 
 /**
@@ -1123,7 +1227,7 @@ export function dropGrab(game: Game): boolean {
     restore();
     return false;
   }
-  const spot = spotAt({ x: placed.x, z: placed.z }, guardSlots(game));
+  const spot = spotAt({ x: placed.x, z: placed.z }, guardSlots(game), hasTwoHands(game));
   if (spot === 'guard') {
     const centre = guardPoint(guardSlotAt({ x: placed.x, z: placed.z }, guardSlots(game)));
     if (game.table.some((p) => p !== placed && p.x === centre.x && p.z === centre.z)) {
@@ -1141,12 +1245,13 @@ export function dropGrab(game: Game): boolean {
     restore();
     return false;
   }
-  if (spot === 'socle') {
-    if (socleTaken(game, placed)) {
+  if (spot === 'socle' || spot === 'socle2') {
+    const taken = spot === 'socle' ? socleTaken(game, placed) : socle2Taken(game, placed);
+    if (taken) {
       restore();
       return false;
     }
-    const s = soclePoint();
+    const s = spot === 'socle' ? soclePoint() : socle2Point();
     placed.x = s.x;
     placed.z = s.z;
   }
@@ -1243,6 +1348,9 @@ export function perform(game: Game, command: Command): void {
     case 'keep':
       keep(game);
       return;
+    case 'deliver':
+      deliver(game);
+      return;
     case 'buy1':
       buy(game, 0);
       return;
@@ -1293,11 +1401,31 @@ function endGrandeChain(game: Game, slot: Slot): void {
   if (isGrande(slot)) game.grande.finished++;
 }
 
+/**
+ * Fin de chaîne : la sélection revient à la poupée par défaut. Avec « Deux mains » (RM2), une sélection qui désigne une autre
+ * poupée encore posée reste : l'étiquette ne saute pas seule.
+ */
+function endChainSelection(game: Game): void {
+  if (hasTwoHands(game) && game.selected !== null && placedById(game, game.selected) !== null)
+    return;
+  game.selected = null;
+}
+
+/**
+ * Avec « Deux mains » (RM2) : quand la poupée par défaut est fermée, elle devient la sélection (comme un clic). Elle ne change
+ * ensuite qu'après une action du joueur sur elle, par Tab / clic / LB-RB, ou si elle quitte l'établi.
+ */
+function syncSelection(game: Game): void {
+  if (!hasTwoHands(game) || game.selected !== null) return;
+  const target = defaultTarget(game);
+  if (target !== null && !target.emerging) game.selected = target.id;
+}
+
 function finishPhase(game: Game, phase: Exclude<Phase, { kind: 'idle' }>): void {
   switch (phase.kind) {
     case 'selling':
       game.money = game.money.add(phase.gain);
-      game.selected = null; // fin de chaîne : la sélection revient à la poupée du socle
+      endChainSelection(game);
       release(game, phase);
       endGrandeChain(game, phase.slot);
       return;
@@ -1323,7 +1451,7 @@ function finishPhase(game: Game, phase: Exclude<Phase, { kind: 'idle' }>): void 
       } else if (opened.kind === 'trap') {
         game.seenTrap = true; // l'amende a déjà été retirée à la révélation
       }
-      game.selected = null; // fin de chaîne
+      endChainSelection(game);
       release(game, phase);
       endGrandeChain(game, phase.slot);
       return;
@@ -1375,7 +1503,9 @@ export function heldByFelt(game: Game): boolean {
   return (
     departWait(game) === 0 &&
     closedAhead(game) > maxClosedAhead(game) &&
-    game.table.some((p) => !isGrande(p.slot) && !p.emerging && !atSocle(p) && !isGuarded(game, p))
+    game.table.some(
+      (p) => !isGrande(p.slot) && !p.emerging && !atSocle(p) && !atSocle2(p) && !isGuarded(game, p),
+    )
   );
 }
 
@@ -1395,11 +1525,11 @@ function depart(game: Game): void {
   game.lastDepartTick = game.tick;
 }
 
-/** La poupée de tête du tapis se pose sur le socle (lisible aussitôt). */
-function land(game: Game): void {
+/** La poupée de tête du tapis se pose sur le socle, ou sur le 2e socle (lisible aussitôt). */
+function land(game: Game, spot: 'socle' | 'socle2'): void {
   const head = game.belt.shift();
   if (head === undefined) return;
-  const s = soclePoint();
+  const s = spot === 'socle2' ? socle2Point() : soclePoint();
   game.table.push({
     id: game.nextId++,
     slot: head.slot,
@@ -1419,11 +1549,16 @@ function advanceBelt(game: Game): void {
   if (head !== undefined) {
     if (head.glide > 0) {
       head.glide--;
-      if (head.glide === 0) land(game);
+      if (head.glide === 0) land(game, head.toSocle2 === true ? 'socle2' : 'socle');
     } else if (head.ticks >= head.duration) {
+      // Le socle d'abord ; avec « Deux mains » le 2e socle s'il est libre (même glissement) ; sinon elle attend sur le tapis.
+      // Une Grande ne va jamais au 2e socle.
       if (!socleTaken(game, null)) {
         if (head.waited) head.glide = head.glideTotal;
-        else land(game);
+        else land(game, 'socle');
+      } else if (hasTwoHands(game) && !isGrande(head.slot) && !socle2Taken(game, null)) {
+        head.glide = head.glideTotal;
+        head.toSocle2 = true;
       } else head.waited = true;
     }
   }
@@ -1437,6 +1572,7 @@ export function step(game: Game): void {
   resolveShakes(game);
   advanceGrab(game);
   advanceBelt(game);
+  syncSelection(game);
 }
 
 /** Avance d'un tick l'animation d'une main (si elle s'anime). */

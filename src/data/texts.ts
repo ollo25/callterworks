@@ -186,6 +186,15 @@ export const TEXTS = {
   keepFreePlural: 'libres',
   keepFull: 'coins pleins',
   keepTag: 'Garder',
+  // Garder rapporte (RG1, RG3) : ce que dit une poupée qu'on pourrait garder, et la livraison d'une poupée gardée.
+  keepDemand: 'Un client la paiera jusqu’à',
+  keepNone: '∅ Aucun client ne demande la couche',
+  keepNoneGrande: '∅ Aucun client ne demande la Grande',
+  keptFits: '✓ ta poupée gardée convient',
+  iconFits: '✓',
+  keyDeliver: 'C',
+  // 2e socle (RM1) : silhouette sans « Deux mains ».
+  socle2Locked: '🔒 Deux mains',
   dotFull: '●',
   dotEmpty: '○',
   iconDoll: '◆',

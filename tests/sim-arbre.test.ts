@@ -215,8 +215,9 @@ describe('D2 : Deux mains dans le simulateur', () => {
     expect(dolls(hands.marteleur.with) / dolls(hands.marteleur.without) - 1).toBeLessThanOrEqual(
       PROGRESS_CRITERIA.twoHandsMarteleurMax,
     );
-    expect(hands.reflechie.with.every((x) => x.moves > 10)).toBe(true);
-    expect(hands.reflechie.without.every((x) => x.moves === 0)).toBe(true);
+    // Sans aucun geste de déplacement : la suivante se pose seule au 2e socle (RM1, RM3).
+    expect(hands.reflechie.with.every((x) => x.secondSocle > 10)).toBe(true);
+    expect(hands.reflechie.without.every((x) => x.secondSocle === 0)).toBe(true);
   });
 
   it('le critère D2 est calculé sur ces parties', () => {

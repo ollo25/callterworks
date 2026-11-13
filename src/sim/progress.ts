@@ -5,23 +5,29 @@ import {
   act,
   activePhases,
   atSocle,
+  atSocle2,
   benchEmpty,
+  bestDelivery,
   buyGrande,
   buyNode,
   canBuyGrande,
+  canKeep,
   canPaint,
   canShake,
   closedAhead,
   createGame,
+  deliver,
   dropGrab,
   forgone,
   grabPlaced,
   grandeOffer,
-  hasTwoHands,
+  handFree,
   isGrande,
   isRushable,
   isShaking,
+  keep,
   loupeMax,
+  matchingOrder,
   moveGrab,
   owns,
   paint,
@@ -33,6 +39,7 @@ import {
   shake,
   shakeResult,
   slotKey,
+  slotPrice,
   step,
   targetPlaced,
   ticksFor,
@@ -51,6 +58,7 @@ import {
   type Content,
 } from '../core/doll.ts';
 import { num, type Num } from '../core/numbers.ts';
+import { demandOf } from '../core/orders.ts';
 import { createRng, deriveSeed } from '../core/rng.ts';
 import {
   LOUPE,
@@ -158,6 +166,11 @@ export interface ProgressOptions {
   /** Aucun achat dans l'arbre (critères D1 et D2). */
   readonly noBuy?: boolean;
   readonly paintRule?: PaintRule;
+  /**
+   * Politique de garde (critères K1 et K2) : garde une poupée quand un coin est libre et que `M max × prix` ≥ `keepMargin` × sa
+   * valeur en continuant ; livre (touche C) une poupée gardée qui remplit la commande si son gain ≥ cette valeur ; sans échange.
+   */
+  readonly keep?: boolean;
 }
 
 export interface ProgressReport {
@@ -178,9 +191,11 @@ export interface ProgressReport {
    * revenu suivantes, dans au moins `minBranches` branches ; 0 = non ; 2 = sans objet (moins de `minNodes` nœuds non possédés).
    */
   readonly choice: Uint8Array;
-  /** Gestes : secousses, poupées déplacées sur le feutre pour la 2e main. */
+  /** Gestes : secousses ; poupées posées au 2e socle (Deux mains) ; poupées gardées au coin et gardées livrées (touche C). */
   readonly shakes: number;
-  readonly moves: number;
+  readonly secondSocle: number;
+  readonly kept: number;
+  readonly keptDelivered: number;
   /** Poupées posées sur le socle pendant la partie, argent en banque à la fin, et prix de la prochaine Grande non achetée. */
   readonly dollsPlaced: number;
   readonly finalMoney: Num;
@@ -363,6 +378,38 @@ export function valueNow(
   if (decide(game, policy, slot, seen) === 'sell') return sellOf(entry, slot);
   if (seen === null) return openOf(entry, slot);
   return contentValue(table, layer, seen, game.painted ? PAINT.factor : 1, slot.scale);
+}
+
+/**
+ * Ce que vaut la poupée en continuant, sans commande ni peinture : le plus grand du prix de vente et de la valeur d'ouverture
+ * (ou, si son contenu est connu, de ce contenu). Sert aux règles de garde.
+ */
+function continueValue(slot: Slot, seen: ReturnType<typeof peekedContent>): Num {
+  const table = tableFor(null, false);
+  const entry = table[slot.doll.layer - 1]![slot.doll.note - 1]!;
+  if (seen !== null) {
+    const sell = sellOf(entry, slot);
+    const content = contentValue(table, slot.doll.layer, seen, 1, slot.scale);
+    return content.gt(sell) ? content : sell;
+  }
+  return bestOf(entry, slot);
+}
+
+/**
+ * Règle de garde (K1, K2) : un coin est libre, la poupée est normale et non peinte, au moins une commande de la table normale la
+ * veut, `M max × prix` ≥ `keepMargin` × sa valeur en continuant, et elle ne serait pas livrée tout de suite à la commande en cours.
+ */
+export function wantsKeep(
+  game: Game,
+  slot: Slot,
+  action: Action,
+  seen: ReturnType<typeof peekedContent>,
+): boolean {
+  if (!canKeep(game) || isGrande(slot) || game.painted) return false;
+  const mult = demandOf(slot.doll);
+  if (mult === null) return false;
+  if (action === 'sell' && matchingOrder(game, slot) !== null) return false;
+  return slotPrice(slot).mul(mult).gte(continueValue(slot, seen).mul(SIM_PROGRESS.keepMargin));
 }
 
 /**
@@ -578,10 +625,11 @@ export function runProgress(options: ProgressOptions): ProgressReport {
   const choice = new Uint8Array(Math.floor(total / TICKS_PER_SECOND) + 1);
   const choiceTicks = ticksFor(SIM_PROGRESS.ch1.windowMinutes * 60);
   const countedChains = new Set<string>();
-  const moveTicks = ticksFor(SIM_PROGRESS.moveSeconds);
   const shakeTicks = ticksFor(SHAKE.seconds);
   let shakes = 0;
-  let moves = 0;
+  let kept = 0;
+  let keptDelivered = 0;
+  const secondSocleIds = new Set<number>();
   let spent: Num = num(0);
   /** `spent` en nombre, tenu à jour aux achats : la série `earned` (un point par tick) reste en nombres. */
   let spentNumber = 0;
@@ -844,6 +892,20 @@ export function runProgress(options: ProgressOptions): ProgressReport {
         }
       }
     }
+    // Poupée gardée qui remplit la commande : la touche C la livre si c'est au moins ce qu'elle rapporterait en continuant.
+    if (options.keep === true && handFree(game)) {
+      const best = bestDelivery(game);
+      if (
+        best !== null &&
+        best.kept &&
+        best.gain.gte(continueValue(best.placed.slot, null)) &&
+        deliver(game) === 'executed'
+      ) {
+        keptDelivered++;
+        if (looked && !decided) extra += toolTicks;
+      }
+    }
+    for (const p of game.table) if (atSocle2(p)) secondSocleIds.add(p.id);
     const slot = readableSlot(game);
     if (slot !== null) {
       const key = slotKey(slot);
@@ -918,30 +980,25 @@ export function runProgress(options: ProgressOptions): ProgressReport {
         if (age >= decisionTicks + extra && !isShaking(game, readable)) {
           const seen = peekedContent(game);
           const action = decide(game, options.policy, slot, seen, shakeResult(game));
-          // Deux mains : la poupée à ouvrir est posée sur le feutre (un geste de `moveSeconds`) pour libérer le socle.
-          const toSecondHand =
-            pressTicks === 0 &&
-            action === 'open' &&
-            hasTwoHands(game) &&
-            atSocle(readable) &&
-            !readable.emerging &&
-            !isGrande(slot);
-          if (!toSecondHand || age >= decisionTicks + extra + moveTicks) {
-            if (toSecondHand && grabPlaced(game, readable.id)) {
-              moveGrab(game, SIM_PROGRESS.moveAllSpot.x, SIM_PROGRESS.moveAllSpot.z);
-              dropGrab(game);
-              moves++;
+          // Garder (nœud M1) : la poupée reste au coin pour une commande à venir (la touche R, aucun déplacement).
+          if (
+            options.keep === true &&
+            readable.emerging === false &&
+            wantsKeep(game, slot, action, seen) &&
+            keep(game)
+          ) {
+            decided = true;
+            kept++;
+          } else if (act(game, action) !== 'busy') {
+            // Deux mains : la poupée du socle ou du 2e socle s'ouvre là où elle est, sans rien déplacer. Les deux mains prises :
+            // on réessaie au tick suivant, sans compter deux fois la décision.
+            decided = true;
+            if (slot.outerPrice !== undefined && slot.doll.layer === 1) {
+              if (action === 'sell') grandeSold++;
+              else grandeOpened++;
             }
-            if (act(game, action) !== 'busy') {
-              // Les deux mains sont prises : on réessaie au tick suivant, sans compter deux fois la décision.
-              decided = true;
-              if (slot.outerPrice !== undefined && slot.doll.layer === 1) {
-                if (action === 'sell') grandeSold++;
-                else grandeOpened++;
-              }
-              if (slot.doll.content.kind === 'trap' && action === 'sell' && seen !== null)
-                trapsAvoided++;
-            }
+            if (slot.doll.content.kind === 'trap' && action === 'sell' && seen !== null)
+              trapsAvoided++;
           }
         }
       }
@@ -968,7 +1025,9 @@ export function runProgress(options: ProgressOptions): ProgressReport {
     unlocks,
     choice,
     shakes,
-    moves,
+    secondSocle: secondSocleIds.size,
+    kept,
+    keptDelivered,
     dollsPlaced: game.dollsPlaced,
     finalMoney: game.money,
     nextGrandePrice: grandeOffer(game).price,

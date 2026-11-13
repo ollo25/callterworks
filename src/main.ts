@@ -31,7 +31,7 @@ import { createStyleKit } from './render/styleKit.ts';
 import { feltAt, pickPlaced } from './render/workbench.ts';
 import { WORKBENCH_LOOK } from './data/board.ts';
 import { UI_HINT } from './data/ui.ts';
-import { COUNTER, GUARD, SOCLE } from './data/workbench.ts';
+import { COUNTER, GUARD, SOCLE, SOCLE2 } from './data/workbench.ts';
 import { createHud, type ArrivalFrame } from './ui/hud.ts';
 
 const container = document.getElementById('app');
@@ -157,11 +157,31 @@ const projected = new Vector3();
 function arrivalFrame(): ArrivalFrame {
   kit.camera.updateMatrixWorld();
   const { arrival } = board;
-  const at = (p: { x: number; y: number; z: number; note: number }) => ({
+  const at = (p: { x: number; y: number; z: number; note: number; index: number }) => ({
     ...ndcOf(kit.camera, p, projected),
     note: p.note,
+    index: p.index,
   });
+  // Le 2e socle : son centre et le rayon de son ovale à l'écran (un point à droite, un point devant).
+  const socle2Y = WORKBENCH_LOOK.feltThickness;
+  const socle2Centre = ndcOf(kit.camera, { x: SOCLE2.x, y: socle2Y, z: SOCLE2.z }, projected);
+  const socle2Right = ndcOf(
+    kit.camera,
+    { x: SOCLE2.x + SOCLE2.radius, y: socle2Y, z: SOCLE2.z },
+    projected,
+  );
+  const socle2Front = ndcOf(
+    kit.camera,
+    { x: SOCLE2.x, y: socle2Y, z: SOCLE2.z + SOCLE2.radius },
+    projected,
+  );
   return {
+    socle2: {
+      x: socle2Centre.x,
+      y: socle2Centre.y,
+      halfW: Math.abs(socle2Right.x - socle2Centre.x),
+      halfH: Math.abs(socle2Front.y - socle2Centre.y),
+    },
     queue: arrival.queue.map(at),
     approaching: arrival.approaching === null ? null : at(arrival.approaching),
     belt: ndcOf(kit.camera, arrival.beltEntrance, projected),

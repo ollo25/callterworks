@@ -1,6 +1,6 @@
 // Touches associées aux actions (valeurs de KeyboardEvent.code). Données pures.
 // Manette : table PAD dans data/workbench.ts (A ouvrir, X vendre, B annuler, LB / RB sélection, gâchette droite saisir,
-// croix ↑ loupe, croix ↓ peinture, croix → Grande, Y garder, gâchette gauche secouer). Arbre : touches 1, 2, 3 (les 3 premiers
+// croix ↑ loupe, croix ↓ peinture, croix → Grande, croix ← livrer, Y garder, gâchette gauche secouer). Arbre : touches 1, 2, 3 (les 3 premiers
 // nœuds de la liste).
 
 export const KEYS = {
@@ -21,6 +21,8 @@ export const KEYS = {
   paint: ['KeyP'],
   /** Garder la poupée visée au coin de garde libre le plus proche (nœud M1). */
   keep: ['KeyR'],
+  /** Livrer la poupée visée ou gardée qui remplit la commande en cours (la plus chère). */
+  deliver: ['KeyC'],
   /** Secouer la poupée visée (nœud R3). */
   shake: ['KeyS'],
   /** Dans l'ordre : nœud 1, 2, 3 de la liste de l'arbre. */

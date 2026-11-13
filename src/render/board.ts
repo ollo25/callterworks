@@ -34,6 +34,7 @@ import {
   COIN_FLIGHT,
   DELIVERY_FX,
   GRANDE_FEEL,
+  GUARD_MATCH_FX,
   PAINT_FX,
   PEEK_FX,
   REFUSAL_FX,
@@ -44,11 +45,13 @@ import { SHAKE } from '../data/balance.ts';
 import { GRANDE_VISUAL } from '../data/graphics.ts';
 import { GRANDE } from '../data/tree.ts';
 import { TICKS_PER_SECOND } from '../data/timing.ts';
-import { COUNTER, FELT, GUARD, SOCLE } from '../data/workbench.ts';
+import { COUNTER, FELT, GUARD, SOCLE, SOCLE2 } from '../data/workbench.ts';
 import { dollHeight, type Content } from '../core/doll.ts';
 import {
   activePhases,
+  deliveryCandidates,
   guardSlots,
+  hasTwoHands,
   isGrande,
   isShaking,
   openedContent,
@@ -257,6 +260,15 @@ export function createBoard(
   guardRings.count = 0;
   group.add(guardDiscs, guardRings);
 
+  // 2e socle (nœud M3 « Deux mains ») : même forme que le socle, plus petit ; il n'existe qu'avec le nœud (sans lui,
+  // l'interface n'en dessine que la silhouette).
+  const socle2Pedestal = new Mesh(pedestalGeometry, kit.pedestal);
+  socle2Pedestal.position.set(SOCLE2.x, bevel > 0 ? 0 : height / 2, SOCLE2.z);
+  socle2Pedestal.scale.set(SOCLE2.radius / radius, 1, SOCLE2.radius / radius);
+  socle2Pedestal.receiveShadow = true;
+  socle2Pedestal.visible = false;
+  group.add(socle2Pedestal);
+
   // Socle de la Grande offerte (à droite du socle de jeu), même forme en plus large.
   const grandePedestal = new Mesh(pedestalGeometry, kit.pedestal);
   grandePedestal.position.set(
@@ -362,6 +374,8 @@ export function createBoard(
   const free: DollView[] = [];
   const allViews: DollView[] = [];
   const settled = new Map<number, Settled>();
+  /** Poupées gardées qui remplissent la commande en cours (elles pulsent). */
+  const keptFits = new Set<number>();
   let frame = 0;
   let lastTime = 0;
   /** Réinitialisés à chaque `update` (partagés par les pièces, le piège et la loupe). */
@@ -527,14 +541,35 @@ export function createBoard(
   }
 
   /** Abscisse d'une poupée du tapis : en route, arrêtée derrière le socle (`rank` poupées devant elle), ou glissant sur le socle. */
-  function beltX(b: BeltDoll, rank: number, alpha: number): number {
+  function beltX(b: BeltDoll, rank: number, alpha: number, shift: number): number {
     const wait = WORKBENCH_LOOK.beltWait;
     if (b.glide > 0) {
       const g = clamp01(1 - (b.glide - alpha) / b.glideTotal);
-      return lerp(wait.x, SOCLE.x, easeInOut(g));
+      return lerp(wait.x - shift, b.toSocle2 === true ? SOCLE2.x : SOCLE.x, easeInOut(g));
     }
     const p = clamp01((b.ticks + (b.ticks < b.duration ? alpha : 0)) / b.duration);
-    return Math.min(BOARD.spawnX + (wait.x - BOARD.spawnX) * p, wait.x - rank * wait.spacing);
+    return Math.min(
+      BOARD.spawnX + (wait.x - BOARD.spawnX) * p,
+      wait.x - shift - rank * wait.spacing,
+    );
+  }
+
+  /**
+   * Avec « Deux mains », une poupée qui attend derrière les deux socles recule pour ne pas chevaucher le 2e socle : le recul
+   * s'installe en douceur (lissé comme les poupées posées). Retourne le recul de cette poupée pour cette image.
+   */
+  const waitShift = new Map<string, { value: number; stamp: number }>();
+  function waitBack(b: BeltDoll, twoHands: boolean, dt: number): number {
+    const key = slotKey(b.slot);
+    const goal = twoHands && b.waited ? WORKBENCH_LOOK.beltWaitTwoHandsShift : 0;
+    let s = waitShift.get(key);
+    if (s === undefined) {
+      s = { value: goal, stamp: frame };
+      waitShift.set(key, s);
+    }
+    s.value += (goal - s.value) * (1 - Math.exp(-WORKBENCH_LOOK.settleRate * dt));
+    s.stamp = frame;
+    return s.value;
   }
 
   const arrival: Arrival = {
@@ -781,6 +816,11 @@ export function createBoard(
     const target = targetPlaced(game);
     const grabbedId = game.grab === null ? -1 : game.grab.id;
 
+    const twoHands = hasTwoHands(game);
+    socle2Pedestal.visible = twoHands;
+    for (const [key, s] of waitShift)
+      if (s.stamp !== frame - 1 && s.stamp !== frame) waitShift.delete(key);
+
     // Le tapis : une poupée avance jusqu'au bout, attend derrière le socle si besoin, puis glisse dessus. La Grande achetée
     // attend sur son propre socle (à droite) puis glisse vers le socle de jeu.
     arrival.queue.length = 0;
@@ -812,7 +852,7 @@ export function createBoard(
         }
         continue;
       }
-      const x = beltX(b, rank, alpha);
+      const x = beltX(b, rank, alpha, waitBack(b, twoHands, dt));
       const view = acquire(slotKey(slot), slot.doll.note);
       setBase(view, x, slot.doll.layer, 1);
       const transit = b.ticks < b.duration && b.glide === 0;
@@ -826,6 +866,9 @@ export function createBoard(
     }
 
     // Les poupées posées sur l'établi (socle et feutre) glissent vers leur place ; la poupée saisie est soulevée.
+    keptFits.clear();
+    for (const candidate of deliveryCandidates(game))
+      if (candidate.kept) keptFits.add(candidate.placed.id);
     for (const placed of game.table) {
       if (placed.emerging) continue; // dessinée par l'ouverture de sa chaîne
       const slot = placed.slot;
@@ -874,6 +917,12 @@ export function createBoard(
           h * (1 - squash),
           h * (1 + squash * ANTICIPATION.squashWidth),
         );
+      }
+      if (keptFits.has(placed.id)) {
+        // Poupée gardée qui remplit la commande : elle pulse (RG3).
+        const beat =
+          1 + GUARD_MATCH_FX.scale * (0.5 + 0.5 * Math.sin(2 * Math.PI * GUARD_MATCH_FX.hz * time));
+        view.root.scale.multiplyScalar(beat);
       }
       const point = pointAbove(slot, s.x, arrival.queue[queued]);
       point.z = s.z;

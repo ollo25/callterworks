@@ -87,6 +87,12 @@ export const REFUSAL_FX = { seconds: 0.35, amplitude: 0.12, hz: 14 } as const;
  */
 export const SHAKE_FX = { hz: 9, roll: 0.22, slide: 0.07 } as const;
 
+/**
+ * Poupée gardée qui remplit la commande en cours (RG3) : elle pulse (agrandissement relatif maximal, battements par seconde)
+ * pour dire « livre-moi » ; l'interface y ajoute le mot et la marque ✓ (jamais le mouvement seul).
+ */
+export const GUARD_MATCH_FX = { scale: 0.05, hz: 1.4 } as const;
+
 export const DOLL_HEIGHT = { first: 1.8, shrink: 0.85 } as const;
 
 /**

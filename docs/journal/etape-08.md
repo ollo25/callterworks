@@ -122,5 +122,27 @@
 - Problème 1, partie carte : `TEXTS.shopSoon` supprimé ; `grandeLockText(game)` (src/ui/treeModel.ts) : « Après : Peinture dorée » (parents de A3 non possédés) ou « Après : la Grande en cours » (2e Grande) ; la carte du HUD l'affiche. 1 test.
 - `npm test` 478 tests OK ; `npm run lint`, `tsc --noEmit`, `prettier --check` OK ; `npm run sim` complet : aucun ÉCHEC.
 
+## Correction des problèmes 2 et 3 du joueur-critique (developpeur, 2026-11-13)
+- Consigne : RG1 à RG3 et RM1 à RM3 de la fiche (Révision étape 8), tests RG-T1, RG-T2, RM-T1, RM-T2, critères D2 (sans déplacement), K1, K2. Quota lu : 5 h 32 %, 7 j 43 % (.claude/usage.json, 2026-11-13).
+- Fait : `ORDERS.keptShare` 0,34 et 3e nombre `tailor` (`kind` et `which` inchangés, testé sur 3 000 numéros) ; `demandOf`, `ui/keepModel.ts` (texte RG1) ; action `deliver` (touche C, croix ←, bouton de la carte) ; `SOCLE2` et ses règles (core, rendu, silhouette sans M3) ; étiquette stable (`defaultTarget`, `syncSelection`, `endChainSelection`) ; simulateur sans `toSecondHand`, avec la politique de garde. Détail : docs/architecture.md, « Garder rapporte et 2e socle ».
+- Décisions : voir docs/decisions.md (2026-11-13, developpeur). Écart à la fiche : place du 2e socle (x = −1,8, feutre étendu, tapis raccourci) ; sauvegarde non versionnée de plus (aucun champ ajouté).
+- Problèmes : le 1er essai (2e socle à −1,5) faisait chevaucher les piédestaux ; la ligne « ce que dit la poupée gardée » placée sous le coin recouvrait le 2e socle, donc placée au-dessus de la tête (ancrée sur les points de note).
+- Résultats : `npm test` 507 tests (30 fichiers) OK, dont `tests/orders-gardees.test.ts` (RG-T1, 7 tests) et `tests/garde-deux-socles.test.ts` (RG1, RG-T2, RM1, RM-T1, RM2 = RM-T2, 22 tests) ; `npm run lint` et `npm run build` OK (avertissement 500 kB habituel) ; `npm run sim` complet (35 s) sans ÉCHEC : D2 réfléchie 1 437 → 1 779 poupées (+ 23,8 %), marteleur + 0,0 %, 71,8 poupées au 2e socle par partie, aucun déplacement ; K1 148 livrées sur 165 gardées (89,7 %, 8,3 gardées par partie, 20 graines de 10 min) ; K2 93 244 → 101 632 pièces espérées (+ 9,0 %) ; M1, H1, A1, P7 inchangés.
+- Navigateur (Chrome `--mute-audio` relu dans `chrome://version`, 1280×800, `?debug&neuf&seed=289`) : garder une poupée de couche 3 (R), carte « ✓ ta poupée gardée convient » + « [C] Livrer 83 », clic sur le bouton : argent + 83, commande remplie, coin libéré ; avec M3, deux poupées posées (socle et 2e socle), Espace puis Espace donne deux ouvertures en même temps (`phase` et `phase2` à `opening`), l'étiquette passe seule à la 2e poupée ; 33 appels de rendu au plus, texte le plus petit 13 px, 0 erreur et 0 avertissement console. Captures dans le scratchpad (k3-convient.png, m1-deux-poupees.png, m3-deux-ouvertures.png).
+- Non vérifié : manette physique (la croix ← n'est vérifiée que par `padCommands`) ; ressenti réel du pouls de la poupée gardée (pas de GIF) ; lecture en niveaux de gris des nouvelles lignes (mots et symboles « ✓ », « ∅ », « 🔒 » présents, pas de capture grise).
+- Reprendre ici : relecteur, puis joueur-critique ; question à l'humain à la porte plaisir : « Après le coin de garde, as-tu gardé une poupée pour un client, et l'as-tu livrée ? » et « Après Deux mains, as-tu ouvert deux poupées en même temps sans le chercher ? ». Pas de commit fait.
+
+## Testeur : Garder (RG) et Deux mains (RM) (2026-11-13)
+
+- `npm test` 507 (30 fichiers) OK ; `npm run lint` OK ; `npm run build` OK (avertissement 500 kB habituel).
+- Navigateur : Chrome 157 `--mute-audio` relu dans `chrome://version` (vrai), 1280×800, `?debug&neuf&seed=289`, argent donné par `game.money` (750 puis 850), achats au clavier (T, chiffre, T). Joueur simulé au clavier seul (KeyR, KeyC, Space ; 0,9 à 2 s de lecture ; jamais de souris, de saisie ni de déplacement).
+- Livraison d'une poupée gardée : 2 livrées sur 3 gardées en 310 s de jeu après M1 + C1 ; la 1re à 73,6 s (critère : ≥ 1 en 5 min) OK.
+- Doubles ouvertures après M3 : 23 en 177 s sur la fenêtre de 3 min (la 1re à 3,5 s ; critère : ≥ 3) OK.
+- Textes nouveaux (taille calculée, contraste luminance texte/fond du panneau) : « ✓ ta poupée gardée convient » 15 px, 13,7:1 ; « [C] Livrer 320 » 17 px, 15:1 ; « ✓ Un client la paiera jusqu'à × 2 » sous la poupée gardée 14 px, 13,7:1 ; « Un client la paiera… » / « ∅ Aucun client ne demande la couche N » 13 px, 9,7:1 ; bouton « [R] Garder » 17 px. Plus petit 13 px (≥ 12) OK. Niveaux de gris (`filter: grayscale(1)`) : lignes lisibles, sens porté par ✓ / ∅ et les mots (capture gris-5, vue).
+- Images/s (10 s sans autre mesure) : 59,9 (phase Garder) et 59,9 (phase Deux mains) ; appels de rendu 25 à 37, géométries 23, textures 4. Console : 0 erreur, 0 avertissement ; 0 exception du script.
+- Défaut mineur vu en niveaux de gris : la pastille de note « ●●●○○ » de la poupée gardée chevauche le bord bas de la ligne « ✓ ta poupée gardée convient » (carte à gauche).
+- GIF : docs/gifs/etape-08-garder-deux-mains.gif (960×600, 95 images à 12 i/s, 6,8 Mo) : 3 extraits collés (garder 2,2 s ; livrer 3,0 s, « LIVRÉ +42 » ; deux ouvertures 2,6 s), même partie, coupures entre extraits.
+- Non vérifié : manette physique ; que le joueur humain trouve le geste (mesuré avec un script) ; le script lit l'état du core (`bestDelivery`, `canKeep`) pour décider, les touches sont envoyées en `KeyboardEvent` sur `window`.
+
 ## Commit
 - 77947da (8a), 44e8010 (8b), cf82189 (progress).

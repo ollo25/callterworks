@@ -8,10 +8,17 @@
 export const SOCLE = { x: 0, z: 0, radius: 1.1 } as const;
 
 /**
+ * Le 2e socle (nœud M3 « Deux mains »), à gauche du socle, côté tapis : une cible fixe comme le socle. Avec M3 la tête du
+ * tapis s'y pose quand le socle est pris ; une poupée lâchée dans `radius` s'y pose si elle est libre ; l'aimant doux l'y
+ * attire dans `magnetRadius`. Sans M3 l'interface n'en dessine que la silhouette.
+ */
+export const SOCLE2 = { x: -1.8, z: 0, radius: 0.6, magnetRadius: 0.85 } as const;
+
+/**
  * Le feutre (l'espace de l'établi, socle compris) : un rectangle. Une poupée lâchée dedans y reste exactement où on l'a
  * lâchée ; lâchée dehors, elle revient d'où elle est partie.
  */
-export const FELT = { xMin: -1.9, xMax: 2.8, zMin: -2.0, zMax: 2.2 } as const;
+export const FELT = { xMin: -2.5, xMax: 2.8, zMin: -2.0, zMax: 2.2 } as const;
 
 /**
  * Le comptoir (cible « vendre »), collé à droite du socle : centre, rayon de la zone où lâcher vend, rayon d'aimant (la
@@ -74,6 +81,8 @@ export const PAD = {
     tree: 9,
     /** Croix gauche (indice 14) : dans le panneau de l'arbre, curseur à gauche (croix haut / bas / droite : 12 / 13 / 15). */
     dpadLeft: 14,
+    /** Croix gauche aussi : livrer la poupée gardée ou visée qui remplit la commande (hors du panneau de l'arbre). */
+    deliver: 14,
   },
   axes: { stickX: 0, stickY: 1 },
   /** Un bouton « analogique » (gâchette) compte comme appuyé au-delà de cette valeur. */

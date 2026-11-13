@@ -92,9 +92,12 @@ export interface OrderSpec {
  * Carnet de commandes (fiche commandes.md) : une commande à la fois. `gap` = poupées posées entre une commande finie
  * (remplie ou partie) et la suivante ; `firstGap` = idem à l'achat du carnet ; `goldenShare` = part des commandes
  * dorées après « Commandes dorées » ; `patientFactor` = délai × facteur (arrondi au supérieur) après « Clients patients » ;
- * `seedSalt` mêle la graine pour que les commandes aient leur propre flux, sans toucher aux poupées.
+ * `seedSalt` mêle la graine pour que les commandes aient leur propre flux, sans toucher aux poupées. `keptShare` = part des
+ * commandes non dorées tirées parmi les entrées de `table` qu'une poupée gardée remplit (fiche arbre-de-competences.md, RG2 ;
+ * plage permise [0,25 ; 0,5]).
  */
 export const ORDERS = {
+  keptShare: 0.34,
   gap: 1,
   firstGap: 0,
   goldenShare: 1 / 3,
@@ -116,6 +119,7 @@ export const ORDERS = {
   readonly gap: number;
   readonly firstGap: number;
   readonly goldenShare: number;
+  readonly keptShare: number;
   readonly patientFactor: number;
   readonly seedSalt: number;
   readonly table: readonly OrderSpec[];
@@ -133,8 +137,10 @@ export const SIM = { dolls: 10000, seed: 20261107, decisionSeconds: 0.8 } as con
  */
 export const SIM_PROGRESS = {
   minutes: 20,
-  /** Geste « poser la poupée sur le feutre » avant de l'ouvrir avec Deux mains (s) : le temps que le joueur y met. */
-  moveSeconds: 0.4,
+  /** Garder (K1, K2) : on garde une poupée si `M max × prix` ≥ cette marge × sa valeur en continuant. */
+  keepMargin: 1.1,
+  /** K2 : durée (min) et nombre de graines de la comparaison avec et sans garde (nœuds M1 et C1 donnés, sans autre achat). */
+  keep: { minutes: 10, seeds: 20 },
   /**
    * Gain minimal (pièces) de secouer une poupée = la valeur du geste de 0,6 s au revenu de `pose` dans les 10 premières minutes
    * (≈ 500 pièces par minute). La fiche disait 6,5 (revenu du réfléchi en fin de période) et attendait 3 cases « oui » et 7 « non » ;
@@ -237,6 +243,9 @@ export const PROGRESS_CRITERIA = {
   /** D2 : avec Deux mains, `reflechie` pose au moins ce rapport de poupées en plus par minute, `marteleur` au plus ce rapport. */
   twoHandsReflechieMin: 0.15,
   twoHandsMarteleurMax: 0.02,
+  /** K1 : part minimale des poupées gardées qui sont livrées. K2 : gain minimal de pièces espérées avec la garde (sur `SIM_PROGRESS.keep.minutes` min). */
+  keptDeliveredMin: 0.6,
+  keepGainMin: 0.02,
   /** S1 : cases (couche, note) où secouer rapporte plus que son temps, et cases où il rapporte moins (au moins chacune). */
   shakeCellsYesMin: 3,
   shakeCellsNoMin: 3,

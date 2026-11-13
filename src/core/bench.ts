@@ -1,13 +1,13 @@
 // Géométrie de l'établi (pure) : socle, feutre, comptoir, aimant. Les valeurs viennent de data/workbench.ts.
-import { COUNTER, FELT, GESTURES, GUARD, SOCLE } from '../data/workbench.ts';
+import { COUNTER, FELT, GESTURES, GUARD, SOCLE, SOCLE2 } from '../data/workbench.ts';
 
 export interface Point {
   x: number;
   z: number;
 }
 
-/** Cible sous un point : le comptoir (vendre), un coin de garde (garder), le socle, un point libre du feutre, ou rien (hors de l'établi). */
-export type Spot = 'counter' | 'guard' | 'socle' | 'felt' | 'outside';
+/** Cible sous un point : le comptoir (vendre), un coin de garde (garder), le socle ou le 2e socle, un point libre du feutre, ou rien (hors de l'établi). */
+export type Spot = 'counter' | 'guard' | 'socle' | 'socle2' | 'felt' | 'outside';
 
 const dist = (a: Point, b: Point): number => Math.hypot(a.x - b.x, a.z - b.z);
 
@@ -28,6 +28,10 @@ export function inCounter(p: Point): boolean {
 
 export function inSocle(p: Point): boolean {
   return dist(p, SOCLE) <= SOCLE.radius;
+}
+
+export function inSocle2(p: Point): boolean {
+  return dist(p, SOCLE2) <= SOCLE2.radius;
 }
 
 /** Centre du coin de garde n° `index` (0 = le premier). */
@@ -56,20 +60,26 @@ export function guardIndexOf(p: Point, guardSlots: number): number {
 
 /**
  * Aimant doux : près du comptoir ou d'un coin de garde ouvert, le point est attiré vers son centre ; ailleurs, aucun
- * aimant. `guardSlots` : nombre de coins de garde ouverts (0 sans le nœud M1).
+ * aimant. `guardSlots` : nombre de coins de garde ouverts (0 sans le nœud M1). `twoHands` : le 2e socle existe (nœud M3) et attire
+ * aussi.
  */
-export function snapToTargets(p: Point, guardSlots = 0): Point {
+export function snapToTargets(p: Point, guardSlots = 0, twoHands = false): Point {
   if (dist(p, COUNTER) <= COUNTER.magnetRadius) return { x: COUNTER.x, z: COUNTER.z };
   for (let i = 0; i < Math.min(guardSlots, GUARD.slots.length); i++) {
     if (dist(p, guardPoint(i)) <= GUARD.magnetRadius) return guardPoint(i);
   }
+  if (twoHands && dist(p, SOCLE2) <= SOCLE2.magnetRadius) return socle2Point();
   return p;
 }
 
-/** Ce que désigne un point lâché (le comptoir d'abord, puis un coin de garde ouvert, le socle, le feutre). */
-export function spotAt(p: Point, guardSlots = 0): Spot {
+/**
+ * Ce que désigne un point lâché (le comptoir d'abord, puis un coin de garde ouvert, le 2e socle s'il existe et que le point est
+ * plus près de lui que du socle, le socle, le feutre).
+ */
+export function spotAt(p: Point, guardSlots = 0, twoHands = false): Spot {
   if (inCounter(p)) return 'counter';
   if (guardSlotAt(p, guardSlots) >= 0) return 'guard';
+  if (twoHands && inSocle2(p) && dist(p, SOCLE2) < dist(p, SOCLE)) return 'socle2';
   if (inSocle(p)) return 'socle';
   return inFelt(p) ? 'felt' : 'outside';
 }
@@ -85,6 +95,11 @@ export function keyStep(): Point {
 /** Le socle, comme point. */
 export function soclePoint(): Point {
   return { x: SOCLE.x, z: SOCLE.z };
+}
+
+/** Le 2e socle, comme point. */
+export function socle2Point(): Point {
+  return { x: SOCLE2.x, z: SOCLE2.z };
 }
 
 /** Le comptoir, comme point. */
