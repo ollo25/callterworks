@@ -27,12 +27,13 @@ function ndcOfPixel(rect: ViewRect, px: number, py: number): [number, number] {
   return [((px - rect.left) / rect.width) * 2 - 1, 1 - ((py - rect.top) / rect.height) * 2];
 }
 
-/** Le point du feutre (plan du dessus du socle) que le curseur vise, ou null s'il vise au-dessus de l'horizon. */
-export function feltAt(
+/** Le point du plan horizontal d'altitude `y` que le curseur vise, ou null s'il vise au-dessus de l'horizon. */
+function planeAt(
   camera: PerspectiveCamera,
   rect: ViewRect,
   px: number,
   py: number,
+  y: number,
 ): { x: number; z: number } | null {
   camera.updateMatrixWorld();
   const [nx, ny] = ndcOfPixel(rect, px, py);
@@ -40,8 +41,28 @@ export function feltAt(
   const origin = camera.position;
   const dy = tmp.y - origin.y;
   if (dy >= 0) return null;
-  const k = (grabY - origin.y) / dy;
+  const k = (y - origin.y) / dy;
   return { x: origin.x + (tmp.x - origin.x) * k, z: origin.z + (tmp.z - origin.z) * k };
+}
+
+/** Le point du feutre (plan de saisie, à mi-hauteur d'une poupée) que le curseur vise, ou null s'il vise au-dessus de l'horizon. */
+export function feltAt(
+  camera: PerspectiveCamera,
+  rect: ViewRect,
+  px: number,
+  py: number,
+): { x: number; z: number } | null {
+  return planeAt(camera, rect, px, py, grabY);
+}
+
+/** Le point du sol des cases de la vitrine (dessus de leur disque) que le curseur vise : il désigne la case visée. */
+export function caseGroundAt(
+  camera: PerspectiveCamera,
+  rect: ViewRect,
+  px: number,
+  py: number,
+): { x: number; z: number } | null {
+  return planeAt(camera, rect, px, py, VITRINE_LOOK.disc);
 }
 
 /** Pixels d'un point de la scène. */

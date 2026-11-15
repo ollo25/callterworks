@@ -201,6 +201,10 @@ export const UI_TREE = {
   /** Bouton « Arbre » en bas à droite : largeur et hauteur minimale (px). */
   buttonWidth: 270,
   buttonHeight: 52,
+  /** Marge intérieure (px) du panneau ; le rappel des touches collé en bas déborde d'autant, avec `keysPaddingY` et `keysGap` (px). */
+  panelPadding: 10,
+  keysGap: 8,
+  keysPaddingY: 6,
 } as const;
 
 /**
@@ -210,8 +214,8 @@ export const UI_TREE = {
 export const UI_VITRINE = {
   tagFont: 14,
   tagGap: 38,
-  /** Écart (px) sous la dernière case où se pose le titre de la vitrine. */
-  headDrop: 30,
+  /** Hauteur (px) au-dessus de la 1re case où se pose le bas du titre de la vitrine (au-dessus de son étiquette). */
+  headLift: 24,
   /** Largeur maximale (px) de l'étiquette de la poupée visée (elle passe à la ligne au-delà). */
   labelMaxWidth: 440,
   /** Marge (px) gardée entre une étiquette de la vitrine et le bord droit de l'écran. */
@@ -220,11 +224,17 @@ export const UI_VITRINE = {
   collectorWidth: 620,
   /** Distance (px) du bord droit de l'écran à la rangée de boutons du bas : laisse la place à la carte de la Grande et au bouton « Arbre ». */
   actionsRight: 296,
+  /** Carte du collectionneur : distance au bas de l'écran, largeur de la colonne du bouton « Céder » et écart entre les deux colonnes (px). */
+  collectorBottom: 124,
+  collectorButtonWidth: 200,
+  collectorGap: 14,
   collectorTitleFont: 15,
   collectorGainFont: 18,
   malusWidth: 360,
-  /** Haut (px) du panneau des malus quand la carte de commande n'existe pas encore. */
+  /** Panneau des malus : distance au bord gauche (px), haut quand la carte de commande n'existe pas encore, écart sous elle. */
+  malusLeft: 20,
   malusTop: 84,
+  malusGap: 8,
   malusFont: 14,
   curseFont: 14,
 } as const;

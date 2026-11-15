@@ -215,3 +215,15 @@ Une information non vérifiée n'a rien à faire ici : elle va dans « À vérif
 - Le serveur MCP `playwright-muet` n’écrit des captures que sous le dossier du projet (« outside allowed roots » sinon) : dossier `.playwright-mcp/` (ignoré par git). Sa fenêtre revient à 1264×569 après une navigation : appeler `browser_resize` 1280×800 APRÈS le `navigate`.
 - Dans ce navigateur le jeu tourne à 1 image par seconde (`renderer.info.render.frame` : 1,0 i/s mesuré, avec ou sans vitrine, partie neuve) : les images/s ne s’y mesurent pas ; après un changement d’état, attendre 1,5 s avant de lire le DOM. Appels de rendu mesurés (`?debug`) : 23 partie neuve, 29 à 35 avec les 19 nœuds, la vitrine pleine et une maudite (budget 40).
 - Panneau de l’arbre : à 1280×800 le panneau de l’arbre (19 nœuds + 3 objectifs lointains) mesure 1 519 px de haut pour 772 px visibles ; il défile et le curseur reste visible (mesuré sur les 6 cartes du bas).
+
+## Vérifié le 2026-11-15 (testeur, étape 9b)
+- Chrome piloté par playwright-core (cache npx), `headless:false` : 60 i/s (rAF 165 Hz) ; 10 i/s avec `Document.prototype.hasFocus = () => false`. Le MCP Playwright, lui, tourne à 1 i/s. Vérifié par `info.render.frame` sur 10 s.
+- `document.documentElement.style.filter = 'grayscale(1)'` met aussi le canvas 3D en gris (captures).
+- Avec `?debug`, `window.__matriochka.game` permet de poser un état (`g.purchased.push(id)`, `g.table`, `g.orders.gap = 1` + poupée dans `g.belt`) ; données importables en page par `await import('/src/data/workbench.ts')`.
+- Plan de saisie de la poupée tenue à y = 0,9 : viser une case de vitrine au sol (y = 0) la rate de 1,0 à 1,5 unité.
+- `rm -rf` est refusé même dans une chaîne de commandes.
+
+## Vérifié le 2026-11-15 (développeur, corrections 9b)
+- `playwright-core` du cache npx en Chrome `headless:false` avec `--mute-audio` (relu dans `chrome://version`) sur `npx vite --port 5311 --strictPort` : 1280×800, 0 erreur et 0 avertissement console sur les scénarios de vitrine ; `window.__matriochka.camera` permet de projeter les cases et la poupée en pixels (`Vector3.project`), et `await import('/src/data/workbench.ts')` en page donne `VITRINE_CASES`.
+- Le rayon du curseur coupe le plan de saisie (y = 0,9) à 0,98 à 1,34 unité du centre d'une case posée au sol quand on pointe son disque ; avec le plan du sol (y = 0,05, `caseGroundAt`) la distance mesurée est 0,00 à 0,01 (rayon d'une case 0,36), 10 glissers sur 10 (couches 1 à 5, case de la couche et une autre).
+- Poupée au socle, hauteur mesurée à l'écran avec V1 : 148 · 141 · 134 · 128 · 123 px (couches 1 à 5) contre 148 · 152 · 156 · 159 · 164 px sans V1 ; à l'achat de V1 la caméra glisse en 0,6 s (pas de 0,25 unité au plus entre deux relevés espacés de ≈ 65 ms, pas de saut).

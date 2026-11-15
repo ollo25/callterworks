@@ -38,6 +38,7 @@
 - 9a, developpeur : src/core/collection.ts (nouveau), game.ts, orders.ts, save.ts ; src/data/balance.ts, tree.ts, controls.ts, workbench.ts, save.ts, texts.ts ; src/input/controls.ts, gamepad.ts ; src/main.ts ; src/ui/hud.ts, keepModel.ts, shakeText.ts (nouveau) ; src/sim/progress.ts, progressCriteria.ts, strategies.ts, simulate.ts, etape9Criteria.ts (nouveau) ; tests/etape-09.test.ts et tests/sim-etape9.test.ts (nouveaux), tests/tree.test.ts, arbre-ui.test.ts, sim-arbre.test.ts, progress.test.ts, save.test.ts ; docs/architecture.md, decisions.md, environnement.md.
 
 ## Commit
+- 9a : 4bbcce8. 9b : c3f69a6 (commitée sans relecture ni testeur, arrêt quota).
 
 ## 9b, interface (developpeur, 2026-11-13)
 
@@ -71,3 +72,45 @@
 - Arrêt quota (5 h ≥ 90 %). 9b construite par le developpeur (vitrine, maudites, collectionneur, R4, carrefours en 2 temps, P★, pastille de note, panneau de l'arbre qui défile) ; `npm test` 610 tests OK (35 fichiers), lint propre (relancés par le chef de projet à 17:27). Commitée sans relecture ni mesure du testeur.
 - Prochaine action : `relecteur` sur le commit 9b, puis `testeur` (§7 de la fiche : GIF vitrine, gris, ≥ 12 px, images/s hors MCP), puis `joueur-critique`. Points connus : plongée de la caméra qui sort la vitrine de l'écran aux couches 4 et 5 ; marge de la pastille passée à 6 px non remesurée au navigateur ; P3b fragile sur les graines 777000 et 31415926.
 - Captures du developpeur : .playwright-mcp/etape-09b/.
+
+## Reprise (2026-11-15 20:47)
+- `.claude/usage.json` vieux de 48 h (5 h : null, 7 j : 64 %) : travail prudent, une étape à la fois.
+- Lancés en parallèle (aucun ne modifie de fichier) : `relecteur` sur c3f69a6, `testeur` sur le §7 de la fiche (GIF vitrine, gris, pastille, plongée couches 4-5, images/s).
+- Relecteur 9b : À CORRIGER. (1) texte faux « ☾ × 4 prix × » sur une poupée de chaîne maudite (showcaseModel.ts:156, `.replace` sur `TEXTS.curseInside`) ; (2) aucun test du refus de la Grande lâchée sur la vitrine (game.ts:1531) ; (3) `+ 8` px en dur (hud.ts:1190) ; (4) px en dur dans hud.css (809, 817, 853-856 doublon de `UI_VITRINE.malusTop`, 955-958) ; (5) commentaire faux game.ts:1074 ; (6) bouton « Ranger » visible dès V1, la fiche dit « si la poupée visée peut être rangée » ; (7) lectures de géométrie à chaque image (hud.ts:1187, 1713-1733), coût non mesuré ; (8) `collectorNone` mort (texts.ts:246) ; (9) hash du commit 9b absent du journal (c3f69a6).
+- Corrections reportées après le testeur (éviter de recharger la page pendant ses mesures).
+- Testeur 9b (2026-11-15) : 610 tests OK (35 fichiers), lint et build OK (JS 795,5 kB). GIF docs/gifs/etape-09-vitrine.gif (3,6 s, 1,98 Mo). Gris : maudite, R4, collectionneur, « Ensuite », carrefours lisibles ; maudite distincte d'une Superbe et d'une peinte sans couleur. Pastille : 6 px sous la carte, jamais moins (45 positions × 3 couches). Images/s (vitrine pleine, maudite, malus, collectionneur) : 60 i/s active, 10 i/s inactive simulée (`hasFocus` faux), 39 appels de rendu (budget 40). Le point 7 du relecteur (géométrie lue à chaque image) est donc sans effet mesurable à 60 i/s.
+- Testeur, ÉCHEC : plongée de la caméra, poupée au socle : couche 4 cases 4-5 hors écran (x 1341, 1443) ; couche 5 cases 2 à 5 hors écran, étiquette « Couche 5 » sur la carte « Arbre », « Vitrine 0/5 » coupée en bas. Pendant un glisser : 5 cases visibles et atteignables (OK).
+- Testeur, autres défauts : « Vitrine N/5 » chevauche la carte « La Grande » dès la couche 3 ; viser une case sur le sol rate de 1,0 à 1,5 unité (plan de saisie à y = 0,9) ; une fois, E n'a pas rangé (non reproduit en 3 essais).
+- Refusé : `rm -rf` du dossier temporaire du testeur (C:\Users\User\AppData\Local\Temp\qa9b\frames) ; contournement non tenté.
+
+## Corrections 9b (developpeur, 2026-11-15)
+
+### Décisions
+- [agent] Plongée avec V1 : `CAMERA_DIVE.withVitrine` = 0,88 par couche (0,82 sans V1) et visée décalée de 2,5 unités vers la vitrine ; transition de 0,6 s à l'achat (pas de saut, mesuré), rien ne change sans V1. Limiter la seule plongée ne suffit pas (essai à 0,88 sans visée décalée : case 5 à x 1 292 à la couche 5 ; à 0,90 : x 1 304). Copiée dans docs/decisions.md.
+- Vitrine resserrée : x 3,4, z de −1,6 à 1,4 par pas de 0,75, rayon 0,36 (le test garde « écart > 2 rayons » et « hors du feutre »). Le décalage de 0,1 vers le fond sort le disque de la case 5 de la carte de la Grande (3 px de recouvrement à z −1,5 → 0).
+- Titre « Vitrine N/5 · copeaux » sur une ligne au-dessus de la 1re case (en bas il passait sous la carte de la Grande dès la couche 3 : aucune place à droite en bas).
+- Case visée = point où le rayon du curseur coupe le sol des cases (`Grab.groundX/groundZ`, `GestureEnv.toGround`, `caseGroundAt`, commande `move` avec `ground`). L'étiquette suit cette case : « ▸ Ranger ici » (c'est la case de la poupée) ou « ▸ Ranger en case N » (elle ira dans la sienne, règle gardée) ou le refus.
+- Bouton « Ranger » : visible seulement si la poupée visée peut être rangée (aucun refus, ou lecture ou secousse en cours, `busy` = `isShaking` : `storeButtonShown`), passé en tête de la rangée pour que les autres boutons ne bougent pas quand il apparaît.
+- Chaîne maudite : bandeau « ☾ chaîne maudite : prix × 4 » (texte dédié `curseChainBanner`) ; `collectorNone` supprimé ; px en dur de hud.css / hud.ts passés dans `UI_VITRINE` et `UI_TREE` (variables CSS `--collector-bottom`, `--collector-button-width`, `--collector-gap`, `--malus-left`, `--malus-top`, `--tree-pad`, `--tree-keys-gap`, `--tree-keys-pad-y`) ; `+ 8` → `UI_VITRINE.malusGap` ; commentaire de `store` corrigé (le motif du refus est gardé dans `lastStoreRefusal`). Point 7 (géométrie lue à chaque image) : rien changé.
+
+### Problèmes rencontrés
+- Mon premier calcul (vitrine plus près + visée décalée à 0,82 par couche) laissait la case 5 à y 695 à la couche 5, sous la carte de la Grande : c'est la profondeur (z 1,6 près de la caméra) et non la largeur qui pousse la case vers le bas ; d'où 0,88 par couche.
+- La visée décalée sortait le disque de la case 5 de 3 px sur la carte de la Grande à la couche 5 : colonne avancée de 0,1 vers le fond.
+- Scripts d'édition : un remplacement `String.replace` qui ne trouve rien est silencieux (un script d'insertion a recopié un en-tête faux (relu avant de l'écrire dans le doc)) : le helper `sub` lève une erreur, l'utiliser partout.
+- `docs/decisions.md` a des fins de ligne LF (le `file` annonçait CRLF à tort : `od` montre `\n` seul) ; `docs/environnement.md` a une fin LF dans sa dernière section.
+
+### Résultats mesurés (Chrome `headless:false`, `--mute-audio` relu, 1280×800, vite sur le port 5311)
+- A : poupée au socle, couches 1 à 5, les 5 cases + étiquettes + disques entre 8 px et le bord, aucun chevauchement avec une carte du HUD (Grande, Arbre, Dedans, commande, collectionneur, malus, boutons du bas) : 0 problème sur 5 couches (avant : 17 problèmes). Dernière case à (1 098, 578) à la couche 5 (avant : (1 662, 766)). HUD chargé (collectionneur, 3 malus, maudite, peinte) : 0 problème sur 10 états.
+- B : titre à y 257 (couche 5) à 271 (couche 1), « Dedans » finit à y 213 (3 lignes) ou 239 (4 lignes, couches 2 et 3) : 18 px de marge minimum ; titre à droite de x 988, jamais sur la carte de la Grande.
+- C : pointeur sur le disque d'une case, 10 glissers (couches 1 à 5, case de la couche et une autre) : distance au centre de la case 0,00 à 0,01 (rayon 0,36) ; le plan de saisie en était à 0,98 à 1,34 ; l'étiquette « Ranger ici » (ou « en case N ») est sur la case pointée 10 fois sur 10 ; lâcher range dans la case de la couche.
+- Poupée du socle : 148 · 141 · 134 · 128 · 123 px (couches 1 à 5) avec V1 contre 148 · 152 · 156 · 159 · 164 px avant. Pied de la poupée à la couche 5 : x 526 (676 avant).
+- Rendu : 60,2 i/s, 26 appels de rendu au plus, 17 géométries, 4 textures (vitrine pleine, offre du collectionneur, couche 5). Ranger : visible pour une Superbe, masqué pour une Belle ou la Grande, visible grisé pendant la lecture. 0 erreur et 0 avertissement console.
+- `npm test` : 617 tests (35 fichiers), `npm run lint`, `npx tsc --noEmit`, `npm run build` sans erreur.
+- Captures : .playwright-mcp/etape-09b-corrections/ (avant-plongee-couche1..5, apres-plongee-couche1..5, apres-glisser-*, apres-charge-*).
+
+### Fichiers modifiés (corrections 9b)
+- src/core/game.ts · src/data/{graphics,texts,ui,workbench}.ts · src/input/gestures.ts · src/main.ts · src/render/{cameraDive,workbench}.ts · src/ui/{hud.ts,hud.css,showcaseModel}.ts · tests/{vitrine-glisser,etape-09-ui,mains-rendu}.test.ts · docs/{architecture,decisions,environnement}.md.
+- Non vérifié : une manette réelle et un écran autre que 1280×800 (la plongée avec V1 n'a pas été mesurée à 1920×1080).
+- 21:25 chef de projet : après corrections, `npm test` 617 tests OK (35 fichiers), lint propre. Lancés : relecteur (corrections) et joueur-critique.
+- Relecteur des corrections : règles d'or OK, points 1-6 et 8 réglés ; écarts de docs (progress.md, architecture.md sans `storeButtonShown`, « ouverture en cours » au lieu de « secousse » pour `busy`) corrigés par le chef de projet ; commentaires hud.ts:1134 et showcaseModel.ts:66 à corriger après le joueur-critique (éviter un rechargement de page pendant sa partie).
+- Joueur-critique étape 9 (2026-11-15, partie neuve de 13 min + états posés) : 5/10. (1) Ranger et céder sans retour : aucun événement, aucun son, aucun nombre ; la poupée se téléporte (0 ms) ; Superbes rangées 61 à 69 px (cible ≥ 70), à demi cachées par leurs étiquettes. (2) Maudite invisible en 3D (même modèle) ; après « clients absents », la carte dit « Prochain client dans 1 poupée » contre « encore 7 poupées » au malus. (3) Aucun contenu de l'étape 9 atteint en 13 min (dernier achat C2 à 11:09, ≈ 460 pièces/min) : 22 Superbes vues, toutes vendues ; V1 bloquée par « garde une Superbe » car le seul coin était pris de 3:44 à 13:00 par une Très belle de couche 1 jamais demandée. Question pour l'humain : « En rangeant ta première Superbe, as-tu eu l'impression d'avoir gagné quelque chose, sans lire le texte ? »

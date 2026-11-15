@@ -109,6 +109,20 @@ describe('plongée de la caméra', () => {
     }
   });
 
+  it('avec la vitrine (V1) la plongée est plus douce, et passe en douceur d un réglage à l autre', () => {
+    const soft = CAMERA_DIVE.withVitrine.perLayer;
+    expect(soft).toBeGreaterThan(CAMERA_DIVE.perLayer);
+    expect(diveScale(1, SOCLE.x, SOCLE.z, 1)).toBe(1);
+    for (let layer = 2; layer <= 5; layer++) {
+      expect(diveScale(layer, SOCLE.x, SOCLE.z, 1)).toBeCloseTo(soft ** (layer - 1), 10);
+      const without = diveScale(layer, SOCLE.x, SOCLE.z, 0);
+      const half = diveScale(layer, SOCLE.x, SOCLE.z, 0.5);
+      const full = diveScale(layer, SOCLE.x, SOCLE.z, 1);
+      expect(half).toBeGreaterThan(without);
+      expect(half).toBeLessThan(full);
+    }
+  });
+
   it('plus la poupée est loin du socle, moins la caméra plonge ; jamais plus qu au socle', () => {
     for (let layer = 2; layer <= 5; layer++) {
       const centre = diveScale(layer, SOCLE.x, SOCLE.z);

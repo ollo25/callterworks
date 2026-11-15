@@ -48,6 +48,9 @@ export const GRANDE_VISUAL = {
  * Étape 8b : plus la poupée est loin du socle, moins la caméra plonge (`offCenterEase` = part de l'avance retirée à
  * `offCenterRadius` unités du socle et au-delà), pour que le comptoir et les coins de garde ne passent jamais sous les
  * boutons du bas ni les cartes de droite (mesuré à 1280x800, voir docs/journal/etape-08.md).
+ * Étape 9b, avec la vitrine (nœud V1) : les cinq cases sont à droite du feutre ; à 0,82 par couche elles sortent de l'écran dès
+ * la couche 3 (mesuré à 1280x800). `withVitrine` règle la plongée une fois V1 acheté : `perLayer` plus doux et une plongée qui
+ * vise un point décalé de (`aimX`, `aimZ`) unités vers la vitrine. La transition dure `easeSeconds` (pas de saut de caméra à l'achat).
  */
 export const CAMERA_DIVE = {
   perLayer: 0.82,
@@ -55,6 +58,7 @@ export const CAMERA_DIVE = {
   outSeconds: 0.6,
   offCenterEase: 0.6,
   offCenterRadius: 2,
+  withVitrine: { perLayer: 0.88, aimX: 2.5, aimZ: 0, easeSeconds: 0.6 },
 } as const;
 
 /** Sol : côté du carré, en unités de la scène. */

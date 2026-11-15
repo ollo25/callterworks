@@ -61,6 +61,14 @@ export function vitrineModel(game: Game): VitrineModel {
   };
 }
 
+/**
+ * Le bouton « [E] Ranger » est visible si la poupée visée peut être rangée (fiche etape-09 §1.1) : aucun refus, ou un refus qui
+ * passe tout seul (lecture en cours, secousse en cours). Les autres refus se disent quand on appuie sur E.
+ */
+export function storeButtonShown(reason: StoreRefusal | null): boolean {
+  return reason === null || reason === 'tooSoon' || reason === 'busy';
+}
+
 /** Le refus d'un rangement en mots (« Seulement une Superbe », « Case 2 déjà pleine »), ou '' s'il n'y a rien à dire. */
 export function storeRefusalText(reason: StoreRefusal, layer?: number): string {
   if (reason === 'caseFull' && layer !== undefined) return `Case ${layer} déjà pleine`;
@@ -153,7 +161,10 @@ export function curseLabel(slot: Slot): CurseLabel | null {
   if (curse === undefined) return null;
   if (!curse.outer) {
     const times = `${TEXTS.curseChain} ${frDecimal(CURSE.priceFactor)}`;
-    return { tag: times, banner: `${times} ${TEXTS.curseInside.replace('dedans : ', '')}` };
+    return {
+      tag: times,
+      banner: `${TEXTS.curseMark} ${TEXTS.curseChainBanner} ${frDecimal(CURSE.priceFactor)}`,
+    };
   }
   return {
     tag: `${TEXTS.curseMark} ${TEXTS.curseWord}`,
@@ -179,14 +190,17 @@ export function copeauxLines(game: Game): string[] {
 }
 
 /**
- * Pendant qu'on glisse une poupée au-dessus de la vitrine : la case où elle irait (celle de sa couche, quelle que soit la case
- * visée) et ce que dit l'étiquette de cette case (« ▸ Ranger ici », ou la raison du refus). null hors de la vitrine.
+ * Pendant qu'on glisse une poupée au-dessus de la vitrine : la case sous le pointeur (le point du sol que vise le curseur) et ce
+ * que dit son étiquette : « ▸ Ranger ici » si c'est la case de la poupée, « ▸ Ranger en case 3 » si elle ira dans la sienne, ou
+ * la raison du refus. null hors de la vitrine.
  */
 export function dropHint(
   game: Game,
 ): { readonly index: number; readonly ok: boolean; readonly text: string } | null {
   const grab = game.grab;
-  if (grab === null || vitrineCaseAt({ x: grab.rawX, z: grab.rawZ }) < 0) return null;
+  if (grab === null) return null;
+  const pointed = vitrineCaseAt({ x: grab.groundX, z: grab.groundZ });
+  if (pointed < 0) return null;
   const placed = game.table.find((p) => p.id === grab.id);
   if (placed === undefined) return null;
   const layer = placed.slot.doll.layer;
@@ -197,9 +211,10 @@ export function dropHint(
       : game.vitrine[layer - 1] === true
         ? 'caseFull'
         : null;
+  const here = pointed === layer - 1 ? TEXTS.vitrineHere : `${TEXTS.vitrineHereElse} ${layer}`;
   return {
-    index: layer - 1,
+    index: pointed,
     ok: reason === null,
-    text: reason === null ? TEXTS.vitrineHere : storeRefusalText(reason, layer),
+    text: reason === null ? here : storeRefusalText(reason, layer),
   };
 }

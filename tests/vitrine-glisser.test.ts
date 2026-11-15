@@ -10,6 +10,7 @@ import {
   type Game,
   type Slot,
 } from '../src/core/game.ts';
+import { num } from '../src/core/numbers.ts';
 import { NOTES } from '../src/data/balance.ts';
 import { VITRINE_ID } from '../src/data/tree.ts';
 import { FELT, VITRINE_CASES, VITRINE_LOOK } from '../src/data/workbench.ts';
@@ -96,6 +97,50 @@ describe('glisser une Superbe sur une case', () => {
     expect(dropGrab(without)).toBe(false);
     expect(without.vitrine.some(Boolean)).toBe(false);
     expect(without.lastStoreRefusal).toBeNull();
+  });
+
+  it('la Grande lâchée sur une case : refus « grande », elle revient et la vitrine reste vide', () => {
+    const game = bench();
+    const p = putAtSocle(game, {
+      index: 1,
+      doll: { layer: 3, note: SUPERBE, content: { kind: 'empty' } },
+      scale: num(25),
+      outerPrice: num(650),
+    });
+    const from = { x: p.x, z: p.z };
+    expect(grabPlaced(game, p.id)).toBe(true);
+    const c = VITRINE_CASES[2]!;
+    moveGrab(game, c.x, c.z);
+    expect(game.grab?.outside).toBe(false);
+    expect(dropGrab(game)).toBe(false);
+    expect(game.vitrine.some(Boolean)).toBe(false);
+    expect(game.table).toHaveLength(1);
+    expect({ x: game.table[0]!.x, z: game.table[0]!.z }).toEqual(from);
+    expect(game.lastStoreRefusal?.reason).toBe('grande');
+  });
+
+  it('la case visée est celle sous le pointeur au sol, pas celle du plan de saisie plus haut', () => {
+    const game = bench();
+    const p = putAtSocle(game, slot(3, SUPERBE));
+    grabPlaced(game, p.id);
+    const c = VITRINE_CASES[2]!;
+    // Le plan de saisie (plus haut) tombe à côté de toute case ; le rayon coupe le sol sur la case 3.
+    moveGrab(game, c.x - 1.2, c.z + 1.2, { x: c.x, z: c.z });
+    expect(game.grab?.outside).toBe(false);
+    expect(dropGrab(game)).toBe(true);
+    expect(game.vitrine).toEqual([false, false, true, false, false]);
+  });
+
+  it('un point du plan de saisie sur une case ne suffit pas : c’est le point au sol qui compte', () => {
+    const game = bench();
+    const p = putAtSocle(game, slot(3, SUPERBE));
+    grabPlaced(game, p.id);
+    const c = VITRINE_CASES[2]!;
+    moveGrab(game, c.x, c.z, { x: 0, z: 0 });
+    expect(game.grab?.outside).toBe(true);
+    expect(dropGrab(game)).toBe(false);
+    expect(game.vitrine.some(Boolean)).toBe(false);
+    expect(game.lastStoreRefusal).toBeNull();
   });
 
   it('la touche E refusée garde aussi la raison (mais pas « sans cible » ni « sans V1 »)', () => {

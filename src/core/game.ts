@@ -119,7 +119,13 @@ export type Command =
   | 'cancel'
   | { readonly kind: 'select'; readonly id: number }
   | { readonly kind: 'grab'; readonly id: number }
-  | { readonly kind: 'move'; readonly x: number; readonly z: number }
+  | {
+      readonly kind: 'move';
+      readonly x: number;
+      readonly z: number;
+      /** Où le rayon du curseur coupe le plan des cases de la vitrine (voir `Grab.groundX`) ; absent : le point (x, z). */
+      readonly ground?: { readonly x: number; readonly z: number };
+    }
   | { readonly kind: 'push'; readonly x: number; readonly z: number };
 
 /**
@@ -238,6 +244,12 @@ export interface Grab {
   readonly fromZ: number;
   rawX: number;
   rawZ: number;
+  /**
+   * Où le rayon du curseur coupe le plan des cases de la vitrine (le sol) : c'est ce point, et non (rawX, rawZ) pris au plan de
+   * saisie plus haut, qui désigne une case. Clavier et manette : le même point que (rawX, rawZ).
+   */
+  groundX: number;
+  groundZ: number;
   /** Vitesse du stick de la manette (−1 à 1 par axe). */
   vx: number;
   vz: number;
@@ -1071,7 +1083,8 @@ export function canStore(game: Game): boolean {
 /**
  * Range la Superbe visée dans la case de sa couche (touche E, Y maintenu, glisser sur la case ; nœud V1) : la poupée quitte
  * l'établi, la case est pleine (+1 copeau au recul), c'est définitif (seul le collectionneur la reprend). Peinte ou maudite :
- * rangée quand même. Aucune main n'est prise. Faux (et rien ne change) si `storeRefusal` donne une raison.
+ * rangée quand même. Aucune main n'est prise. Faux si `storeRefusal` donne une raison : la poupée ne bouge pas et, sauf pour
+ * `locked` et `noTarget`, `lastStoreRefusal` garde le motif (le texte du refus).
  */
 export function store(game: Game): boolean {
   const refusal = storeRefusal(game);
@@ -1439,6 +1452,8 @@ export function grabPlaced(game: Game, id: number): boolean {
     fromZ: placed.z,
     rawX: placed.x,
     rawZ: placed.z,
+    groundX: placed.x,
+    groundZ: placed.z,
     vx: 0,
     vz: 0,
     outside: false,
@@ -1447,23 +1462,28 @@ export function grabPlaced(game: Game, id: number): boolean {
 }
 
 /** Pose la poupée saisie sous le point visé : le feutre est clamé, le comptoir l'attire (aimant), hors de l'établi on note `outside`. */
-function aimGrab(game: Game, x: number, z: number): void {
+function aimGrab(game: Game, x: number, z: number, ground: Point = { x, z }): void {
   const grab = game.grab;
   if (grab === null) return;
   const placed = placedById(game, grab.id);
   if (placed === null) return;
   grab.rawX = x;
   grab.rawZ = z;
+  grab.groundX = ground.x;
+  grab.groundZ = ground.z;
   // Une case de la vitrine (nœud V1) est hors du feutre mais on peut y lâcher une Superbe : ce n'est pas « hors de l'établi ».
-  grab.outside = !inFelt({ x, z }) && !(owns(game, VITRINE_ID) && vitrineCaseAt({ x, z }) >= 0);
+  grab.outside = !inFelt({ x, z }) && !(owns(game, VITRINE_ID) && vitrineCaseAt(ground) >= 0);
   const q = snapToTargets(clampToFelt({ x, z }), guardSlots(game), hasTwoHands(game));
   placed.x = q.x;
   placed.z = q.z;
 }
 
-/** Déplace la poupée saisie vers le point visé (souris). */
-export function moveGrab(game: Game, x: number, z: number): void {
-  aimGrab(game, x, z);
+/**
+ * Déplace la poupée saisie vers le point visé (souris). `ground` : le point où le rayon du curseur coupe le sol des cases de
+ * la vitrine (il désigne la case) ; absent, c'est le point (x, z).
+ */
+export function moveGrab(game: Game, x: number, z: number, ground?: Point): void {
+  aimGrab(game, x, z, ground);
 }
 
 /** Déplace la poupée saisie d'un pas de flèche (1 / `keyStepDivisions` du feutre), à partir du point visé non aimanté. */
@@ -1530,7 +1550,7 @@ export function dropGrab(game: Game): boolean {
     return false;
   }
   // Lâchée sur une case de la vitrine : la Superbe est rangée dans la case de sa couche (même si on a visé une autre case).
-  if (owns(game, VITRINE_ID) && vitrineCaseAt({ x: grab.rawX, z: grab.rawZ }) >= 0) {
+  if (owns(game, VITRINE_ID) && vitrineCaseAt({ x: grab.groundX, z: grab.groundZ }) >= 0) {
     restore();
     game.selected = placed.id;
     return store(game);
@@ -1595,7 +1615,7 @@ export function perform(game: Game, command: Command): void {
         grabPlaced(game, command.id);
         return;
       case 'move':
-        moveGrab(game, command.x, command.z);
+        moveGrab(game, command.x, command.z, command.ground);
         return;
       case 'push':
         if (game.grab !== null) {

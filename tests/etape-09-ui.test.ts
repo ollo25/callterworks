@@ -2,7 +2,14 @@
 // commande suivante, glisser vers le collectionneur. Aucun DOM : chaque phrase est calculée pour l'état de la partie.
 import { describe, expect, it } from 'vitest';
 import { collectorGain, SUPERBE_NOTE } from '../src/core/collection.ts';
-import { createGame, grabPlaced, moveGrab, type Game, type Slot } from '../src/core/game.ts';
+import {
+  createGame,
+  grabPlaced,
+  moveGrab,
+  storeRefusal,
+  type Game,
+  type Slot,
+} from '../src/core/game.ts';
 import { formatNum, num } from '../src/core/numbers.ts';
 import type { Order } from '../src/core/orders.ts';
 import { COPEAUX, CURSE, VITRINE } from '../src/data/balance.ts';
@@ -19,6 +26,7 @@ import {
   dropHint,
   malusLines,
   storeAimLine,
+  storeButtonShown,
   storeRefusalText,
   vitrineModel,
 } from '../src/ui/showcaseModel.ts';
@@ -78,6 +86,25 @@ describe('vitrine : étiquettes des cases', () => {
     ).toBeNull(); // la Grande
   });
 
+  it('le bouton Ranger n’est visible que si la poupée visée peut être rangée (ou le pourra tout de suite)', () => {
+    const g = game(['V1']);
+    expect(storeButtonShown(storeRefusal(g))).toBe(false); // rien de visé
+    const p = putAtSocle(g, slot(3, SUPERBE_NOTE));
+    p.readTick = g.tick - 100;
+    expect(storeButtonShown(storeRefusal(g))).toBe(true);
+    p.readTick = g.tick; // encore en lecture : le bouton est là, grisé
+    expect(storeRefusal(g)).toBe('tooSoon');
+    expect(storeButtonShown('tooSoon')).toBe(true);
+    expect(storeButtonShown('busy')).toBe(true);
+    for (const reason of ['locked', 'noTarget', 'grande', 'notSuperbe', 'caseFull'] as const) {
+      expect(storeButtonShown(reason)).toBe(false);
+    }
+    p.slot = slot(3, SUPERBE_NOTE - 1);
+    p.readTick = g.tick - 100;
+    expect(storeButtonShown(storeRefusal(g))).toBe(false); // pas une Superbe
+    expect(storeButtonShown(storeRefusal(game([])))).toBe(false); // sans V1
+  });
+
   it('les refus se disent en mots', () => {
     expect(storeRefusalText('notSuperbe')).toBe('Seulement une Superbe');
     expect(storeRefusalText('grande')).toBe('Pas la Grande');
@@ -85,19 +112,33 @@ describe('vitrine : étiquettes des cases', () => {
     expect(storeRefusalText('tooSoon')).toBe('');
   });
 
-  it('glisser : l’étiquette de la case de la couche de la poupée dit « Ranger ici » ou pourquoi pas', () => {
+  it('glisser : l’étiquette de la case sous le pointeur dit « Ranger ici » ou pourquoi pas', () => {
     const g = game(['V1']);
     const p = putAtSocle(g, slot(3, SUPERBE_NOTE));
     grabPlaced(g, p.id);
     moveGrab(g, 0, 0);
     expect(dropHint(g)).toBeNull(); // pas au-dessus de la vitrine
-    const c = VITRINE_CASES[0]!;
+    const c = VITRINE_CASES[2]!;
     moveGrab(g, c.x, c.z);
     expect(dropHint(g)).toEqual({ index: 2, ok: true, text: TEXTS.vitrineHere });
     g.vitrine[2] = true;
     expect(dropHint(g)).toEqual({ index: 2, ok: false, text: 'Case 3 déjà pleine' });
     g.table[0]!.slot = slot(3, SUPERBE_NOTE - 1);
     expect(dropHint(g)?.text).toBe('Seulement une Superbe');
+  });
+
+  it('glisser : l’étiquette suit la case sous le pointeur (le point du sol), pas celle de la couche', () => {
+    const g = game(['V1']);
+    const p = putAtSocle(g, slot(3, SUPERBE_NOTE));
+    grabPlaced(g, p.id);
+    const first = VITRINE_CASES[0]!;
+    moveGrab(g, first.x, first.z);
+    expect(dropHint(g)).toEqual({ index: 0, ok: true, text: `${TEXTS.vitrineHereElse} 3` });
+    const last = VITRINE_CASES[4]!;
+    moveGrab(g, 0, 0, { x: last.x, z: last.z }); // le plan de saisie tombe ailleurs, le sol sur la case 5
+    expect(dropHint(g)?.index).toBe(4);
+    moveGrab(g, first.x, first.z, { x: 0, z: 0 }); // le plan de saisie est sur une case, pas le sol
+    expect(dropHint(g)).toBeNull();
   });
 });
 
@@ -132,10 +173,10 @@ describe('maudites : étiquette, bandeau, malus actifs', () => {
     );
   });
 
-  it('une poupée de sa chaîne : « ☾ × 4 » ; une poupée ordinaire : rien', () => {
-    expect(curseLabel(slot(3, 3, { curse: { malus: 'loupe', outer: false } }))!.tag).toBe(
-      `☾ × ${CURSE.priceFactor}`,
-    );
+  it('une poupée de sa chaîne : « ☾ × 4 » et un bandeau complet ; une poupée ordinaire : rien', () => {
+    const chain = curseLabel(slot(3, 3, { curse: { malus: 'loupe', outer: false } }))!;
+    expect(chain.tag).toBe(`☾ × ${CURSE.priceFactor}`);
+    expect(chain.banner).toBe(`☾ chaîne maudite : prix × ${CURSE.priceFactor}`);
     expect(curseLabel(slot(3, 3))).toBeNull();
   });
 
@@ -269,6 +310,19 @@ describe('glisser la Superbe de la vitrine sur la carte du collectionneur', () =
     gestures.move(900, 500);
     gestures.up();
     expect(sent).toEqual(['cede']);
+  });
+
+  it('le glisser d’une poupée envoie le point du sol sous le curseur (la case visée), pas seulement celui du feutre', () => {
+    const sent: unknown[] = [];
+    const gestures = createGestures({
+      pick: () => ({ id: 7, x: 0, z: 0 }),
+      toFelt: (px) => ({ x: px / 100, z: 1 }),
+      toGround: (px) => ({ x: px / 100 + 1, z: 2 }),
+      dispatch: (c) => sent.push(c),
+    });
+    gestures.down(100, 100, 0);
+    gestures.move(300, 100);
+    expect(sent.at(-1)).toEqual({ kind: 'move', x: 2, z: 0, ground: { x: 4, z: 2 } }); // le décalage de saisie ne touche pas le sol
   });
 
   it('lâchée ailleurs, ou sans avoir bougé, ou saisie hors de la case demandée : rien', () => {

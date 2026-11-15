@@ -18,3 +18,4 @@ metadata:
 - Erreur : sleep long bloque ; attendre par Bash run_in_background + until grep DONE.
 - 2026-11-12 etape 8 : script scratchpad crit08/play2.mjs (arbre par clic souris sur .tree-card, gestes S R P, Deux mains = Entree + fleches + Entree). Pas d outil Write : ecrire par cat >> en morceaux sans apostrophes.
 - Erreur : locator hasText "Peinture doree" visait la carte Commandes dorees ("Apres : Peinture doree"), 37 achats rates, partie 1 perdue apres 6 min. Correction : chercher le texte exact d une feuille du DOM puis page.mouse.click au centre.
+- 2026-11-15 etape 9 : scripts scratchpad crit09 (play.mjs partie, pose.mjs etats). Erreur : noeud pose sans son objectif = carte verrouillee, clic sans effet. Correction : poser aussi g.events (deliver, paint...) avant d acheter. Juice d une action : comparer longueur de __matriochka.events et .cues avant / apres.

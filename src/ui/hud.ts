@@ -59,6 +59,7 @@ import {
   dropHint,
   malusLines,
   storeAimLine,
+  storeButtonShown,
   storeRefusalText,
   vitrineModel,
 } from './showcaseModel.ts';
@@ -351,6 +352,14 @@ export function createHud(
     '--vitrine-gap': `${UI_VITRINE.tagGap}px`,
     '--store-width': `${UI_VITRINE.storeWidth}px`,
     '--actions-right': `${UI_VITRINE.actionsRight}px`,
+    '--collector-bottom': `${UI_VITRINE.collectorBottom}px`,
+    '--collector-button-width': `${UI_VITRINE.collectorButtonWidth}px`,
+    '--collector-gap': `${UI_VITRINE.collectorGap}px`,
+    '--malus-left': `${UI_VITRINE.malusLeft}px`,
+    '--malus-top': `${UI_VITRINE.malusTop}px`,
+    '--tree-pad': `${UI_TREE.panelPadding}px`,
+    '--tree-keys-gap': `${UI_TREE.keysGap}px`,
+    '--tree-keys-pad-y': `${UI_TREE.keysPaddingY}px`,
     '--collector-width': `${UI_VITRINE.collectorWidth}px`,
     '--fs-collector-title': `${UI_VITRINE.collectorTitleFont}px`,
     '--fs-collector-gain': `${UI_VITRINE.collectorGainFont}px`,
@@ -466,7 +475,7 @@ export function createHud(
   storeButton.style.display = 'none';
   storeButton.addEventListener('mousedown', (e) => e.preventDefault());
   storeButton.addEventListener('click', () => onAction('store'));
-  actions.append(peekButton, shakeButton, keepButton, storeButton, paintButton);
+  actions.append(storeButton, peekButton, shakeButton, keepButton, paintButton);
 
   // Carte de commande (sous le compteur) : cachée tant que le carnet n'est pas acheté.
   const order = el('div', 'order');
@@ -1121,13 +1130,17 @@ export function createHud(
     paintButton.disabled = !can;
   }
 
-  /** Bouton Ranger (nœud V1) : la case de la Superbe visée, ou ce qui l'en empêche. Masqué avant l'achat. */
+  /**
+   * Bouton Ranger (nœud V1) : la case de la Superbe visée, ou ce qui l'en empêche pour l'instant (lecture ou secousse en cours).
+   * Visible seulement si la poupée visée peut être rangée (fiche etape-09 §1.1) ; les autres refus (« Seulement une Superbe »,
+   * « Pas la Grande », « Case 3 déjà pleine ») se disent quand on appuie sur E.
+   */
   function updateStore(game: Game): void {
-    const owned = owns(game, VITRINE_ID);
-    storeButton.style.display = owned ? '' : 'none';
-    if (!owned) return;
+    const reason = owns(game, VITRINE_ID) ? storeRefusal(game) : 'locked';
+    const shown = storeButtonShown(reason);
+    storeButton.style.display = shown ? '' : 'none';
+    if (!shown) return;
     const target = targetPlaced(game);
-    const reason = storeRefusal(game);
     const layer = target === null ? undefined : target.slot.doll.layer;
     const signature = `${reason ?? ''}|${layer ?? ''}`;
     if (signature === storeSignature) return;
@@ -1187,7 +1200,7 @@ export function createHud(
       const top =
         order.style.display === 'none'
           ? UI_VITRINE.malusTop
-          : order.getBoundingClientRect().bottom + 8;
+          : order.getBoundingClientRect().bottom + UI_VITRINE.malusGap;
       const written = `${Math.round(top)}px`;
       if (malusPanel.style.top !== written) malusPanel.style.top = written;
     }
@@ -1217,7 +1230,7 @@ export function createHud(
     vitrineSignature = signature;
     vitrineOwned = owned;
     if (!owned) return;
-    vitrineHead.textContent = `${model.summary}\n${model.copeaux}`;
+    vitrineHead.textContent = `${model.summary} · ${model.copeaux}`;
     vitrineTags.forEach((tag, i) => {
       const text = hint !== null && hoverCase === i ? hint.text : (model.cases[i]?.text ?? '');
       if (tag.textContent !== text) tag.textContent = text;
@@ -1772,15 +1785,15 @@ export function createHud(
       tag.style.transform = `translate(${px.toFixed(1)}px, ${py.toFixed(1)}px) translate(0, -50%)`;
     });
     {
-      // Le titre sous la dernière case (les cases du haut sont sous le panneau « Dedans »).
-      const last = frame.vitrine.cases[frame.vitrine.cases.length - 1];
-      if (last !== undefined) {
+      // Le titre au-dessus de la 1re case, sur une ligne : le bas de l'écran est pris par la carte de la Grande et le bouton « Arbre ».
+      const first = frame.vitrine.cases[0];
+      if (first !== undefined) {
         const px = Math.min(
-          (last.x * 0.5 + 0.5) * window.innerWidth + UI_VITRINE.tagGap,
+          (first.x * 0.5 + 0.5) * window.innerWidth + UI_VITRINE.tagGap,
           window.innerWidth - vitrineHead.offsetWidth - UI_VITRINE.edgeMargin,
         );
-        const py = (0.5 - last.y * 0.5) * window.innerHeight + UI_VITRINE.headDrop;
-        vitrineHead.style.transform = `translate(${px.toFixed(1)}px, ${py.toFixed(1)}px)`;
+        const py = (0.5 - first.y * 0.5) * window.innerHeight - UI_VITRINE.headLift;
+        vitrineHead.style.transform = `translate(${px.toFixed(1)}px, ${py.toFixed(1)}px) translate(0, -100%)`;
       }
     }
     placeAt(counterTag, frame.counter.x, frame.counter.y, UI_ARRIVAL.noteLift);

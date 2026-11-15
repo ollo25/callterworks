@@ -17,6 +17,11 @@ export interface GestureEnv {
   pick(px: number, py: number): { id: number; x: number; z: number } | null;
   /** Le point du feutre sous le curseur, ou null si le curseur ne vise pas le plan du feutre. */
   toFelt(px: number, py: number): FeltPoint | null;
+  /**
+   * Le point du sol (plan des cases de la vitrine) sous le curseur, ou null. Il désigne la case visée : le point du plan de
+   * saisie, plus haut, passe à côté d'une case posée au sol. Absent : la case est lue sur le point du feutre.
+   */
+  toGround?(px: number, py: number): FeltPoint | null;
   dispatch(command: Command): void;
   /**
    * La Superbe de la vitrine que le collectionneur demande, si le curseur est sur sa case (numéro de couche), sinon null.
@@ -59,7 +64,13 @@ export function createGestures(env: GestureEnv): Gestures {
 
   const aim = (px: number, py: number, offX: number, offZ: number): void => {
     const p = env.toFelt(px, py) ?? FAR;
-    env.dispatch({ kind: 'move', x: p.x + offX, z: p.z + offZ });
+    const ground = env.toGround?.(px, py) ?? FAR;
+    env.dispatch({
+      kind: 'move',
+      x: p.x + offX,
+      z: p.z + offZ,
+      ...(env.toGround === undefined ? {} : { ground }),
+    });
   };
 
   return {

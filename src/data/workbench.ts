@@ -104,12 +104,12 @@ export const PAD = {
  * (voir `store` du core) ; la Superbe d'une case se glisse sur la carte du collectionneur pour être cédée.
  */
 export const VITRINE_CASES: readonly { readonly x: number; readonly z: number }[] = [
-  { x: 3.7, z: -1.9 },
-  { x: 3.7, z: -0.95 },
-  { x: 3.7, z: 0 },
-  { x: 3.7, z: 0.95 },
-  { x: 3.7, z: 1.9 },
+  { x: 3.4, z: -1.6 },
+  { x: 3.4, z: -0.85 },
+  { x: 3.4, z: -0.1 },
+  { x: 3.4, z: 0.65 },
+  { x: 3.4, z: 1.4 },
 ];
 
 /** Dessin de la vitrine : rayon d'une case (aussi la zone où lâcher range), hauteur de la poupée rangée (unités de la scène) et épaisseur du socle d'une case. */
-export const VITRINE_LOOK = { radius: 0.42, dollHeight: 0.85, disc: 0.05 } as const;
+export const VITRINE_LOOK = { radius: 0.36, dollHeight: 0.85, disc: 0.05 } as const;

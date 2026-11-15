@@ -29,7 +29,7 @@ import type { FeelEvent } from './render/feelEvents.ts';
 import { createJuice, type Intensity } from './render/juice.ts';
 import { createScene } from './render/scene.ts';
 import { createStyleKit } from './render/styleKit.ts';
-import { feltAt, pickCedableCase, pickPlaced } from './render/workbench.ts';
+import { caseGroundAt, feltAt, pickCedableCase, pickPlaced } from './render/workbench.ts';
 import { WORKBENCH_LOOK } from './data/board.ts';
 import { UI_HINT } from './data/ui.ts';
 import { COUNTER, GUARD, SOCLE, SOCLE2, VITRINE_CASES, VITRINE_LOOK } from './data/workbench.ts';
@@ -114,6 +114,7 @@ const viewRect = (): { left: number; top: number; width: number; height: number 
 const gestures = createGestures({
   pick: (px, py) => pickPlaced(game, kit.camera, viewRect(), px, py),
   toFelt: (px, py) => feltAt(kit.camera, viewRect(), px, py),
+  toGround: (px, py) => caseGroundAt(kit.camera, viewRect(), px, py),
   dispatch: request,
   // Collectionneur (C4) : glisser la Superbe demandée, de sa case, sur la carte du collectionneur la cède.
   pickCedable: (px, py) => {

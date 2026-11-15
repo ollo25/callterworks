@@ -202,6 +202,8 @@ export const TEXTS = {
   curseWord: 'maudite',
   /** Étiquette d'une maudite fermée : « dedans : prix × 4 · l'ouvrir : {malus} ({n} poupées) ». */
   curseInside: 'dedans : prix ×',
+  /** Bandeau d une poupée sortie d une chaîne maudite : « ☾ chaîne maudite : prix × 4 ». */
+  curseChainBanner: 'chaîne maudite : prix ×',
   curseOpen: 'l’ouvrir :',
   curseDolls: 'poupées',
   curseSold: 'vendue fermée : prix ×',
@@ -230,6 +232,8 @@ export const TEXTS = {
   vitrineAimFree: 'libre · +1 copeau au recul (définitif)',
   vitrinePaintNote: '(la peinture ne compte pas)',
   vitrineHere: '▸ Ranger ici',
+  /** Poupée glissée sur une case qui n'est pas celle de sa couche : elle ira quand même dans la sienne (« ▸ Ranger en case 3 »). */
+  vitrineHereElse: '▸ Ranger en case',
   vitrineDefinitive: 'définitif',
   vitrineRefusalPrefix: '▣',
   // Collectionneur (C4) : carte, bouton, messages.
@@ -243,7 +247,6 @@ export const TEXTS = {
   collectorCase: 'case',
   collectorCaseEmpty: 'vide',
   collectorLeft: 'Le collectionneur est reparti',
-  collectorNone: 'plus de Superbe dans la case',
   // Carrefours (C3, A5) : choisi / fermé / 2e temps de confirmation.
   forkChosen: '✓ Choisi',
   forkHint: '⇄ Carrefour : l’autre se ferme jusqu’au recul',
