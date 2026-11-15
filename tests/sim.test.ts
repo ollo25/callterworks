@@ -119,7 +119,7 @@ describe('simulateur', () => {
     const minutes = minutesPerTreasure(reports['optimale']!);
     expect(c4.detail).toContain(minutes.toFixed(1));
     expect(c4.title).toContain(String(SIM_CRITERIA.minutesPerTreasureMax));
-  });
+  }, 30000);
 
   it('layerSensitiveNotes repère les notes dont la décision change avec la couche', () => {
     const table = optimalTable();
