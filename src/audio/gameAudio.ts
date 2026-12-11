@@ -5,6 +5,8 @@
 //   Grande (événement grandeBought, drapeau `grande`) : achat -> grandeBuy, impact -> grandeOpen (au lieu de open),
 //   reveal d'une poupée dans la Grande -> grandeReveal (le trésor garde `treasure`, les pièces leurs paliers)
 //   orderStamp -> orderStamp / orderStampGold (palier = mult)   orderLeft -> orderLeft
+//   vitrine : shelve -> shelveSlide, shelveLand -> shelveLand (shelveComplete pour la 5e case)
+//   cession : cede -> cede, cedeHit -> petits sons d'arrivée (au plus cedeTicksMax) puis, à la dernière, coins (gros gain) + cedeEnd
 //   (orderDelivered : muet, la vente joue déjà `sell`)
 //   pièces : voir onCoinHit / coinsArrived
 // Pièces (choix) : une vague de pièces ordinaires joue au plus `coinTicksMax` petits sons d'arrivée (répartis à
@@ -63,6 +65,26 @@ function onEvent(event: FeelEvent): void {
     case 'orderLeft':
       playCue('orderLeft');
       break;
+    case 'shelve':
+      playCue('shelveSlide');
+      break;
+    case 'shelveLand':
+      playCue(event.completed ? 'shelveComplete' : 'shelveLand');
+      break;
+    case 'cede':
+      playCue('cede');
+      break;
+    case 'cedeHit': {
+      if (event.last) {
+        // Seul usage de toNumber() ici : choisir un palier sonore (gros gain), pas compter l'argent.
+        playCue('coins', event.gain.toNumber());
+        playCue('cedeEnd');
+        break;
+      }
+      const stride = Math.max(1, Math.ceil(event.count / GAME_AUDIO.cedeTicksMax));
+      if (event.index % stride === 0) playCue('coins', GAME_AUDIO.coinTickValue);
+      break;
+    }
     case 'coinHit': {
       if (event.content.kind === 'treasure') {
         // Tics de compteur dont la hauteur monte avec l'avancement ; la dernière pièce laisse place au son final.

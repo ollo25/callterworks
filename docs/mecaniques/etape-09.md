@@ -198,3 +198,51 @@ Rien. La vitrine est l'« étagère de collection » de la Fondation 4 ; garder 
 - Rendu du glyphe ☾ dans la police : développeur (capture), repli dessiné.
 - Tenue du panneau à 19 nœuds sans défilement : testeur.
 - Clavier AZERTY réel et manette physique : non testés (seulement `padCommands`).
+
+## Révision après critique (2026-11-15, problème 3 du joueur-critique)
+Relu : docs/journal/etape-09.md (l. 116), `src/sim/progress.ts` (l. 569-581, 1199-1238, 1364-1380), `src/sim/progressCriteria.ts` (l. 150-167), `src/core/game.ts` (l. 898-921), `src/core/tree.ts` (l. 45-51), `src/core/orders.ts` (l. 99-125), `src/data/balance.ts` (`ORDERS`, `PLAYER_PROFILES`), `src/data/tree.ts` (objectifs), `src/ui/keepModel.ts`. Calculs à la main, non simulés.
+
+### R0. Pourquoi le simulateur allait plus vite que cette partie (trois causes, lues dans le code)
+1. **Le joueur simulé poursuit des objectifs qu'il ne voit pas.** `wantsObjectiveKeep` (progress.ts l. 1368) garde la 1re Superbe dès que V1 est en état `objective`, c'est-à-dire dès l'achat de M1 (tree.ts l. 45-51 : parents possédés, objectif non rempli), vers 2 à 4 min ; `wantsShake` (l. 571-573) secoue toute poupée tant que R4 est en objectif ; `wantsObjectiveOpen` (l. 1375) ouvre la Grande pour A4. Le vrai joueur ne lit l'objectif que dans le panneau de l'arbre : rien sur la poupée ne le dit.
+2. **Le coin du simulateur est toujours libre.** Les séries `pose`, `lent`, `presse`, `humain` (progressCriteria.ts l. 153-156) tournent sans `keep` : seule la Superbe de l'objectif occupe le coin. Le joueur, lui, a gardé à 3:44 une Très belle de couche 1 ; or la table `ORDERS.table` n'a **aucune** entrée de couche 1 (couches 2 à 5), et les commandes taillées ne choisissent que dans cette table (orders.ts l. 118-121) : aucun client ne pouvait la demander. La ligne « ∅ Aucun client ne demande la couche 1 » le disait (keepModel.ts l. 19), mais rien ne disait que le coin servirait à autre chose.
+3. **Le temps.** À ≈ 460 pièces/min, après C2 (11:09) : M2 1 050 + R4 1 100 = 2 150, soit R4 vers ≈ 15:50 ; V1 (1 300) vers ≈ 18:40 même objectif rempli. La fiche (§5) vise R4 à 14:50 au lent : une partie neuve de 13 min **ne peut pas** juger l'étape 9. Ce point n'est pas un défaut ; le défaut est que V1 serait restée bloquée **après** 18:40.
+
+### R1. Ligne d'objectif sur la poupée [CODE]
+- **Règle** : une fonction pure du core, `objectiveHint(game, placed)`, rend la ligne d'objectif d'une poupée lue (ou `null`) ; l'interface l'affiche, le simulateur la lit (une seule source). Elle n'existe que si le nœud est en état `objective` (payable ou non : on remplit l'objectif avant d'avoir l'argent). Au plus **une** ligne ◎ par étiquette, sous la ligne de garde (RG1) ; priorité V1 > A4 > R4 (`OBJECTIVE_HINT.priority`).
+- **V1** (poupée Superbe, pas la Grande ni une poupée de la Grande) : coin libre « ◎ Objectif Vitrine : garde-la au coin [R] · 0/1 » ; coins pleins « ◎ Objectif Vitrine : [R] échange-la avec la poupée du coin · 0/1 » (R2).
+- **A4** (la Grande) : « ◎ Objectif Maudites : ouvre-la · 0/1 ».
+- **R4** (poupée qu'on peut secouer, R3 possédé) : avant la secousse « ◎ Objectif Oreille fine : secoue [S], vends si silence · {n}/3 » ; après « silence » « ◎ Objectif Oreille fine : vends-la [V] · {n}/3 » ; après un autre résultat, aucune ligne.
+- **Objectif rempli** : bandeau « ✓ Objectif rempli : {nœud} · encore {p} pièces » (ou « · achetable » si payable), `OBJECTIVE_HINT.doneToastSeconds` 2,5 s ; la ligne disparaît pour toujours.
+- La touche entre crochets suit la règle de la bulle « [E] Ranger » existante. Symbole + mots (jamais la couleur seule), ≥ 12 px. Non vérifié : rendu du glyphe ◎ (U+25CE) dans la police du HUD ; le développeur vérifie par capture, repli : le mot « Objectif » seul suffit.
+- **Données** : textes dans `src/data/texts.ts` (`objectiveHint*`) ; `OBJECTIVE_HINT = { priority: ['V1', 'A4', 'R4'], doneToastSeconds: 2.5 }` dans `src/data/ui.ts`.
+
+### R2. Échanger au coin [CODE]
+- **Règle** : Garder (R, Y bref, bouton) quand **tous** les coins sont pleins : la poupée visée prend le coin dont la gardée n'a aucun client (ligne « ∅ »), sinon le coin d'indice le plus bas ; glisser sur un coin plein : ce coin. La gardée délogée revient **à la place exacte** de la poupée visée, redevient sélectionnable et compte de nouveau « devant soi ». `keepSuperbe` compté comme aujourd'hui (`noteKept`). Mêmes refus que Garder (Grande, ouverture en cours selon la règle actuelle).
+- **Bouton** : coins pleins → libellé « Échanger » (`keepSwap`), sous-ligne « avec la poupée du coin » (remplace « coins pleins » pour une poupée qu'on peut garder).
+- Rien ne bouge sans action du joueur : la décision « rien ne bouge seul » (2026-11-13) tient.
+- Non vérifié : cas où la poupée visée était sur un socle (la délogée y revient et devient la poupée du socle) ; le testeur le vérifie.
+
+### R3. Proposition écartée : vendre ou déloger seul une gardée sans client après 3 min
+Contredit « rien ne bouge seul » ; vendrait à la place du joueur une poupée gardée exprès (maudite gardée, poupée pour la commande suivante avec C3a, qui peut attendre plus de 3 min) ; cache l'erreur au lieu de la dire. R1 dit pourquoi libérer le coin, R2 le fait en un appui.
+
+### R4'. Avocat du diable
+- « Une ligne de tutoriel sur chaque poupée, c'est du bruit. » — Elle n'existe que tant que l'objectif est ouvert, une seule à la fois, et se remplit en 1 à 3 actions (V1 : 1 garde ; A4 : 1 ouverture ; R4 : 3 ventes) ; c'est l'information avant le choix (méthode de l'étape 8 : afficher le débouché avant de garder).
+- « L'échange rend garder sans risque. » — Il ne change aucune valeur, seulement le nombre de gestes (3 → 1) : la délogée doit encore être vendue ou ouverte. La politique de garde K1/K2 du simulateur reste « sans échange » ; K2 est inchangé.
+
+### R5. Ce que le simulateur doit modéliser [CODE]
+- **Toutes les séries** : `wantsObjectiveKeep`, `wantsObjectiveOpen` et la secousse forcée de `wantsShake` sont remplacés par « `objectiveHint(game, placed)` n'est pas `null` → suivre la ligne ». Le joueur simulé ne poursuit plus que ce qui est écrit sur la poupée.
+- **Nouvelle série `humain-naif`** : profil `humain` (2,5 s), garde activée (`keep: true`), plus l'erreur observée : dès M1 acheté, il garde la 1re poupée lue de note ≥ Très belle (`SIM_PROGRESS.naive.keepFirstNote` 4), quelle que soit sa couche, et ne la reprend jamais sauf par l'échange de R2 (coût `SIM_PROGRESS.swapSeconds` 0,4 s de plus que la décision).
+- **Série témoin `humain-aveugle`** (imprimée, pas un critère) : `humain-naif` qui ignore les lignes ◎ et n'échange jamais : elle doit montrer V1 bloquée (preuve que R1 sert).
+
+### R6. Critères (20 graines, 30 min) ; seuils dans `PROGRESS_CRITERIA`
+| N° | Type | Critère | Levier si échec |
+|---|---|---|---|
+| Ob1 | [RÉGLAGE] | `humain-naif` : pour V1, A4 et R4, temps « payable mais objectif non rempli » ≤ **0:30** médiane et ≤ **2:00** pire graine (`objectiveBlockMedianSeconds` 30, `objectiveBlockWorstSeconds` 120) | aucun réglage : si échec, la ligne ou l'échange est faux (retour concepteur) |
+| N1 | [RÉGLAGE] | `humain-naif` : 1er nœud de l'étape 9 (R4 ou V1) acheté ≤ **17:00** médiane (`naiveFirstStep9Minutes` 17) | M2 1 050 → 1 150 (passe après R4, gagne ≈ 2:15 à 460 pièces/min) ; puis R4 1 100 → 1 050 ; P3b posé et lent revérifiés |
+| P2'h | [RÉGLAGE] | `humain-naif` : écart entre deux nœuds façon de jouer ≤ **5:00** médiane, 0 à 30:00 (`naiveGapSeconds` 300) | idem N1 |
+| Ob0 | imprimé | `humain-aveugle` : minute d'achat de V1 (ou « jamais ») | — |
+- Critères existants (P2', P3b', Ch1, P6', M1d…) : gardés ; à relancer car la secousse forcée de R4 dépend désormais de la ligne (même effet attendu pour un joueur qui la suit).
+- **Testeur** : capture de la ligne ◎ (Superbe coin libre, coin plein ; Grande ; R4 avant / après secousse), ≥ 12 px, en gris ; GIF « échanger au coin » (3 s : R, la Superbe prend le coin, la Très belle revient sur l'établi, « ✓ Objectif rempli : Vitrine ») ; le bandeau ne couvre ni la carte de commande ni la vitrine (1280×800).
+- **Protocole du joueur-critique pour l'étape 9** : partie neuve d'au moins **22 min** (V1 vers ≈ 18:40 à 460 pièces/min), ou reprise d'une sauvegarde prise juste après C2.
+- **Question à l'humain** : « Quand ta première Superbe est arrivée, savais-tu ce qu'il fallait en faire pour la Vitrine ? Qu'as-tu fait de la poupée qui occupait le coin ? » (réussi : oui, et il l'a échangée ou vendue sans chercher dans l'arbre).
+- **Touche aux Fondations** : rien (garder reste la 3e réponse ; aucune ouverture automatique).

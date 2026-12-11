@@ -213,9 +213,10 @@ export const UI_TREE = {
  */
 export const UI_VITRINE = {
   tagFont: 14,
-  tagGap: 38,
-  /** Hauteur (px) au-dessus de la 1re case où se pose le bas du titre de la vitrine (au-dessus de son étiquette). */
-  headLift: 24,
+  /** Écart (px) entre le ventre d'une miniature (ou de la suivante) et son étiquette. */
+  tagGap: 8,
+  /** Largeur maximale (px) du titre de la vitrine, qui passe à la ligne au-delà (il se pose à gauche de la 1re miniature). */
+  headWidth: 230,
   /** Largeur maximale (px) de l'étiquette de la poupée visée (elle passe à la ligne au-delà). */
   labelMaxWidth: 440,
   /** Marge (px) gardée entre une étiquette de la vitrine et le bord droit de l'écran. */

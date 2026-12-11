@@ -39,6 +39,7 @@ import {
   PEEK_FX,
   REFUSAL_FX,
   SHAKE_FX,
+  SHELF_FX,
   TRAP_FX,
 } from '../data/feel.ts';
 import { NOTES, SHAKE } from '../data/balance.ts';
@@ -72,13 +73,18 @@ import {
   type Game,
   type OpeningTimeline,
   type Phase,
+  type ShowcaseEvent,
   type Slot,
 } from '../core/game.ts';
 import { worldAtNdc, type Anchors } from './anchors.ts';
+import { vitrineDollHeight } from './workbench.ts';
 import { createDollGeometries, type DollGeometries } from './dollGeometry.ts';
-import { clamp01, lerp, visibleCoins } from './grade.ts';
+import { cedeCoins, cedeGrade, clamp01, lerp, visibleCoins } from './grade.ts';
 import {
   buyHop,
+  cedeCoinTimes,
+  cedeLift,
+  cedeSeconds,
   coinTimes,
   deliveryPose,
   easeInOut,
@@ -90,6 +96,8 @@ import {
   paintLook,
   peekOpacity,
   profileRadius,
+  shelvePose,
+  shelveSeconds,
   trapBoing,
   trapDiscTimes,
   trophyPose,
@@ -329,6 +337,10 @@ export function createBoard(
   group.add(vitrineDiscs, vitrineRings, ...vitrineDolls);
   /** Cases pleines déjà écrites dans les maillages (on ne les réécrit que si elles changent). */
   let vitrineKey = '';
+  /** Il y avait une animation de vitrine à l'image précédente (il faut une dernière réécriture une fois finie). */
+  let vitrineBusy = false;
+  /** Durée (s) pendant laquelle la miniature d'une Superbe cédée reste dessinée (elle se soulève puis disparaît). */
+  const cedeLiftSeconds = SHELF_FX.cede.liftSeconds + SHELF_FX.cede.vanishSeconds;
 
   // 2e socle (nœud M3 « Deux mains ») : même forme que le socle, plus petit ; il n'existe qu'avec le nœud (sans lui,
   // l'interface n'en dessine que la silhouette).
@@ -396,7 +408,9 @@ export function createBoard(
     coinGeometry,
     kit.coin,
     // Deux mains peuvent faire jaillir des pièces en même temps (la 2e série suit la 1re), plus l'aperçu de la loupe.
-    Math.max(COIN_FLIGHT.visibleMax, AMPLITUDES.maxTreasureCoins) * 2 + PEEK_FX.coinsMax,
+    Math.max(COIN_FLIGHT.visibleMax, AMPLITUDES.maxTreasureCoins) * 2 +
+      PEEK_FX.coinsMax +
+      SHELF_FX.cede.coinsMax,
   );
   coins.castShadow = true;
   coins.frustumCulled = false;
@@ -854,36 +868,142 @@ export function createBoard(
     }
   }
 
-  /** La vitrine : les cases (avec V1) et la miniature de chaque Superbe rangée. */
-  function updateVitrine(game: Game): void {
+  /**
+   * La vitrine : les cases (avec V1) et la miniature de chaque Superbe rangée. Une Superbe qu'on vient de ranger glisse jusqu'à sa
+   * case (`shelvePose`) puis s'écrase et rebondit, l'anneau de la case pulse ; une Superbe qu'on vient de céder se soulève et
+   * disparaît (`cedeLift`) pendant que ses pièces jaillissent (`placeCedeCoins`). Tout est une fonction du temps écoulé depuis
+   * l'événement du journal du core (`Game.showcaseLog`) : rien n'est mémorisé ici, hors la clé qui évite de tout réécrire.
+   */
+  function updateVitrine(game: Game, time: number): void {
     const shown = owns(game, VITRINE_ID);
-    const key = shown ? game.vitrine.map((f) => (f ? 1 : 0)).join('') : '';
-    if (key === vitrineKey) return;
+    // Le dernier événement encore animé de chaque case (rangement ou cession).
+    const recent: (ShowcaseEvent | undefined)[] = [];
+    let animated = false;
+    if (shown) {
+      for (const e of game.showcaseLog) {
+        const age = time - e.tick / TICKS_PER_SECOND;
+        const lastsFor = e.kind === 'store' ? shelveSeconds() : cedeLiftSeconds;
+        if (age >= lastsFor) continue;
+        recent[e.layer - 1] = e;
+        animated = true;
+      }
+    }
+    // La hauteur des miniatures suit la caméra (même hauteur à l'écran) : elle fait partie de la clé.
+    const key = shown
+      ? game.vitrine
+          .map((f, i) => `${f ? 1 : 0}${vitrineDollHeight(camera, i).toFixed(3)}`)
+          .join('|')
+      : '';
+    if (key === vitrineKey && !animated && !vitrineBusy) return;
     vitrineKey = key;
+    vitrineBusy = animated;
     vitrineDiscs.count = shown ? vitrineCount : 0;
     vitrineRings.count = shown ? vitrineCount : 0;
-    const h = VITRINE_LOOK.dollHeight;
     let packed = 0;
-    if (shown) {
-      game.vitrine.forEach((full, i) => {
-        const c = VITRINE_CASES[i];
-        if (!full || c === undefined) return;
-        for (const mesh of vitrineDolls) {
-          const upper = mesh.geometry === geometries.upper || mesh.geometry === geometries.beads;
-          vitrineDummy.position.set(c.x, VITRINE_LOOK.disc + (upper ? DOLL_CUT * h : 0), c.z);
-          vitrineDummy.scale.setScalar(h);
-          vitrineDummy.updateMatrix();
-          mesh.setMatrixAt(packed, vitrineDummy.matrix);
-        }
-        packed++;
-      });
-      vitrineDummy.scale.setScalar(1);
-    }
+    VITRINE_CASES.forEach((c, i) => {
+      const h = vitrineDollHeight(camera, i);
+      const e = recent[i];
+      const full = shown && game.vitrine[i] === true;
+      const age = e === undefined ? 0 : time - e.tick / TICKS_PER_SECOND;
+      // Anneau de la case : il pulse quand la Superbe arrive.
+      const pulse = e !== undefined && e.kind === 'store' && full ? shelvePose(age).ring : 0;
+      vitrineDummy.position.set(c.x, VITRINE_LOOK.disc, c.z);
+      vitrineDummy.scale.set(1 + pulse, 1, 1 + pulse);
+      vitrineDummy.updateMatrix();
+      vitrineRings.setMatrixAt(i, vitrineDummy.matrix);
+      // La miniature : posée, en vol (rangée à l'instant), ou soulevée avant d'éclater (cédée à l'instant).
+      let x = c.x;
+      let y = VITRINE_LOOK.disc;
+      let z = c.z;
+      let size: number = h;
+      let squash = 0;
+      if (full && e !== undefined && e.kind === 'store') {
+        const pose = shelvePose(age);
+        const fromY = BOARD.pedestal.height + (e.held ? WORKBENCH_LOOK.grabLift : 0);
+        const fromSize = dollHeight(e.layer);
+        x = lerp(e.fromX, c.x, pose.travel);
+        z = lerp(e.fromZ, c.z, pose.travel);
+        y = lerp(fromY, VITRINE_LOOK.disc, pose.travel) + pose.arc * h;
+        size = lerp(fromSize, h, pose.travel);
+        squash = pose.squash;
+      } else if (!full && shown && e !== undefined && e.kind === 'cede') {
+        const ghost = cedeLift(age);
+        if (!ghost.visible) return;
+        y += ghost.lift * h;
+        size = h * ghost.scale;
+      } else if (!full) {
+        return;
+      }
+      const sx = size * (1 + squash * ANTICIPATION.squashWidth);
+      const sy = size * (1 - squash);
+      for (const mesh of vitrineDolls) {
+        const upper = mesh.geometry === geometries.upper || mesh.geometry === geometries.beads;
+        vitrineDummy.position.set(x, y + (upper ? DOLL_CUT * sy : 0), z);
+        vitrineDummy.scale.set(sx, sy, sx);
+        vitrineDummy.updateMatrix();
+        mesh.setMatrixAt(packed, vitrineDummy.matrix);
+      }
+      packed++;
+    });
+    vitrineDummy.scale.setScalar(1);
     for (const mesh of vitrineDolls) {
       mesh.count = packed;
       mesh.instanceMatrix.needsUpdate = true;
     }
     vitrineDiscs.instanceMatrix.needsUpdate = true;
+    vitrineRings.instanceMatrix.needsUpdate = true;
+  }
+
+  /**
+   * Pièces d'une cession : elles jaillissent de la case de la Superbe cédée, flottent un instant au-dessus d'elle, puis partent
+   * une à une vers le compteur sur un arc (calendrier : `cedeCoinTimes`, partagé avec les événements : l'arrivée visible est
+   * l'instant annoncé, donc celui du son). Elles s'ajoutent aux pièces déjà placées (`coinCount`).
+   */
+  function placeCedeCoins(game: Game, time: number): void {
+    const c = SHELF_FX.cede;
+    for (const e of game.showcaseLog) {
+      if (e.kind !== 'cede' || e.gain === null) continue;
+      const age = time - e.tick / TICKS_PER_SECOND;
+      if (age < c.liftSeconds || age >= cedeSeconds()) continue;
+      const spot = VITRINE_CASES[e.layer - 1];
+      if (spot === undefined) continue;
+      const count = cedeCoins(cedeGrade(e.gain.toNumber()));
+      const aim = coinTarget();
+      const h = vitrineDollHeight(camera, e.layer - 1);
+      const startY = VITRINE_LOOK.disc + h * DOLL_CUT;
+      const hoverY = VITRINE_LOOK.disc + h * c.hoverHeight;
+      const base = coinCount;
+      coinCount = Math.min(coins.instanceMatrix.count, base + count);
+      coins.count = coinCount;
+      for (let i = 0; i < coinCount - base; i++) {
+        const times = cedeCoinTimes(i, count);
+        const burst = clamp01((age - times.burstStart) / c.burstSeconds);
+        const flight = clamp01((age - times.flightStart) / (times.arrive - times.flightStart));
+        const angle = i * GOLDEN_ANGLE;
+        const ring = c.spreadMin + (1 - c.spreadMin) * ((i % c.spreadRings) / (c.spreadRings - 1));
+        const landX = spot.x + Math.cos(angle) * c.spread * ring;
+        const landZ = spot.z + Math.sin(angle) * c.spread * ring * AMPLITUDES.coinDepth;
+        const e1 = easeOut(burst);
+        let x = spot.x + (landX - spot.x) * e1;
+        let y = startY + (hoverY - startY) * e1 + 4 * burst * (1 - burst) * c.burstHeight * h;
+        let z = spot.z + (landZ - spot.z) * e1;
+        let scale = 1;
+        if (flight > 0) {
+          const f = flight ** COIN_FLIGHT.easePower;
+          x = landX + (aim.x - landX) * f;
+          y = hoverY + (aim.y - hoverY) * f + 4 * flight * (1 - flight) * c.arcHeight;
+          z = landZ + (aim.z - landZ) * f;
+          scale = flight >= 1 ? 0.0001 : 1 - AMPLITUDES.coinFlightShrink * flight;
+        }
+        dummy.position.set(x, y, z);
+        dummy.rotation.set(burst * Math.PI * 2 + i + age * c.spinRate, 0, 0);
+        dummy.scale.setScalar(scale);
+        dummy.updateMatrix();
+        coins.setMatrixAt(base + i, dummy.matrix);
+      }
+      dummy.rotation.set(0, 0, 0);
+      coins.instanceMatrix.needsUpdate = true;
+    }
   }
 
   function update(game: Game, alpha: number): void {
@@ -921,7 +1041,7 @@ export function createBoard(
 
     const twoHands = hasTwoHands(game);
     socle2Pedestal.visible = twoHands;
-    updateVitrine(game);
+    updateVitrine(game, time);
     for (const [key, s] of waitShift)
       if (s.stamp !== frame - 1 && s.stamp !== frame) waitShift.delete(key);
 
@@ -1269,6 +1389,7 @@ export function createBoard(
     }
     setGlint(paint === null ? 0 : paint.glint);
 
+    placeCedeCoins(game, time);
     if (coinCount === 0) coins.count = 0;
     trapRings.visible = trapShown;
     trapHead.visible = trapShown;

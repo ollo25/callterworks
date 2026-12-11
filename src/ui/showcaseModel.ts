@@ -22,7 +22,7 @@ export function copeauWord(n: number): string {
 export interface CaseLabel {
   readonly layer: number;
   readonly full: boolean;
-  /** « Couche 3 · Superbe » (vide) ou « ✓ Couche 3 · +1 copeau » (pleine). */
+  /** « Couche 3 · Superbe » (vide) ou « ✓ Couche 3 » (pleine : court, pour ne pas cacher la miniature ; les copeaux sont dans le titre). */
   readonly text: string;
 }
 
@@ -46,7 +46,7 @@ export function vitrineModel(game: Game): VitrineModel {
       layer,
       full: isFull,
       text: isFull
-        ? `✓ ${TEXTS.layer} ${layer} · +${VITRINE.perCase} ${copeauWord(VITRINE.perCase)}`
+        ? `✓ ${TEXTS.layer} ${layer}`
         : `${TEXTS.layer} ${layer} · ${TEXTS.vitrineEmpty}`,
     };
   });

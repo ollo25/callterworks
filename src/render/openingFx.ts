@@ -18,6 +18,7 @@ import {
   PAINT_FX,
   PEEK_FX,
   PURCHASE_FX,
+  SHELF_FX,
   TRAP_FX,
 } from '../data/feel.ts';
 import { TICKS_PER_SECOND } from '../data/timing.ts';
@@ -308,6 +309,75 @@ export function paintLook(age: number): {
       : PAINT_FX.glintStrength *
         clamp01(1 - (age - PAINT_FX.sweepSeconds * 0.5) / PAINT_FX.glintSeconds);
   return { sweeping: age >= 0 && u < 1, upper: u >= PAINT_FX.upperAt, lower, ring, glint };
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Étape 9, corrections du critique : fonctions pures du rangement en vitrine et de la cession au collectionneur. Le rendu
+// et le détecteur d'événements lisent les mêmes, donc l'image, le son et le nombre qui jaillit tombent au même instant.
+// ---------------------------------------------------------------------------------------------------------------
+
+/**
+ * Pose de la poupée rangée, `age` secondes après le rangement : `flight` (0..1) avancement du glissé, `travel` sa version
+ * freinée par la courbe (0 = d'où elle part, 1 = dans la case), `arc` la hauteur du saut (hauteurs de miniature), `squash`
+ * l'écrasement à l'arrivée (part de la hauteur, positif = écrasé) et `ring` la pulsation de l'anneau de la case.
+ */
+export function shelvePose(age: number): {
+  flight: number;
+  travel: number;
+  arc: number;
+  squash: number;
+  ring: number;
+} {
+  const fx = SHELF_FX;
+  const flight = clamp01(age / fx.glideSeconds);
+  const since = age - fx.glideSeconds;
+  const settled = since > GRANDE_FEEL.settled / fx.landDecay;
+  return {
+    flight,
+    travel: flight ** fx.easePower,
+    arc: 4 * flight * (1 - flight) * fx.arc,
+    squash: since > 0 && !settled ? fx.landSquash * spring(since, fx.landDecay, fx.landHz) : 0,
+    ring:
+      since > 0 && !settled ? fx.ringPulse * Math.exp(-fx.ringPulseDecay * since) : 0,
+  };
+}
+
+/** Durée (s) pendant laquelle une poupée rangée bouge encore (glissé et ressort d'arrivée) ; au-delà, elle est posée. */
+export function shelveSeconds(): number {
+  return SHELF_FX.glideSeconds + GRANDE_FEEL.settled / SHELF_FX.landDecay;
+}
+
+/**
+ * Miniature cédée, `age` secondes après la cession : elle se soulève et enfle (`lift` en hauteurs de miniature, `scale`), puis
+ * rétrécit jusqu'à disparaître quand les pièces jaillissent ; `visible` faux ensuite.
+ */
+export function cedeLift(age: number): { visible: boolean; lift: number; scale: number } {
+  const c = SHELF_FX.cede;
+  if (age < 0 || age >= c.liftSeconds + c.vanishSeconds) return { visible: false, lift: 0, scale: 0 };
+  const u = easeOut(clamp01(age / c.liftSeconds));
+  const vanish = clamp01((age - c.liftSeconds) / c.vanishSeconds);
+  return { visible: true, lift: u * c.lift, scale: lerp(1, c.liftScale, u) * (1 - vanish) };
+}
+
+/**
+ * Calendrier de la pièce `i` sur `count` d'une cession, en secondes depuis la cession : jaillit à `burstStart`, part vers le
+ * compteur à `flightStart` (départs étalés sur `staggerSeconds`), arrive à `arrive`.
+ */
+export function cedeCoinTimes(
+  i: number,
+  count: number,
+): { burstStart: number; flightStart: number; arrive: number } {
+  const c = SHELF_FX.cede;
+  const burstStart = c.liftSeconds;
+  const offset = count > 1 ? (c.staggerSeconds * i) / (count - 1) : 0;
+  const flightStart = burstStart + c.burstSeconds + offset;
+  return { burstStart, flightStart, arrive: flightStart + c.flightSeconds };
+}
+
+/** Durée totale (s) d'une cession : de la pression sur « Céder » à l'arrivée de la dernière pièce. */
+export function cedeSeconds(): number {
+  const c = SHELF_FX.cede;
+  return c.liftSeconds + c.burstSeconds + c.staggerSeconds + c.flightSeconds;
 }
 
 // ---------------------------------------------------------------------------------------------------------------

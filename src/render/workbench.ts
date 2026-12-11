@@ -18,8 +18,8 @@ export interface ViewRect {
 const ground = BOARD.pedestal.height;
 /** Plan horizontal que le curseur vise (à mi-hauteur d'une poupée). */
 const grabY = ground + WORKBENCH_LOOK.grabPlane;
-/** Rayon maximal du profil de la poupée, en hauteur de poupée. */
-const MAX_RADIUS = Math.max(...DOLL_PROFILE.map(([r]) => r));
+/** Rayon maximal du profil de la poupée (son ventre), en hauteur de poupée. */
+export const DOLL_MAX_RADIUS = Math.max(...DOLL_PROFILE.map(([r]) => r));
 const tmp = new Vector3();
 const tmp2 = new Vector3();
 
@@ -65,6 +65,21 @@ export function caseGroundAt(
   return planeAt(camera, rect, px, py, VITRINE_LOOK.disc);
 }
 
+/**
+ * Hauteur (unités de la scène) de la miniature de la case `index` (0 à 4) : celle qui la montre à `VITRINE_LOOK.screenHeight` de la
+ * hauteur de la fenêtre avec la caméra de cette image (la caméra se rapproche aux couches profondes). Repli : `VITRINE_LOOK.dollHeight`.
+ */
+export function vitrineDollHeight(camera: PerspectiveCamera, index: number): number {
+  const c = VITRINE_CASES[index];
+  if (c === undefined) return VITRINE_LOOK.dollHeight;
+  camera.updateMatrixWorld();
+  tmp.set(c.x, VITRINE_LOOK.disc, c.z).project(camera);
+  const footY = tmp.y;
+  tmp.set(c.x, VITRINE_LOOK.disc + 1, c.z).project(camera);
+  const unit = Math.abs(tmp.y - footY) / 2; // part de la hauteur de la fenêtre que prend une unité de la scène
+  return unit > 0 ? VITRINE_LOOK.screenHeight / unit : VITRINE_LOOK.dollHeight;
+}
+
 /** Pixels d'un point de la scène. */
 function toPixel(
   camera: PerspectiveCamera,
@@ -101,7 +116,7 @@ export function pickPlaced(
     const side = toPixel(
       camera,
       rect,
-      placed.x + MAX_RADIUS * height,
+      placed.x + DOLL_MAX_RADIUS * height,
       ground + height * 0.3,
       placed.z,
     );
@@ -131,7 +146,7 @@ export function pickCedableCase(
   const c = VITRINE_CASES[layer - 1];
   if (c === undefined) return null;
   camera.updateMatrixWorld();
-  const h = VITRINE_LOOK.dollHeight;
+  const h = vitrineDollHeight(camera, layer - 1);
   const foot = toPixel(camera, rect, c.x, VITRINE_LOOK.disc, c.z);
   const head = toPixel(camera, rect, c.x, VITRINE_LOOK.disc + h, c.z);
   const side = toPixel(camera, rect, c.x + VITRINE_LOOK.radius, VITRINE_LOOK.disc, c.z);

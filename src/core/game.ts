@@ -37,7 +37,7 @@ import {
   type TreeNode,
 } from '../data/tree.ts';
 import { TICKS_PER_SECOND } from '../data/timing.ts';
-import { GESTURES, PAD, SOCLE, SOCLE2 } from '../data/workbench.ts';
+import { GESTURES, PAD, SOCLE, SOCLE2, VITRINE_CASES as CASE_POINTS } from '../data/workbench.ts';
 import {
   clampToFelt,
   guardIndexOf,
@@ -71,6 +71,7 @@ import {
   emptyVitrine,
   fullCases,
   SUPERBE_NOTE,
+  vitrineCopeaux,
   type ActiveMalus,
 } from './collection.ts';
 import { num, roundHalfUp, subFloorZero, type Num } from './numbers.ts';
@@ -269,6 +270,33 @@ export interface CollectorState {
   left: number;
 }
 
+/**
+ * Un rangement ou une cession de la vitrine (nœud V1 ou C4), gardé dans `Game.showcaseLog` pour que le rendu et le son en
+ * fassent un effet (glissé, impact, nombre qui jaillit, pièces qui volent). Le core ne s'en sert pas ; rien n'est sauvegardé.
+ */
+export interface ShowcaseEvent {
+  /** Numéro d'ordre depuis le début de la partie (1, 2, 3…). */
+  readonly seq: number;
+  readonly kind: 'store' | 'cede';
+  readonly layer: number;
+  /** Tick de l'action. */
+  readonly tick: number;
+  /** Rangement : où était la poupée (scène). Cession : le centre de la case vidée. */
+  readonly fromX: number;
+  readonly fromZ: number;
+  /** Rangement : la poupée était tenue en main (soulevée) au lâcher. */
+  readonly held: boolean;
+  /** Variation des copeaux au recul : positive au rangement, négative à la cession (bonus de vitrine pleine compris). */
+  readonly copeaux: number;
+  /** Cession : le montant versé ; rangement : null. */
+  readonly gain: Num | null;
+  /** Rangement : la vitrine vient d'être complétée (la 5e case). */
+  readonly completed: boolean;
+}
+
+/** Nombre d'événements de vitrine gardés (les plus récents) : un effet dure moins d'une seconde, deux ou trois suffiraient. */
+export const SHOWCASE_LOG_MAX = 8;
+
 export interface Game {
   readonly seed: number;
   money: Num;
@@ -329,6 +357,10 @@ export interface Game {
   earnedThisWorld: Num;
   /** Vitrine (nœud V1) : une case par couche (couche 1 = indice 0), vraie quand elle contient une Superbe. Définitif, sauf cession au collectionneur. */
   vitrine: boolean[];
+  /** Derniers rangements et cessions (`SHOWCASE_LOG_MAX` au plus, le plus ancien d'abord) : sert aux effets, pas sauvegardé. */
+  showcaseLog: ShowcaseEvent[];
+  /** Nombre d'événements de vitrine depuis le début de cette session (le `seq` du dernier). */
+  showcaseSeq: number;
   /** Malus de maudites en cours (nœud A4), un par nature au plus. */
   malus: ActiveMalus[];
   /** Maudites ouvertes depuis le début (nœud A4). */
@@ -423,6 +455,8 @@ export function createGame(seed: number, options: { owned?: readonly string[] } 
     grande: { bought: 0, finished: 0 },
     earnedThisWorld: num(0),
     vitrine: emptyVitrine(),
+    showcaseLog: [],
+    showcaseSeq: 0,
     malus: [],
     cursesOpened: 0,
     collector: { dolls: 0, count: 0, offer: null, ceded: 0, left: 0 },
@@ -1084,9 +1118,10 @@ export function canStore(game: Game): boolean {
  * Range la Superbe visée dans la case de sa couche (touche E, Y maintenu, glisser sur la case ; nœud V1) : la poupée quitte
  * l'établi, la case est pleine (+1 copeau au recul), c'est définitif (seul le collectionneur la reprend). Peinte ou maudite :
  * rangée quand même. Aucune main n'est prise. Faux si `storeRefusal` donne une raison : la poupée ne bouge pas et, sauf pour
- * `locked` et `noTarget`, `lastStoreRefusal` garde le motif (le texte du refus).
+ * `locked` et `noTarget`, `lastStoreRefusal` garde le motif (le texte du refus). Un rangement réussi s'ajoute à
+ * `showcaseLog` (d'où part la poupée : `dropped` si la main l'a lâchée sur une case, sinon sa place sur l'établi).
  */
-export function store(game: Game): boolean {
+export function store(game: Game, dropped?: Point): boolean {
   const refusal = storeRefusal(game);
   if (refusal !== null) {
     if (refusal !== 'locked' && refusal !== 'noTarget')
@@ -1094,13 +1129,32 @@ export function store(game: Game): boolean {
     return false;
   }
   const target = targetPlaced(game)!;
+  const layer = target.slot.doll.layer;
+  const before = vitrineCopeaux(game.vitrine);
   const at = game.table.indexOf(target);
   if (at >= 0) game.table.splice(at, 1);
   if (game.selected === target.id) game.selected = null;
-  game.vitrine[target.slot.doll.layer - 1] = true;
+  game.vitrine[layer - 1] = true;
   syncVitrineEvent(game);
+  logShowcase(game, {
+    kind: 'store',
+    layer,
+    fromX: dropped === undefined ? target.x : dropped.x,
+    fromZ: dropped === undefined ? target.z : dropped.z,
+    held: dropped !== undefined,
+    copeaux: vitrineCopeaux(game.vitrine) - before,
+    gain: null,
+    completed: fullCases(game.vitrine) === game.vitrine.length,
+  });
   if (owns(game, COLLECTOR_ID)) openCollectorOffer(game);
   return true;
+}
+
+/** Ajoute un rangement ou une cession au journal des effets de la vitrine (les plus récents seulement). */
+function logShowcase(game: Game, event: Omit<ShowcaseEvent, 'seq' | 'tick'>): void {
+  game.showcaseSeq++;
+  game.showcaseLog.push({ ...event, seq: game.showcaseSeq, tick: game.tick });
+  while (game.showcaseLog.length > SHOWCASE_LOG_MAX) game.showcaseLog.shift();
 }
 
 /** Ouvre l'offre du collectionneur si le compteur est atteint, qu'aucune offre n'est en cours et que la vitrine n'est pas vide. */
@@ -1142,9 +1196,22 @@ export function canCede(game: Game): boolean {
 export function cede(game: Game): boolean {
   const offer = game.collector.offer;
   if (!canCede(game) || offer === null) return false;
-  credit(game, collectorGain(offer.layer));
+  const gain = collectorGain(offer.layer);
+  const before = vitrineCopeaux(game.vitrine);
+  credit(game, gain);
   game.vitrine[offer.layer - 1] = false;
   syncVitrineEvent(game);
+  const spot = CASE_POINTS[offer.layer - 1];
+  logShowcase(game, {
+    kind: 'cede',
+    layer: offer.layer,
+    fromX: spot === undefined ? 0 : spot.x,
+    fromZ: spot === undefined ? 0 : spot.z,
+    held: false,
+    copeaux: vitrineCopeaux(game.vitrine) - before,
+    gain,
+    completed: false,
+  });
   game.collector.offer = null;
   game.collector.dolls = 0;
   game.collector.ceded++;
@@ -1551,9 +1618,10 @@ export function dropGrab(game: Game): boolean {
   }
   // Lâchée sur une case de la vitrine : la Superbe est rangée dans la case de sa couche (même si on a visé une autre case).
   if (owns(game, VITRINE_ID) && vitrineCaseAt({ x: grab.groundX, z: grab.groundZ }) >= 0) {
+    const dropped = { x: placed.x, z: placed.z }; // où la main l'a lâchée : le glissé part de là
     restore();
     game.selected = placed.id;
-    return store(game);
+    return store(game, dropped);
   }
   const spot = spotAt({ x: placed.x, z: placed.z }, guardSlots(game), hasTwoHands(game));
   if (spot === 'guard') {

@@ -48,13 +48,13 @@ function game(owned: string[] = []): Game {
 }
 
 describe('vitrine : étiquettes des cases', () => {
-  it('case vide « Couche 3 · Superbe », pleine « ✓ Couche 3 · +1 copeau » (coche ET mot)', () => {
+  it('case vide « Couche 3 · Superbe », pleine « ✓ Couche 3 » (coche ET mot ; court, les copeaux sont dans le titre)', () => {
     const g = game(['V1']);
     g.vitrine[2] = true;
     const m = vitrineModel(g);
     expect(m.cases).toHaveLength(5);
     expect(m.cases[0]!.text).toBe('Couche 1 · Superbe');
-    expect(m.cases[2]!.text).toBe(`✓ Couche 3 · +${VITRINE.perCase} copeau`);
+    expect(m.cases[2]!.text).toBe('✓ Couche 3');
     expect(m.cases[2]!.full).toBe(true);
     expect(m.summary).toBe('Vitrine 1/5');
     expect(m.copeaux).toBe(`+${VITRINE.perCase} copeau au recul`);

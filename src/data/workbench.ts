@@ -111,5 +111,11 @@ export const VITRINE_CASES: readonly { readonly x: number; readonly z: number }[
   { x: 3.4, z: 1.4 },
 ];
 
-/** Dessin de la vitrine : rayon d'une case (aussi la zone où lâcher range), hauteur de la poupée rangée (unités de la scène) et épaisseur du socle d'une case. */
-export const VITRINE_LOOK = { radius: 0.36, dollHeight: 0.85, disc: 0.05 } as const;
+/**
+ * Dessin de la vitrine : rayon d'une case (aussi la zone où lâcher range), épaisseur du socle d'une case, et taille de la poupée
+ * rangée. La miniature garde la même hauteur À L'ÉCRAN (`screenHeight`, part de la hauteur de la fenêtre : 0,094 = 75 px à
+ * 800 px) quelle que soit la plongée de la caméra, pour rester lisible (≥ 70 px à 1280×800) sans déborder sur les cartes aux couches
+ * profondes : sa hauteur dans la scène en découle (`vitrineDollHeight`, render/workbench.ts). `dollHeight` : hauteur de repli (unités
+ * de la scène) quand la projection n'est pas calculable, et référence des effets.
+ */
+export const VITRINE_LOOK = { radius: 0.36, dollHeight: 0.97, disc: 0.05, screenHeight: 0.094 } as const;

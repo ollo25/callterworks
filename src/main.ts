@@ -29,7 +29,14 @@ import type { FeelEvent } from './render/feelEvents.ts';
 import { createJuice, type Intensity } from './render/juice.ts';
 import { createScene } from './render/scene.ts';
 import { createStyleKit } from './render/styleKit.ts';
-import { caseGroundAt, feltAt, pickCedableCase, pickPlaced } from './render/workbench.ts';
+import {
+  caseGroundAt,
+  DOLL_MAX_RADIUS,
+  feltAt,
+  pickCedableCase,
+  pickPlaced,
+  vitrineDollHeight,
+} from './render/workbench.ts';
 import { WORKBENCH_LOOK } from './data/board.ts';
 import { UI_HINT } from './data/ui.ts';
 import { COUNTER, GUARD, SOCLE, SOCLE2, VITRINE_CASES, VITRINE_LOOK } from './data/workbench.ts';
@@ -154,6 +161,7 @@ if (params.has(DEBUG_PARAM)) {
   (window as unknown as { __matriochka: unknown }).__matriochka = {
     info: kit.renderer.info,
     camera: kit.camera,
+    scene: kit.scene,
     clock,
     game,
     seed,
@@ -213,14 +221,32 @@ function arrivalFrame(): ArrivalFrame {
       projected,
     ),
     vitrine: {
-      cases: VITRINE_CASES.map((c) =>
-        ndcOf(kit.camera, { x: c.x, y: VITRINE_LOOK.disc, z: c.z }, projected),
-      ),
+      // Pour chaque case : le pied de la miniature, le bord droit de son ventre, sa mi-hauteur et le haut de sa tête.
+      cases: VITRINE_CASES.map((c, i) => {
+        const h = vitrineDollHeight(kit.camera, i);
+        const foot = ndcOf(kit.camera, { x: c.x, y: VITRINE_LOOK.disc, z: c.z }, projected);
+        // Bord droit de la case : le plus large du ventre de la miniature et du disque de la case.
+        const belly = ndcOf(
+          kit.camera,
+          { x: c.x + Math.max(DOLL_MAX_RADIUS * h, VITRINE_LOOK.radius), y: VITRINE_LOOK.disc, z: c.z },
+          projected,
+        );
+        const mid = ndcOf(kit.camera, { x: c.x, y: VITRINE_LOOK.disc + h * 0.5, z: c.z }, projected);
+        const top = ndcOf(kit.camera, { x: c.x, y: VITRINE_LOOK.disc + h, z: c.z }, projected);
+        return {
+          x: foot.x,
+          y: foot.y,
+          left: 2 * foot.x - belly.x,
+          right: belly.x,
+          mid: mid.y,
+          top: top.y,
+        };
+      }),
       head: ndcOf(
         kit.camera,
         {
           x: VITRINE_CASES[0]!.x,
-          y: VITRINE_LOOK.disc + VITRINE_LOOK.dollHeight,
+          y: VITRINE_LOOK.disc + vitrineDollHeight(kit.camera, 0),
           z: VITRINE_CASES[0]!.z - VITRINE_LOOK.radius,
         },
         projected,

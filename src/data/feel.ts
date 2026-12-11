@@ -671,3 +671,98 @@ export const GRANDE_FEEL = {
     sparkles: { count: 12, size: 0.06 },
   },
 } as const;
+
+// ---------------------------------------------------------------------------------------------------------------
+// Étape 9, corrections du critique : ranger une Superbe dans la vitrine et la céder au collectionneur. Plages de départ,
+// à régler en regardant le GIF. Ces gestes se font 3 à 8 fois par partie : rien ici ne rallonge un temps de décision
+// (le core agit tout de suite ; seuls l'image, le son et l'affichage du compteur suivent).
+// ---------------------------------------------------------------------------------------------------------------
+
+/**
+ * Ranger (nœud V1) : la poupée glisse vers sa case (`glideSeconds`, courbe de puissance `easePower` : part doucement, arrive
+ * vite) sur un arc (`arc`, en hauteurs de miniature), rétrécit jusqu'à la miniature, puis s'écrase à l'arrivée (`landSquash`,
+ * ressort amorti) pendant que l'anneau de la case pulse (`ringPulse`). L'impact d'arrivée est un petit impact (`land`) ;
+ * compléter la vitrine (5e case, événement rare) a le sien (`complete`, plus fort, étincelles or en plus). Le « +1 copeau » qui
+ * jaillit de la case : taille (part de la police des nombres) et durée (s).
+ */
+export const SHELF_FX = {
+  glideSeconds: 0.4,
+  arc: 0.7,
+  easePower: 1.8,
+  landSquash: 0.2,
+  landDecay: 12,
+  landHz: 3.4,
+  ringPulse: 0.35,
+  ringPulseDecay: 9,
+  land: {
+    shake: 0.025,
+    punch: 0,
+    flash: 0.05,
+    hitstop: 0,
+    particles: 9,
+    particleSize: 0.05,
+    counterKick: 0,
+    numberScale: 1,
+  } satisfies ImpactPreset,
+  complete: {
+    shake: 0.08,
+    punch: 0.04,
+    flash: 0.18,
+    hitstop: 0,
+    particles: 26,
+    particleSize: 0.08,
+    counterKick: 0,
+    numberScale: 1,
+  } satisfies ImpactPreset,
+  copeau: { scale: 0.85, seconds: 1.2, completeScale: 1.2, completeSeconds: 1.8, liftPx: 6 },
+  /**
+   * Céder (nœud C4) : la miniature se soulève et enfle un instant (anticipation `liftSeconds`, `lift` en hauteurs de miniature,
+   * `liftScale`), puis éclate en pièces : de `coinsMin` (la cession la moins chère) à `coinsMax` (la plus chère), qui jaillissent
+   * (`burstSeconds`, `burstHeight`, `spread`), partent l'une après l'autre (`staggerSeconds`) et volent jusqu'au compteur
+   * (`flightSeconds`, `arcHeight`). L'impact est gradué par le montant, entre les deux bornes de `cedeGrade`, toujours sous celui
+   * du trésor ; le compteur monte pièce par pièce (l'argent est versé tout de suite par le core).
+   */
+  cede: {
+    liftSeconds: 0.16,
+    lift: 0.25,
+    liftScale: 1.2,
+    /** Après l'anticipation, la miniature disparaît en rétrécissant pendant ce temps (s) : elle a éclaté en pièces. */
+    vanishSeconds: 0.08,
+    coinsMin: 10,
+    coinsMax: 24,
+    burstSeconds: 0.22,
+    staggerSeconds: 0.35,
+    flightSeconds: 0.5,
+    burstHeight: 0.8,
+    spread: 0.55,
+    /** Rayon minimal de dispersion (part de `spread`) et nombre d'anneaux de dispersion (répartition i % N). */
+    spreadMin: 0.5,
+    spreadRings: 4,
+    /** Les pièces attendent leur départ en flottant à cette hauteur au-dessus de la case (hauteurs de miniature) et tournent (tours/s). */
+    hoverHeight: 1.15,
+    spinRate: 6,
+    arcHeight: 1.1,
+    impact: {
+      low: {
+        shake: 0.06,
+        punch: 0.03,
+        flash: 0.12,
+        hitstop: 0,
+        particles: 14,
+        particleSize: 0.07,
+        counterKick: 2.2,
+        numberScale: 1.5,
+      } satisfies ImpactPreset,
+      high: {
+        shake: 0.11,
+        punch: 0.08,
+        flash: 0.24,
+        hitstop: 0,
+        particles: 24,
+        particleSize: 0.09,
+        counterKick: 3,
+        numberScale: 1.8,
+      } satisfies ImpactPreset,
+    },
+  },
+} as const;

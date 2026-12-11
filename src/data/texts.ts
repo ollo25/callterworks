@@ -236,6 +236,8 @@ export const TEXTS = {
   vitrineHereElse: '▸ Ranger en case',
   vitrineDefinitive: 'définitif',
   vitrineRefusalPrefix: '▣',
+  /** Texte qui jaillit quand la 5e Superbe complète la vitrine (en plus de « +4 copeaux »). */
+  vitrineComplete: 'Vitrine complète !',
   // Collectionneur (C4) : carte, bouton, messages.
   collectorWants: 'Le collectionneur veut ta Superbe de couche',
   collectorLeaves: 'repart dans',

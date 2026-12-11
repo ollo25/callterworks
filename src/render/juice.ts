@@ -22,6 +22,7 @@ import {
   PARTICLES,
   PEEK_FX,
   PURCHASE_FX,
+  SHELF_FX,
   TRAP_FX,
   TREASURE_IMPACT,
   type ImpactPreset,
@@ -29,9 +30,11 @@ import {
 import { GRANDE_VISUAL } from '../data/graphics.ts';
 import type { Palette } from '../data/palette.ts';
 import { TICKS_PER_SECOND } from '../data/timing.ts';
+import { VITRINE_CASES, VITRINE_LOOK } from '../data/workbench.ts';
 import { createAnchors, worldAtNdc, type Anchors } from './anchors.ts';
 import { createFeelEvents, type FeelEvent } from './feelEvents.ts';
-import { clamp01, grandeRevealPreset, impactFor, lerp } from './grade.ts';
+import { cedeImpact, clamp01, grandeRevealPreset, impactFor, lerp } from './grade.ts';
+import { vitrineDollHeight } from './workbench.ts';
 import { deliveryGrade, heldBackLoss, rollingPrice } from './openingFx.ts';
 import { createParticles, type BurstSpec } from './particles.ts';
 import { createTreasureGlow } from './treasureGlow.ts';
@@ -44,8 +47,24 @@ export interface Intensity {
   flash: number;
 }
 
+/**
+ * Un nombre à faire jaillir pour la vitrine (l'interface le pose à l'écran) : « +1 copeau » à l'arrivée d'une Superbe dans sa
+ * case (`copeau`), « +N » de la cession (`cede`, `grade` 0..1 règle sa taille).
+ */
+export interface ShelfNote {
+  readonly kind: 'copeau' | 'cede';
+  readonly layer: number;
+  /** Copeaux gagnés (copeau) ou rendus (cession, négatif). */
+  readonly copeaux: number;
+  readonly completed: boolean;
+  readonly gain: Num | null;
+  readonly grade: number;
+}
+
 /** Ce que l'interface lit à chaque image. L'objet est réutilisé : ne pas le garder. */
 export interface JuiceFrame {
+  /** Nombres de la vitrine à faire jaillir cette image (vidé à chaque image). */
+  shelfNotes: ShelfNote[];
   /** Échelle du compteur (1 au repos). */
   counterScale: number;
   /** Lueur du compteur, de 0 à 1. */
@@ -122,6 +141,7 @@ export function createJuice(
   let purchase: { price: Num; at: number } | null = null;
 
   const frame: JuiceFrame = {
+    shelfNotes: [],
     counterScale: 1,
     counterGlow: 0,
     counterDanger: 0,
@@ -532,6 +552,70 @@ export function createJuice(
         sparklesAt(trophy.sparkles, x, TOP + trophy.sparkleLift, z, landing);
         break;
       }
+      case 'shelveLand': {
+        // La Superbe touche sa case : petit impact (gros si c'est la 5e : la vitrine est complète), étincelles or, « +1 copeau ».
+        const preset = event.completed ? SHELF_FX.complete : SHELF_FX.land;
+        const spot = VITRINE_CASES[event.layer - 1];
+        if (spot === undefined) break;
+        addShock(time, { shake: preset.shake, punch: preset.punch, sag: 0 });
+        addFlash(time, palette.gold, preset.flash);
+        particles.burst(
+          burstSpec(
+            preset,
+            event.completed
+              ? [palette.gold, palette.reward, palette.uiPanel]
+              : [palette.gold, palette.uiPanel],
+          ),
+          spot.x,
+          VITRINE_LOOK.disc + vitrineDollHeight(camera, event.layer - 1) * DOLL_CUT,
+          spot.z,
+          time,
+        );
+        frame.shelfNotes.push({
+          kind: 'copeau',
+          layer: event.layer,
+          copeaux: event.copeaux,
+          completed: event.completed,
+          gain: null,
+          grade: 0,
+        });
+        break;
+      }
+      case 'cede': {
+        // La miniature se soulève, puis éclate en pièces : impact, éclair et éclats gradués par le montant, au moment où les
+        // pièces jaillissent (`liftSeconds` après l'appui). Le « +N » jaillit tout de suite (le montant est déjà versé).
+        const preset = cedeImpact(event.grade);
+        const spot = VITRINE_CASES[event.layer - 1];
+        if (spot === undefined) break;
+        const burstAt = time + SHELF_FX.cede.liftSeconds;
+        addShock(burstAt, { shake: preset.shake, punch: preset.punch, sag: 0 });
+        addFlash(burstAt, palette.reward, preset.flash);
+        particles.burst(
+          burstSpec(preset, [palette.reward, palette.gold, palette.uiPanel]),
+          spot.x,
+          VITRINE_LOOK.disc + vitrineDollHeight(camera, event.layer - 1) * DOLL_CUT,
+          spot.z,
+          burstAt,
+        );
+        frame.shelfNotes.push({
+          kind: 'cede',
+          layer: event.layer,
+          copeaux: event.copeaux,
+          completed: false,
+          gain: event.gain,
+          grade: event.grade,
+        });
+        break;
+      }
+      case 'cedeHit': {
+        const kick = cedeImpact(event.grade).counterKick;
+        counterV += kick * (event.last ? COUNTER_FX.finale : COUNTER_FX.hitShare) * intensity.shake;
+        counterGlow = Math.max(
+          counterGlow,
+          event.last ? COUNTER_FX.lastHitGlow : COUNTER_FX.hitGlow,
+        );
+        break;
+      }
       case 'coinHit': {
         const kick = (
           event.k > 1 ? grandeRevealPreset(event.content, event.k) : impactFor(event.content)
@@ -603,7 +687,8 @@ export function createJuice(
     while (flashes.length > 0 && time - flashes[0]!.start > CAMERA_FX.forgetAfter) flashes.shift();
     let best = 0;
     for (const flash of flashes) {
-      const value = flash.strength * Math.exp(-FLASH_FX.decay * Math.max(0, time - flash.start));
+      if (time < flash.start) continue; // un éclair annoncé pour plus tard (la cession) n'éclaire pas avant son heure
+      const value = flash.strength * Math.exp(-FLASH_FX.decay * (time - flash.start));
       if (value > best) {
         best = value;
         frame.flashColor = flash.color;
@@ -648,6 +733,13 @@ export function createJuice(
         if (held.gt(0)) total = total === null ? held : total.add(held);
       }
     }
+    // Cession : le core a déjà versé le montant ; le compteur le rattrape pièce par pièce (sans jamais afficher moins que l'argent
+    // d'avant la cession ni plus que le vrai montant).
+    for (const flight of events.cedes()) {
+      const paid = flight.gain.mul(num(flight.arrived)).div(num(flight.count)).floor();
+      const held = flight.gain.sub(paid).neg();
+      total = total === null ? held : total.add(held);
+    }
     if (purchase !== null) {
       const rolling = rollingPrice(purchase.price, time - purchase.at);
       if (rolling.gt(0)) total = total === null ? rolling : total.add(rolling);
@@ -661,6 +753,7 @@ export function createJuice(
     const dt = Math.min(AMPLITUDES.maxAnimStep, Math.max(0, time - lastTime));
     lastTime = time;
 
+    frame.shelfNotes.length = 0;
     for (const detector of [events, events2]) {
       for (const event of detector.update(game, alpha)) {
         handle(event, time);

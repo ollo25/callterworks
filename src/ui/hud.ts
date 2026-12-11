@@ -55,6 +55,7 @@ import { shakeBrief, shakeLabel } from './shakeText.ts';
 import {
   cededText,
   collectorModel,
+  copeauWord,
   curseLabel,
   dropHint,
   malusLines,
@@ -72,6 +73,7 @@ import {
   NUMBER_HOLD,
   GRANDE_FEEL,
   NUMBER_POP,
+  SHELF_FX,
   TRAP_FX,
 } from '../data/feel.ts';
 import {
@@ -105,9 +107,9 @@ import {
   UI_TREE,
   UI_VITRINE,
 } from '../data/ui.ts';
-import { amountFontPx, lerp } from '../render/grade.ts';
-import type { JuiceFrame } from '../render/juice.ts';
-import { deliveryGrade } from '../render/openingFx.ts';
+import { amountFontPx, cedeFontPx, lerp } from '../render/grade.ts';
+import type { JuiceFrame, ShelfNote } from '../render/juice.ts';
+import { cedeSeconds, deliveryGrade } from '../render/openingFx.ts';
 import type { TreeInput } from '../input/gamepad.ts';
 import { createQuipPicker, isHeart } from './quips.ts';
 import { placeBelowObstacles, type Box } from './placement.ts';
@@ -137,8 +139,22 @@ export interface ArrivalFrame {
   hint: { x: number; y: number };
   /** Devant chaque coin de garde (dans l'ordre de `GUARD.slots`), où l'étiquette « Garder » se pose. */
   guards: readonly { x: number; y: number }[];
-  /** La vitrine (V1) : à droite de chaque case (écran normalisé), et au-dessus de la case du haut. */
-  vitrine: { cases: readonly { x: number; y: number }[]; head: { x: number; y: number } };
+  /**
+   * La vitrine (V1), en coordonnées d'écran normalisées : pour chaque case, son centre au sol (`x`, `y`), le bord droit du ventre de
+   * la miniature (`left`, `right`, le plus large du ventre et du disque), sa mi-hauteur (`mid`) et le haut de sa tête (`top`) ; et le
+   * point au-dessus de la case du haut.
+   */
+  vitrine: {
+    cases: readonly {
+      x: number;
+      y: number;
+      left: number;
+      right: number;
+      mid: number;
+      top: number;
+    }[];
+    head: { x: number; y: number };
+  };
   /** Le 2e socle : centre et demi-dimensions de son ovale à l'écran (coordonnées normalisées), pour la silhouette sans « Deux mains ». */
   socle2: { x: number; y: number; halfW: number; halfH: number };
 }
@@ -349,6 +365,7 @@ export function createHud(
     '--fs-quip': `${UI_SIZES.quipFont}px`,
     '--label-max-width': `${UI_VITRINE.labelMaxWidth}px`,
     '--fs-vitrine': `${UI_VITRINE.tagFont}px`,
+    '--vitrine-head-width': `${UI_VITRINE.headWidth}px`,
     '--vitrine-gap': `${UI_VITRINE.tagGap}px`,
     '--store-width': `${UI_VITRINE.storeWidth}px`,
     '--actions-right': `${UI_VITRINE.actionsRight}px`,
@@ -653,6 +670,8 @@ export function createHud(
   let seenStoreRefusal = -1;
   /** Case de la vitrine sous la poupée saisie (-1 = aucune). */
   let hoverCase = -1;
+  /** Où sont les cases de la vitrine à l'écran (relu à chaque image par `setArrival`) : le « +1 copeau » jaillit de la case. */
+  let vitrineSpots: ArrivalFrame['vitrine']['cases'] = [];
   let vitrineOwned = false;
   /** Texte sous chaque coin de garde (« ✓ » si la poupée convient), ou null si le coin est vide. */
   const guardInfoText: (string | null)[] = GUARD.slots.map(() => null);
@@ -813,6 +832,8 @@ export function createHud(
     overshoot?: number;
     /** « renoncé : N » : position verticale (% de l'écran) sous le résultat. */
     forgoneTop?: number;
+    /** Jaillit de ce point de l'écran (px : centre du texte, haut du texte) au lieu du centre de l'écran (le « +1 copeau » de la vitrine). */
+    at?: { x: number; y: number };
   }
 
   function spawnFloat(
@@ -848,6 +869,10 @@ export function createHud(
       node.style.setProperty('--forgone-top', `${options.forgoneTop}%`);
     }
     if (options.fontPx !== undefined) node.style.fontSize = `${options.fontPx}px`;
+    if (options.at !== undefined) {
+      node.style.left = `${Math.round(options.at.x)}px`;
+      node.style.top = `${Math.round(options.at.y)}px`;
+    }
     if (options.holdSeconds !== undefined) {
       // Apparition, puis opaque jusqu'à `holdSeconds`, puis effacement : le texte n'est retiré qu'à la fin de celui-ci.
       node.style.animation =
@@ -1008,6 +1033,40 @@ export function createHud(
       el('span', 'sub', sub),
     );
     peekButton.disabled = !can;
+  }
+
+  /**
+   * Un nombre de la vitrine : « +1 copeau » qui jaillit de la case quand la Superbe y arrive (la 5e, qui complète la vitrine, en dit
+   * plus et reste plus longtemps), « +N » de la cession, gradué par le montant et tenu jusqu'à l'arrivée de la dernière pièce.
+   */
+  function showShelfNote(note: ShelfNote): void {
+    if (note.kind === 'cede') {
+      if (note.gain === null) return;
+      spawnFloat(`+${formatNum(note.gain)}`, 0, 0, {
+        gain: true,
+        fontPx: cedeFontPx(note.grade),
+        holdSeconds: cedeSeconds(),
+      });
+      return;
+    }
+    const spot = vitrineSpots[note.layer - 1];
+    if (spot === undefined) return;
+    const copeau = SHELF_FX.copeau;
+    spawnFloat(
+      `+${note.copeaux} ${copeauWord(note.copeaux)}`,
+      0,
+      note.completed ? copeau.completeSeconds : copeau.seconds,
+      {
+        scale: note.completed ? copeau.completeScale : copeau.scale,
+        at: {
+          x: (spot.x * 0.5 + 0.5) * window.innerWidth,
+          y: (0.5 - spot.top * 0.5) * window.innerHeight - copeau.liftPx,
+        },
+      },
+    );
+    if (note.completed) {
+      spawnFloat(TEXTS.vitrineComplete, 0, copeau.completeSeconds, { scale: copeau.completeScale });
+    }
   }
 
   /** Faire jaillir le montant d'une commande livrée (à l'arrivée de la poupée sur la carte). */
@@ -1574,7 +1633,10 @@ export function createHud(
       }
     });
 
-    if (fx !== undefined) applyFx(fx);
+    if (fx !== undefined) {
+      applyFx(fx);
+      for (const note of fx.shelfNotes) showShelfNote(note);
+    }
 
     const phase = game.phase;
     hands.forEach((hand, i) => {
@@ -1770,30 +1832,37 @@ export function createHud(
       placeAt(wait, frame.approaching.x, frame.approaching.y, UI_ARRIVAL.waitLift);
     }
     placeAt(beltNote, frame.belt.x, frame.belt.y, UI_ARRIVAL.noteLift);
-    // Vitrine : une étiquette à droite de chaque case (le titre au-dessus de la 1re).
+    // Vitrine : une étiquette à droite de chaque miniature, à mi-hauteur, au-delà de son ventre et de celui de la suivante (plus
+    // proche de la caméra, elle la recouvre en partie) : l'étiquette ne cache jamais une miniature. Le titre est au-dessus de la 1re.
+    vitrineSpots = frame.vitrine.cases;
     vitrineHead.classList.toggle('off', !vitrineOwned);
+    const shelfX = (i: number, width: number): number => {
+      const point = frame.vitrine.cases[i];
+      if (point === undefined) return 0;
+      const next = frame.vitrine.cases[i + 1];
+      const right = Math.max(point.right, next === undefined ? point.right : next.right);
+      // Ramenée dans l'écran quand la caméra plonge et pousse la vitrine vers le bord.
+      return Math.min(
+        (right * 0.5 + 0.5) * window.innerWidth + UI_VITRINE.tagGap,
+        window.innerWidth - width - UI_VITRINE.edgeMargin,
+      );
+    };
     vitrineTags.forEach((tag, i) => {
       const point = frame.vitrine.cases[i];
       tag.classList.toggle('off', !vitrineOwned || point === undefined);
       if (point === undefined) return;
-      // Étiquette à droite de la case, ramenée dans l'écran quand la caméra plonge et pousse la vitrine vers le bord.
-      const px = Math.min(
-        (point.x * 0.5 + 0.5) * window.innerWidth + UI_VITRINE.tagGap,
-        window.innerWidth - tag.offsetWidth - UI_VITRINE.edgeMargin,
-      );
-      const py = (0.5 - point.y * 0.5) * window.innerHeight;
+      const px = shelfX(i, tag.offsetWidth);
+      const py = (0.5 - point.mid * 0.5) * window.innerHeight;
       tag.style.transform = `translate(${px.toFixed(1)}px, ${py.toFixed(1)}px) translate(0, -50%)`;
     });
     {
-      // Le titre au-dessus de la 1re case, sur une ligne : le bas de l'écran est pris par la carte de la Grande et le bouton « Arbre ».
+      // Le titre à gauche de la 1re miniature, calé sur son bord gauche et à sa mi-hauteur : au-dessus il y a la carte « Dedans »,
+      // à droite il n'y a pas de place aux couches profondes, en dessous la carte de la Grande.
       const first = frame.vitrine.cases[0];
       if (first !== undefined) {
-        const px = Math.min(
-          (first.x * 0.5 + 0.5) * window.innerWidth + UI_VITRINE.tagGap,
-          window.innerWidth - vitrineHead.offsetWidth - UI_VITRINE.edgeMargin,
-        );
-        const py = (0.5 - first.y * 0.5) * window.innerHeight - UI_VITRINE.headLift;
-        vitrineHead.style.transform = `translate(${px.toFixed(1)}px, ${py.toFixed(1)}px) translate(0, -100%)`;
+        const px = (first.left * 0.5 + 0.5) * window.innerWidth - UI_VITRINE.tagGap - vitrineHead.offsetWidth;
+        const py = (0.5 - first.mid * 0.5) * window.innerHeight;
+        vitrineHead.style.transform = `translate(${Math.max(UI_VITRINE.edgeMargin, px).toFixed(1)}px, ${py.toFixed(1)}px) translate(0, -50%)`;
       }
     }
     placeAt(counterTag, frame.counter.x, frame.counter.y, UI_ARRIVAL.noteLift);

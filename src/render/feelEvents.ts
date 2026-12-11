@@ -21,6 +21,10 @@
 //   grandeBought une Grande vient d'être achetée (son d'achat, la-grande.md) { }
 //   grandeLand   la Grande arrive sur le socle de jeu (fin de son glissement) { }
 //   grandeTrophy la chaîne de la Grande est finie : ses moitiés partent en trophée { index }
+//   shelve       une Superbe est rangée en vitrine : le glissé commence { layer, copeaux, completed, held }
+//   shelveLand   elle arrive dans sa case (impact, « +1 copeau »)       { layer, copeaux, completed }
+//   cede         une Superbe est cédée : la miniature éclate en pièces   { layer, gain, copeaux, grade, count }
+//   cedeHit      une pièce de la cession arrive au compteur              { layer, index, count, last, grade, gain }
 // openStart, impact et reveal portent `grande` : vrai si la poupée qui s'ouvre est (une couche de) une Grande ;
 // reveal, coinHit et coinsArrived portent `k` : l'échelle de la chaîne (1 pour une poupée normale, 96 pour la première Grande).
 // Pour une chaîne peinte, `content` est le contenu obtenu (pièces et trésor déjà × 3).
@@ -35,11 +39,11 @@ import {
   type Phase,
 } from '../core/game.ts';
 import { num, type Num } from '../core/numbers.ts';
-import { EMPTY_FX, TRAP_FX } from '../data/feel.ts';
+import { EMPTY_FX, SHELF_FX, TRAP_FX } from '../data/feel.ts';
 import { nodeById } from '../data/tree.ts';
 import { TICKS_PER_SECOND } from '../data/timing.ts';
-import { intensityOf, stake, visibleCoins } from './grade.ts';
-import { coinTimes, trapDiscTimes } from './openingFx.ts';
+import { cedeCoins, cedeGrade, intensityOf, stake, visibleCoins } from './grade.ts';
+import { cedeCoinTimes, coinTimes, trapDiscTimes } from './openingFx.ts';
 
 export type FeelEvent =
   | { readonly type: 'sell'; readonly layer: number; readonly gain: Num }
@@ -125,7 +129,44 @@ export type FeelEvent =
       readonly k: number;
       readonly content: Content;
       readonly intensity: number;
+    }
+  | {
+      readonly type: 'shelve';
+      readonly layer: number;
+      readonly copeaux: number;
+      readonly completed: boolean;
+      readonly held: boolean;
+    }
+  | {
+      readonly type: 'shelveLand';
+      readonly layer: number;
+      readonly copeaux: number;
+      readonly completed: boolean;
+    }
+  | {
+      readonly type: 'cede';
+      readonly layer: number;
+      readonly gain: Num;
+      readonly copeaux: number;
+      readonly grade: number;
+      readonly count: number;
+    }
+  | {
+      readonly type: 'cedeHit';
+      readonly layer: number;
+      readonly index: number;
+      readonly count: number;
+      readonly last: boolean;
+      readonly grade: number;
+      readonly gain: Num;
     };
+
+/** Une cession dont les pièces volent encore : montant versé, pièces déjà arrivées au compteur, nombre de pièces. */
+export interface CedeProgress {
+  readonly gain: Num;
+  readonly arrived: number;
+  readonly count: number;
+}
 
 /** Pièces déjà arrivées au compteur pendant le vol (pour faire monter le compteur pièce par pièce). */
 export interface CoinProgress {
@@ -145,6 +186,8 @@ export interface FeelEvents {
   update(game: Game, alpha: number): readonly FeelEvent[];
   /** Avancement du vol des pièces de l'ouverture en cours (arrived = 0 hors vol). */
   progress(): CoinProgress;
+  /** Cessions au collectionneur dont les pièces volent encore (le core a déjà versé le montant ; l'affichage le rattrape). */
+  cedes(): readonly CedeProgress[];
 }
 
 interface Flags {
@@ -195,6 +238,101 @@ export function createFeelEvents(options: { hand?: 1 | 2 } = {}): FeelEvents {
   let seenPeek: string | null = null;
   /** Numéro de la dernière Grande vue posée sur l'établi (null avant la première image). */
   let seenLanded: number | null = null;
+  /** Dernier événement de vitrine annoncé (`ShowcaseEvent.seq`), null avant la première image ; arrivées et cessions en cours. */
+  let seenShowcase: number | null = null;
+  const landings: { at: number; layer: number; copeaux: number; completed: boolean }[] = [];
+  const flights: {
+    start: number;
+    layer: number;
+    gain: Num;
+    grade: number;
+    count: number;
+    hits: boolean[];
+    arrived: number;
+  }[] = [];
+  const cedeProgress: CedeProgress[] = [];
+
+  /**
+   * Rangements et cessions de la vitrine (journal du core) : l'événement part au tick de l'action ; l'arrivée dans la case
+   * (`shelveLand`) et chaque pièce de la cession (`cedeHit`) sont annoncées à l'instant où l'image les montre (même calendrier
+   * que le rendu : `shelvePose`, `cedeCoinTimes`).
+   */
+  function scanShowcase(game: Game, alpha: number): void {
+    const now = (game.tick + alpha) / TICKS_PER_SECOND;
+    if (seenShowcase === null) seenShowcase = game.showcaseSeq; // on n'annonce pas le passé
+    for (const entry of game.showcaseLog) {
+      if (entry.seq <= seenShowcase) continue;
+      seenShowcase = entry.seq;
+      const start = entry.tick / TICKS_PER_SECOND;
+      if (entry.kind === 'store') {
+        out.push({
+          type: 'shelve',
+          layer: entry.layer,
+          copeaux: entry.copeaux,
+          completed: entry.completed,
+          held: entry.held,
+        });
+        landings.push({
+          at: start + SHELF_FX.glideSeconds,
+          layer: entry.layer,
+          copeaux: entry.copeaux,
+          completed: entry.completed,
+        });
+      } else if (entry.gain !== null) {
+        const grade = cedeGrade(entry.gain.toNumber());
+        const count = cedeCoins(grade);
+        out.push({
+          type: 'cede',
+          layer: entry.layer,
+          gain: entry.gain,
+          copeaux: entry.copeaux,
+          grade,
+          count,
+        });
+        flights.push({
+          start,
+          layer: entry.layer,
+          gain: entry.gain,
+          grade,
+          count,
+          hits: new Array<boolean>(count).fill(false),
+          arrived: 0,
+        });
+      }
+    }
+    for (let i = landings.length - 1; i >= 0; i--) {
+      const landing = landings[i]!;
+      if (now < landing.at) continue;
+      landings.splice(i, 1);
+      out.push({
+        type: 'shelveLand',
+        layer: landing.layer,
+        copeaux: landing.copeaux,
+        completed: landing.completed,
+      });
+    }
+    cedeProgress.length = 0;
+    for (let f = flights.length - 1; f >= 0; f--) {
+      const flight = flights[f]!;
+      for (let i = 0; i < flight.count; i++) {
+        if (flight.hits[i] === true) continue;
+        if (now - flight.start < cedeCoinTimes(i, flight.count).arrive) continue;
+        flight.hits[i] = true;
+        flight.arrived++;
+        out.push({
+          type: 'cedeHit',
+          layer: flight.layer,
+          index: i,
+          count: flight.count,
+          last: flight.arrived === flight.count,
+          grade: flight.grade,
+          gain: flight.gain,
+        });
+      }
+      if (flight.arrived >= flight.count) flights.splice(f, 1);
+      else cedeProgress.push({ gain: flight.gain, arrived: flight.arrived, count: flight.count });
+    }
+  }
 
   /** Annonce tout ce qui est échu à `t` ticks de la phase ; `done` = la phase est finie, on annonce le reste. */
   function scan(phase: Phase, t: number, done: boolean): void {
@@ -382,8 +520,10 @@ export function createFeelEvents(options: { hand?: 1 | 2 } = {}): FeelEvents {
         seenLeft = game.orders.left;
         out.push({ type: 'orderLeft' });
       }
+      scanShowcase(game, alpha);
       return updatePhase(game, alpha);
     },
+    cedes: () => (second ? [] : cedeProgress),
     progress(): CoinProgress {
       return {
         arrived: flags.arrived,

@@ -798,8 +798,10 @@
   border-width: 6px;
 }
 .hud .vitrine-head {
-  white-space: nowrap;
-  text-align: left;
+  white-space: normal;
+  max-width: var(--vitrine-head-width);
+  text-align: right;
+  line-height: 1.25;
 }
 
 /* Carte du collectionneur : on peut y glisser la Superbe de la case demandée. */

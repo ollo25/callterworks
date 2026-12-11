@@ -1,5 +1,6 @@
 // Graduation de la sensation : plus l'enjeu est grand, plus le retour est fort. Fonctions pures (sans Three.js),
 // partagées par le rendu, l'interface et le détecteur d'événements. Les réglages sont dans data/feel.ts.
+import { collectorGain } from '../core/collection.ts';
 import { coinBounds, type Content } from '../core/doll.ts';
 import { MAX_LAYER, NOTES } from '../data/balance.ts';
 import {
@@ -9,6 +10,7 @@ import {
   EMPTY_IMPACT,
   GRADE,
   GRANDE_FEEL,
+  SHELF_FX,
   TRAP_IMPACT,
   TREASURE_IMPACT,
   AMPLITUDES,
@@ -109,6 +111,32 @@ export function grandeRevealPreset(content: Content, k: number): ImpactPreset {
 export function amountFontPx(content: Content, k = 1): number {
   const preset = k > 1 ? grandeRevealPreset(content, k) : impactFor(content);
   return Math.round(UI_SIZES.floatFont * preset.numberScale);
+}
+
+/**
+ * Graduation 0..1 d'une cession au collectionneur : échelle logarithmique entre la cession la moins chère (couche 1) et la plus
+ * chère (la dernière couche). Les cessions valent bien plus que les pièces d'une ouverture : elles ont leur propre échelle.
+ */
+export function cedeGrade(gain: number): number {
+  const low = collectorGain(1).toNumber();
+  const high = collectorGain(MAX_LAYER).toNumber();
+  if (!(gain > low) || !(high > low)) return 0;
+  return clamp01(Math.log(gain / low) / Math.log(high / low));
+}
+
+/** Réglage de l'impact d'une cession de graduation `grade` (0..1) : entre `SHELF_FX.cede.impact.low` et `.high`. */
+export function cedeImpact(grade: number): ImpactPreset {
+  return mix(SHELF_FX.cede.impact.low, SHELF_FX.cede.impact.high, clamp01(grade));
+}
+
+/** Nombre de pièces qui jaillissent d'une cession de graduation `grade` (0..1). */
+export function cedeCoins(grade: number): number {
+  return Math.round(lerp(SHELF_FX.cede.coinsMin, SHELF_FX.cede.coinsMax, clamp01(grade)));
+}
+
+/** Taille (px) du « +N » d'une cession de graduation `grade` : au-dessus de celui des pièces, jamais au-dessus du trésor. */
+export function cedeFontPx(grade: number): number {
+  return Math.round(UI_SIZES.floatFont * cedeImpact(grade).numberScale);
 }
 
 /** Nombre de disques dessinés pour ce contenu (0 si le contenu n'a pas de pièces). */

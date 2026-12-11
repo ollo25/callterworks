@@ -677,6 +677,102 @@ export const CUES = {
       },
     ],
   },
+  shelveSlide: {
+    family: 'feedback',
+    role: 'Ranger en vitrine : la Superbe glisse vers sa case (frottement de carton, un peu aigu)',
+    maxVoices: 2,
+    tiers: [
+      {
+        minValue: 0,
+        gainDb: 0,
+        layers: [
+          { files: ['card-slide-1.ogg', 'card-slide-6.ogg'], gainDb: -1, rate: 1.15, pitchJitter: 0.05 },
+        ],
+      },
+    ],
+  },
+  shelveLand: {
+    family: 'feedback',
+    role: 'Ranger en vitrine : la Superbe se pose dans sa case (bois doux + petit tintement de verre + note qui monte), le son de la collection',
+    maxVoices: 2,
+    tiers: [
+      {
+        minValue: 0,
+        gainDb: 1,
+        layers: [
+          { files: WOOD_MEDIUM, gainDb: 0, rate: 1.1, pitchJitter: 0.05 },
+          { files: ['glass_002.ogg'], gainDb: -5, delay: 0.03, rate: 1.3, pitchJitter: 0.03 },
+          { files: ['confirmation_004.ogg'], gainDb: -7, delay: 0.07, rate: 1.25, pitchJitter: 0.02 },
+        ],
+      },
+    ],
+  },
+  shelveComplete: {
+    family: 'rare',
+    role: 'Vitrine complète (5e case) : la pose en plus lourd, puis deux notes qui montent (plaque, verre, confirmation), jamais la cloche du trésor',
+    maxVoices: 2,
+    tiers: [
+      {
+        minValue: 0,
+        gainDb: 2,
+        layers: [
+          { files: WOOD_HEAVY, gainDb: 0, rate: 1.05, pitchJitter: 0.03 },
+          { files: ['impactPlate_medium_003.ogg'], gainDb: -4, delay: 0.02, rate: 1.1, pitchJitter: 0.03 },
+          { files: ['confirmation_004.ogg'], gainDb: -5, delay: 0.07, rate: 1.1, pitchJitter: 0.02 },
+          { files: ['confirmation_004.ogg'], gainDb: -6, delay: 0.2, rate: 1.5, pitchJitter: 0.02 },
+          { files: ['glass_001.ogg'], gainDb: -7, delay: 0.14, rate: 1.4, pitchJitter: 0.03 },
+        ],
+      },
+    ],
+  },
+  cede: {
+    family: 'action',
+    role: 'Céder au collectionneur : la miniature enfle (zoom doux) puis éclate en pièces (tintement d’étain, pile de jetons)',
+    maxVoices: 2,
+    tiers: [
+      {
+        minValue: 0,
+        gainDb: 0,
+        layers: [
+          { files: ['maximize_008.ogg'], gainDb: 0, rate: 1.3, pitchJitter: 0.03 },
+          {
+            files: [
+              'impactTin_medium_000.ogg',
+              'impactTin_medium_001.ogg',
+              'impactTin_medium_002.ogg',
+            ],
+            gainDb: 0,
+            delay: 0.16,
+            pitchJitter: 0.05,
+          },
+          { files: ['chips-collide-1.ogg'], gainDb: -3, delay: 0.17, pitchJitter: 0.05 },
+          { files: CHIPS_HANDLE, gainDb: -3, delay: 0.2, pitchJitter: 0.05 },
+        ],
+      },
+    ],
+  },
+  cedeEnd: {
+    family: 'coins',
+    role: 'Cession : la caisse quand la dernière pièce arrive au compteur (plaque, métal, cascade de jetons) ; s’ajoute au son de gros gain des pièces',
+    maxVoices: 2,
+    tiers: [
+      {
+        minValue: 0,
+        gainDb: 3,
+        layers: [
+          { files: ['impactPlate_medium_003.ogg'], gainDb: -2, rate: 1.2, pitchJitter: 0.03 },
+          { files: ['impactMetal_medium_001.ogg'], gainDb: -6, delay: 0.03, rate: 1.2, pitchJitter: 0.03 },
+          {
+            files: CHIPS_STACK,
+            gainDb: -5,
+            delay: 0.06,
+            pitchJitter: 0.05,
+            repeat: { count: 4, interval: 0.06, stepDb: -1.5 },
+          },
+        ],
+      },
+    ],
+  },
 } as const satisfies Record<string, CueDef>;
 
 export type CueName = keyof typeof CUES;
@@ -691,6 +787,8 @@ export const GAME_AUDIO = {
   treasureTicksMax: 8,
   /** Trésor : facteur de hauteur du premier et du dernier tic (monte au fil des pièces). */
   treasureTickRate: { first: 1, last: 1.9 },
+  /** Cession : au plus ce nombre de petits sons d'arrivée de pièce (la dernière est réservée au son de gros gain). */
+  cedeTicksMax: 6,
   /** Piège : au plus ce nombre de petits sons de disque (jamais le premier ni le dernier ; voir audio/trapTicks.ts). */
   trapTicksMax: 3,
   /** Piège : facteur de hauteur du premier et du dernier petit son (descend au fil de la perte). */
